@@ -12,7 +12,7 @@ export function useTransactionSuggestions({ uid, category, currency, fields, ena
   const requestKey = JSON.stringify([uid,category,currency,fieldsKey,revision]);
   const available=Boolean(enabled&&category&&uid&&fieldsKey);
   useEffect(() => {
-    if (!consent || !available) return;
+    if (!consent || !available) {setResult(null);return;}
     const controller = new AbortController();
     const deadline = setTimeout(() => {
       controller.abort();

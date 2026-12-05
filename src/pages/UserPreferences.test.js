@@ -36,3 +36,11 @@ test('existing AI choices are loaded and changed without a new storage schema',(
  expect(localStorage.getItem('ltc:quote-personalize:qa')).toBe('yes');
  expect(screen.getByRole('link',{name:/Frase por notificación/})).toHaveAttribute('href','/notificaciones#daily-quote');
 });
+
+test('OCR defaults are saved locally for subsequent scanner sessions',()=>{
+ render(<MemoryRouter><UserPreferences/></MemoryRouter>);
+ fireEvent.click(screen.getByText('Escaneo de tickets'));
+ fireEvent.change(screen.getByLabelText('Modo predeterminado'),{target:{value:'advanced'}});
+ fireEvent.change(screen.getByLabelText('Modelo avanzado'),{target:{value:'tiny'}});
+ expect(localStorage.getItem('ltc:ocr:engine')).toBe('advanced');expect(localStorage.getItem('ltc:ocr:model')).toBe('tiny');
+});

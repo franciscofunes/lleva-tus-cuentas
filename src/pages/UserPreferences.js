@@ -6,6 +6,7 @@ import {useSessionLock} from '../components/SessionLockContext';
 import useDarkMode from '../shared/hooks/useDarkMode';
 import useLitaPreference from '../shared/hooks/useLitaPreference';
 import InfoTooltip from '../components/InfoTooltip';
+import {readOcrPreference,writeOcrPreference} from '../utils/ocrPreferences';
 import {COLLAPSIBLE_SURFACE_STYLES} from '../components/CollapsibleHeading';
 
 const surface=COLLAPSIBLE_SURFACE_STYLES.root;
@@ -33,6 +34,8 @@ export default function UserPreferences(){
  const [nextTheme,setTheme]=useDarkMode(),theme=nextTheme==='light'?'dark':'light';
  const [suggestions,setSuggestions]=useLitaPreference(uid,'suggestions'),[quotes,setQuotes]=useLitaPreference(uid,'quote');
  const [notice,setNotice]=useState('');
+ const [ocrEngine,setOcrEngine]=useState(()=>readOcrPreference('engine')),[ocrModel,setOcrModel]=useState(()=>readOcrPreference('model'));
+ const updateOcr=(field,value,setter)=>{if(writeOcrPreference(field,value)){setter(value);setNotice('');}else setNotice('No se pudo guardar el modo de lectura en este navegador.');};
  const password=user?.providerData?.some(p=>p?.providerId==='password');
  const update=setter=>value=>setNotice(setter(value)?'':'El navegador no pudo guardar esta preferencia. Se aplica solo durante esta sesión.');
  return <main id="user-preferences" className="min-h-[calc(100dvh-4.5rem)] bg-slate-50 px-4 pb-8 pt-5 font-sans text-slate-900 dark:bg-gray-900 dark:text-slate-100 sm:px-6 lg:px-8">
@@ -42,11 +45,14 @@ export default function UserPreferences(){
     <div className="min-w-0 space-y-6">
      <Group title="Apariencia"><div className={row}><Glyph Icon={theme==='dark'?FiMoon:FiSun}/><div className="min-w-0 flex-1">Tema<div role="group" aria-label="Tema" className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">{[['light','Claro',FiSun],['dark','Oscuro',FiMoon]].map(([id,label,Icon])=><button key={id} type="button" aria-pressed={theme===id} onClick={()=>setTheme(id)} className={'flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-violet-500 '+(theme===id?'bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-200':'text-slate-600 dark:text-slate-300')}><Icon aria-hidden="true"/>{label}</button>)}</div></div></div></Group>
      <Group title="Lita · Inteligencia artificial" id="lita-preferences">
-      <SwitchRow Icon={FiEdit3} label="Sugerencias de movimientos" detail="Ordena valores de tu historial con IA." checked={suggestions} disabled={!uid} onChange={update(setSuggestions)}/>
+      <SwitchRow Icon={FiEdit3} label="Sugerencias de movimientos" detail="Envía valores resumidos de tu historial a la IA." checked={suggestions} disabled={!uid} onChange={update(setSuggestions)}/>
       <SwitchRow Icon={FiZap} label="Frase personalizada" detail="Usa conteos de tareas, hábitos y metas." checked={quotes} disabled={!uid} onChange={update(setQuotes)}/>
       <SettingLink to="/notificaciones#daily-quote" Icon={FiBell} detail="Envío y personalización en segundo plano">Frase por notificación</SettingLink>
       <div className={row}><Glyph Icon={FiMessageCircle}/><span className="min-w-0 flex-1">Chat y análisis<span className={muted}>Se ejecutan cuando los solicitás.</span></span><InfoTooltip compact label="Privacidad del chat" content="Lita utiliza el contexto del módulo y las consultas que le enviás. El modo de privacidad limita el contexto compartido." placement="top" isInteractive={false}/></div>
-      <div className={row}><Glyph Icon={FiCamera}/><span className="min-w-0 flex-1">Escaneo de tickets<span className={muted}>Procesamiento local en tu dispositivo.</span></span><InfoTooltip compact label="Privacidad del escaneo" content="Las imágenes no se envían a Lita. Elegí el modo compatible o avanzado desde el lector." placement="top" isInteractive={false}/></div>
+      <details className="group"><summary className={row+' cursor-pointer list-none'+action}><Glyph Icon={FiCamera}/><span className="min-w-0 flex-1">Escaneo de tickets<span className={muted}>{ocrEngine==='auto'?'Automático':ocrEngine==='compatible'?'Compatible':'Avanzado'} · procesamiento local</span></span><FiChevronRight aria-hidden="true" className="shrink-0 text-slate-400 transition-transform group-open:rotate-90"/></summary>
+       <div className="space-y-3 border-t border-slate-200 px-4 py-3 dark:border-slate-700"><label className="block text-sm font-medium">Modo predeterminado<select value={ocrEngine} onChange={e=>updateOcr('engine',e.target.value,setOcrEngine)} className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-600 dark:bg-slate-900"><option value="auto">Automático</option><option value="compatible">Compatible</option><option value="advanced">Avanzado (experimental)</option></select></label>
+       {ocrEngine!=='compatible'&&<label className="block text-sm font-medium">Modelo avanzado<select value={ocrModel} onChange={e=>updateOcr('model',e.target.value,setOcrModel)} className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-600 dark:bg-slate-900"><option value="auto">Automático</option><option value="tiny">Liviano · 6 MB</option><option value="small">Mayor precisión · 31 MB</option></select></label>}
+       <p className={muted}>Se aplica al próximo lector abierto en este navegador. Podés cambiarlo al escanear. Las imágenes no se envían a Lita.</p></div></details>
      </Group>
      <p className="px-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Las opciones de IA automática se guardan en este navegador, por cuenta. Desactivarlas no elimina frases ni conversaciones guardadas. El diario no se usa para generar frases.</p>
      {notice&&<p role="status" className="text-sm text-amber-700 dark:text-amber-300">{notice}</p>}
