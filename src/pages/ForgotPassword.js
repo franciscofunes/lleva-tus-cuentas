@@ -1,12 +1,14 @@
 import { motion } from 'framer-motion';
 import React, { useState } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { resetPassword } from '../actionCreators/authActions';
 import AppFooter from '../components/AppFooter';
 
 function ForgotPassword() {
 	const dispatch = useDispatch();
+	const user = useSelector(state => state.auth.user);
+	const isFetching = useSelector(state => state.auth.isFetching);
 	const [email, setEmail] = useState('');
 
 	const handleSubmit = (event) => {
@@ -90,7 +92,7 @@ function ForgotPassword() {
 				</div>
 			</main>
 
-			<AppFooter minimal />
+			{!user && !isFetching && <AppFooter minimal />}
 		</div>
 	);
 }

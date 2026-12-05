@@ -8,7 +8,6 @@ import { Link } from 'react-router-dom';
 import { FaTimes } from 'react-icons/fa';
 import { getPaymentDataAction } from '../actionCreators/databaseActions';
 import UserSubscribed from '../imgs/userSubscribed.svg';
-import AppFooter from '../components/AppFooter';
 
 const SubscriptionCard = () => {
 	const isDevelopment = process.env.NODE_ENV === 'development';
@@ -156,7 +155,7 @@ const SubscriptionCard = () => {
 				</>
 			)}
 		</div>
-		<AppFooter />
+
 		</>
 	);
 };

@@ -68,3 +68,6 @@ OCR default mode and advanced model are real browser-level preferences read by L
 
 ## Priority save and CI hotfix
 Priority changes use an independent per-day operation and explicit desired-state transaction; check the live task occurrence, preserve max three and filter stale references. Display acknowledged success, slow connection, or permission failure beside tasks. Other actions are not blocked by a pending priority. No rule/schema change; published rules and real authenticated write are not verified. CI uses the same script-free locked install and matching esbuild binary as the existing financial workflow to avoid unused native GPU downloads from NuGet, still runs browser preparation, tests and full build. No new issues.
+
+## Public-only footer
+Signed-in modules and account/payment routes have no marketing footer on either desktop or mobile. The mobile module dock and its existing safe-area padding remain unchanged. Landing, sign-in, registration and guest password recovery retain their minimal footer; signed-in password recovery omits it. Planner CI also covers shared layout and recovery and checks the settings link including its accessible supporting description.

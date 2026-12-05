@@ -14,7 +14,7 @@ test('settings preserve links and write existing security preference via context
  const setAutoLock=jest.fn();render(<MemoryRouter><SessionLockContext.Provider value={{enabled:false,setAutoLock}}><UserPreferences/></SessionLockContext.Provider></MemoryRouter>);
  fireEvent.click(screen.getByRole('switch',{name:'Bloqueo automático'}));expect(setAutoLock).toHaveBeenCalledWith(true);
  expect(screen.getByRole('link',{name:'Cambiar contraseña'})).toHaveAttribute('href','/recupero');
- expect(screen.getByRole('link',{name:'Notificaciones e instalación'})).toHaveAttribute('href','/notificaciones');
+ expect(screen.getByRole('link',{name:/^Notificaciones e instalación(?:\s|$)/})).toHaveAttribute('href','/notificaciones');
  expect(screen.getByRole('link',{name:'Plan y suscripción'})).toHaveAttribute('href','/subscripcion');
 });
 test('theme is synchronized with navbar and survives unmount',()=>{
