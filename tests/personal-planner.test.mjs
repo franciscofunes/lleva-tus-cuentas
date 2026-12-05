@@ -30,3 +30,12 @@ test('ledger preserves legacy totals, supports undo and rejects repeated undo',(
  assert.deepEqual(undo,{savedCents:500,ledger:[]});
  assert.throws(()=>goalLedgerChange({...goal,...undo},{kind:'undo',id:'one'}));
 });
+
+import {readFileSync} from 'node:fs';
+test('planner rule snippet contains exactly one match per collection and intact time validation',()=>{
+ const rules=readFileSync(new URL('../firestore.rules.personalPlanner',import.meta.url),'utf8');
+ assert.equal((rules.match(/match \/users\/\{uid\}\/plannerItems/g)||[]).length,1);
+ assert.equal((rules.match(/match \/users\/\{uid\}\/plannerDays/g)||[]).length,1);
+ assert.ok(rules.includes("d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')"));
+ assert.ok(rules.includes('request.auth.uid == uid'));
+});

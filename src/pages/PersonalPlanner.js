@@ -39,7 +39,7 @@ function Planner({uid}) {
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
  useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab('calendar');}},[requestedDay]);
- useEffect(()=>subscribeNotifications(uid,setFinance,()=>setFinanceError(true)),[uid]);
+ useEffect(()=>subscribeNotifications(uid,value=>{setFinance(value);setFinanceError(false);},()=>{setFinance([]);setFinanceError(true);}),[uid]);
  const calendar=monthDays(month),week=weekDays(day),start=[calendar[0],week[0],day].sort()[0],end=[calendar[calendar.length-1],week[6],day].sort().pop();
  useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},()=>{setError('No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
  useEffect(()=>{setDaysReady(false);return watchPlannerDays(uid,start,end,value=>{setDays(value);setDaysReady(true);},()=>{setDaysReady(false);setError('No se pudo cargar el historial de la agenda.');});},[uid,start,end]);
@@ -63,7 +63,7 @@ function Planner({uid}) {
  const visible=items.filter(i=>matchesPlannerSearch(i,query));
  const due=plannerFinancialDue(finance,day);
  const tasks=visible.filter(i=>i.type==='task'&&i.date===day);
- const events=visible.filter(i=>i.type==='event'&&i.date===day);
+ const events=visible.filter(i=>['event','countdown'].includes(i.type)&&i.date===day).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
  const habits=visible.filter(i=>i.type==='habit');
  const counts=visible.filter(i=>i.type==='countdown').sort((a,b)=>a.date.localeCompare(b.date));
  const goals=visible.filter(i=>i.type==='goal');
@@ -73,7 +73,7 @@ function Planner({uid}) {
  {tasks.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3 dark:border-slate-700">
  <label className="flex min-w-0 items-center gap-2 text-sm"><input type="checkbox" checked={item.done} disabled={busy} onChange={()=>run(()=>updatePlannerItem(uid,item.id,{done:!item.done}))}/><span className={item.done?'line-through break-words':'break-words'}>{item.title}{item.time?' · '+item.time:''}</span></label>
  <div className="flex gap-2"><button type="button" className={secondary} disabled={busy||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>run(()=>togglePriority(uid,day,item.id))}>{priorities.includes(item.id)?'Quitar prioridad':'Priorizar'}</button>{deleteControl(item)}</div></div>)}
- {events.map(item=><div key={item.id} className="flex items-center justify-between gap-2 py-3 text-sm"><span className="break-words">{item.title} · Evento{item.time?' · '+item.time:''}</span>{deleteControl(item)}</div>)}
+ {events.map(item=><div key={item.id} className="flex items-center justify-between gap-2 py-3 text-sm"><span className="break-words">{item.title} · {kinds[item.type]}{item.time?' · '+item.time:''}</span>{deleteControl(item)}</div>)}
  {financeError&&<p className="text-xs text-amber-600">No se pudieron cargar los vencimientos financieros.</p>}
  {due.map(item=><div key={item.id} className="border-t border-slate-200 py-2 text-sm dark:border-slate-700"><Link className="font-semibold text-purple-700 dark:text-purple-300" to="/transacciones" state={{transactionId:item.sourceId||item.id,openEditor:true}}>{item.title||'Vencimiento'}</Link><p className="text-xs">Vencimiento financiero · solo lectura</p></div>)}</section>;
  return <main className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 text-slate-900 dark:text-white sm:px-6">
@@ -90,7 +90,7 @@ function Planner({uid}) {
  <label className="text-sm">Título<input required maxLength={120} className={field} value={title} onChange={e=>setTitle(e.target.value)}/></label>
  <label className="text-sm">{kind==='habit'?'Fecha de inicio':kind==='goal'?'Fecha objetivo':'Fecha'}<input required type="date" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
  {['task','event','countdown'].includes(kind)&&<><label className="text-sm">Hora (opcional)<input type="time" className={field} value={time} onChange={e=>setTime(e.target.value)}/></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)}/>Avisar el día anterior y el mismo día en LTC</label></>}
- {kind==='habit'&&<fieldset><legend className="text-sm">Días programados</legend><div className="flex flex-wrap gap-2">{weekdays.map((label,i)=><button key={label} type="button" aria-pressed={scheduled.includes(i+1)} className={scheduled.includes(i+1)?primary:secondary} onClick={()=>setScheduled(old=>old.includes(i+1)?old.filter(v=>v!==i+1):[...old,i+1])}>{label}</button>)}</div></fieldset>}
+ {kind==='habit'&&<fieldset><legend className="text-sm">Días programados</legend>{editing&&<p className="text-xs text-slate-500">Cambiar la programación recalcula el porcentaje histórico; las marcas de hábitos se conservan.</p>}<div className="flex flex-wrap gap-2">{weekdays.map((label,i)=><button key={label} type="button" aria-pressed={scheduled.includes(i+1)} className={scheduled.includes(i+1)?primary:secondary} onClick={()=>setScheduled(old=>old.includes(i+1)?old.filter(v=>v!==i+1):[...old,i+1])}>{label}</button>)}</div></fieldset>}
  {kind==='goal'&&<><label className="text-sm">Moneda<select disabled={!!editing} className={field} value={currency} onChange={e=>setCurrency(e.target.value)}><option>ARS</option><option>USD</option></select></label><label className="text-sm">Monto objetivo<input required inputMode="decimal" className={field} value={target} onChange={e=>setTarget(e.target.value)}/></label></>}
  <button className={primary+' self-end'} disabled={busy}>{editing?'Guardar cambios':'Agregar '+kinds[kind].toLowerCase()}</button>
  </form></section>}

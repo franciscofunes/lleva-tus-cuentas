@@ -29,11 +29,13 @@ export const updatePlannerItem = (uid,id,patch) => {
 export const deletePlannerItem = (uid,id,taskDay) => {
  const item=items(uid).doc(id);
  if(!taskDay)return item.delete();
- const day=days(uid).doc(taskDay);
  return firestore.runTransaction(async tx=>{
-   const snapshot=await tx.get(day);
+   const itemSnapshot=await tx.get(item);
+   if(!itemSnapshot.exists)return;
+   const currentDay=days(uid).doc(itemSnapshot.data().date);
+   const snapshot=await tx.get(currentDay);
    const priorities=snapshot.data()?.priorities||[];
-   if(priorities.includes(id))tx.set(day,{priorities:priorities.filter(value=>value!==id)},{merge:true});
+   if(priorities.includes(id))tx.set(currentDay,{priorities:priorities.filter(value=>value!==id)},{merge:true});
    tx.delete(item);
  });
 };

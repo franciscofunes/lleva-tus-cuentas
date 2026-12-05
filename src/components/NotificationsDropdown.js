@@ -292,7 +292,8 @@ const NotificationDropdown = () => {
  const [plannerDay,setPlannerDay]=useState(localDay);
  const [plannerSeen,setPlannerSeen]=useState({});
  useEffect(()=>{if(!user?.uid)return undefined;let active=true;const uid=user.uid;
-   const stop=watchPlannerItems(uid,items=>{if(active)setPlannerState({uid,items});},()=>{if(active)setPlannerState({uid,items:[]});});
+   let stop=()=>{};
+   try{stop=watchPlannerItems(uid,items=>{if(active)setPlannerState({uid,items});},()=>{if(active)setPlannerState({uid,items:[]});});}catch{setPlannerState({uid,items:[]});}
    return ()=>{active=false;stop();};
  },[user?.uid]);
  useEffect(()=>{const timer=setInterval(()=>setPlannerDay(localDay()),60000);return ()=>clearInterval(timer);},[]);
