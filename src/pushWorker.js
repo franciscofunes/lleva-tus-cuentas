@@ -26,7 +26,7 @@ if(config.apiKey&&config.projectId&&config.appId&&config.messagingSenderId){
  try{
   const messaging=getMessaging(initializeApp(config));
   onBackgroundMessage(messaging,payload=>{
-   const message=pushNotification(payload?.data?.kind);
+   const message=pushNotification(payload?.data?.kind,payload?.data?.text);
    if(message)return self.registration.showNotification(message.title,message.options);
   });
  }catch{/* unsupported browsers retain ordinary PWA navigation */}

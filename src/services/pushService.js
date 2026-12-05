@@ -64,7 +64,7 @@ export async function attachForegroundPush(){
  if(await pushSupport()!=='ready')return ()=>{};
  const messaging=getMessaging(getApp());
  return onMessage(messaging,async payload=>{
-  const message=pushNotification(payload?.data?.kind);
+  const message=pushNotification(payload?.data?.kind,payload?.data?.text);
   if(!message||Notification.permission!=='granted')return;
   try{
    const registration=await navigator.serviceWorker.getRegistration('/');

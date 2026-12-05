@@ -18,8 +18,17 @@ test('scheduled push messages expose only fixed text and internal routes',()=>{
  expect(pushNotification('tasks').options.data.route).toBe('/organizacion');
  expect(pushNotification('habits').options.data.route).toBe('/organizacion?tab=habits');
  expect(pushNotification('finance').options.data.route).toBe('/transacciones');
- expect(pushNotification('quote')).toBeNull();
+ expect(pushNotification('quote').options.data.route).toBe('/organizacion');
  expect(pushNotification('__proto__')).toBeNull();
  expect(safePushRoute('https://evil.example')).toBe('/notificaciones');
  expect(safePushRoute('/transacciones')).toBe('/transacciones');
+});
+
+test('daily quote payload is bounded and cannot override navigation or other notification content',()=>{
+ const phrase='Cada pequeño paso también construye tu camino.';
+ expect(pushNotification('quote',phrase).options.body).toBe(phrase);
+ expect(pushNotification('quote','Visita https://example.com').options.body).not.toContain('example.com');
+ expect(pushNotification('quote','a'.repeat(181)).options.body).not.toContain('a'.repeat(181));
+ expect(pushNotification('finance',phrase).options.body).not.toBe(phrase);
+ expect(DEFAULT_PUSH_PREFERENCES.quotePersonalize).toBe(false);
 });

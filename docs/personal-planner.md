@@ -51,3 +51,6 @@ Compact avatar menu contains only Preferences, manual Lock (confirmation in shar
 
 ## Scheduled push (phase 6b)
 Lita #53 adds bounded scheduled dispatch; LTC handles generic task/habit/financial notices, uses internal routes and new backend-only deny rules. Deployment and secrets still required; manual FCM test, scheduled smoke and actual device receipt not verified. Next: daily motivational quote push (with explicit personalization opt-in), linked savings goals, quote history/favorites, authenticated mobile E2E and Firebase Emulator. No new issues.
+
+## Daily motivational quote delivery
+Lita #54 and LTC daily quote push UI: opt-in daily delivery, independent background AI consent, reuse saved personalized quote, generic per-user/day fallback, no extra rules beyond dispatcher. Actual delivery and authenticated mobile testing pending. Remaining: linked bank/portfolio goals, quote history/favorites, mobile E2E and Firebase Emulator rules. No issues.

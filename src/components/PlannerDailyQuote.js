@@ -40,7 +40,7 @@ export default function PlannerDailyQuote({uid,className}){
    return ()=>{active=false;clearTimeout(poll);clearTimeout(deadline);controller.abort();};
  },[uid,day,enabled]);
  const quote=enabled&&result?.day===day?result:null;
- const text=quote?.text||localDailyQuote(day);
+ const text=quote?.text||localDailyQuote(day,uid);
  const toggle=e=>{
    const value=e.target.checked;
    setEnabled(value);setResult(null);setCopyStatus('');
@@ -61,7 +61,7 @@ export default function PlannerDailyQuote({uid,className}){
      <button type="button" onClick={copy} className={FINANCIAL_RECORD_DISCLOSURE_STYLES}>Copiar frase</button>
      <span aria-live="polite" className="text-xs">{copyStatus}</span>
    </div>
-   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-slate-200 pt-2 dark:border-slate-700"><label className="flex min-h-11 flex-1 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={enabled} onChange={toggle}/>Personalizar con Lita</label><InfoTooltip compact label="Privacidad de la personalización" content="Lita recibe cantidades de hábitos, tareas y metas, no nombres, diario ni saldos. Se activa en este dispositivo; desactivarla no borra frases guardadas." placement="top" isInteractive={false}/></div>{!enabled&&<p className="text-xs text-slate-500 dark:text-slate-400">Usa conteos de tu actividad para generar la frase.</p>}
+   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-slate-200 pt-2 dark:border-slate-700"><label className="flex min-h-11 flex-1 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={enabled} onChange={toggle}/>Personalizar con Lita</label><InfoTooltip compact label="Privacidad de la personalización" content="Lita recibe cantidades de hábitos, tareas y metas, no nombres, diario ni saldos. Esta opción personaliza la frase al abrir LTC. Para personalizar avisos con LTC cerrado, activalo en Preferencias → Notificaciones. Desactivar no borra frases guardadas." placement="top" isInteractive={false}/></div>{!enabled&&<p className="text-xs text-slate-500 dark:text-slate-400">Usa conteos de tu actividad para generar la frase.</p>}
    {enabled&&loading&&<p role="status" className="mt-2 text-xs">Buscando tu inspiración de hoy…</p>}
    {enabled&&!loading&&(unavailable||quote?.pending)&&<p className="mt-2 text-xs text-slate-500 dark:text-slate-300">La frase personalizada no está disponible ahora; podés seguir con la inspiración local.</p>}
  </section>;

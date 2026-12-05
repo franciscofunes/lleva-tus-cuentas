@@ -21,3 +21,7 @@ test('owner-scoped rules protect finalized quotes',()=>{
  assert.ok(rules.includes("resource.data.state == 'pending' && request.resource.data.state == 'ready'"));
  assert.ok(rules.includes('allow delete: if false'));
 });
+
+test('general quote selection is stable per account and day',()=>{
+ const day='2026-12-05';assert.equal(localDailyQuote(day,'qa'),localDailyQuote(day,'qa'));assert.ok(localDailyQuote(day,'qa').length>=20);
+});

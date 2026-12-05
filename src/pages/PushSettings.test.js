@@ -15,7 +15,7 @@ test('permission and registration only follow explicit action, test is not a del
  const enable=screen.getByRole('button',{name:'Activar notificaciones'});
  await waitFor(()=>expect(enable).toBeEnabled());expect(enablePush).not.toHaveBeenCalled();
  fireEvent.click(enable);await screen.findByRole('button',{name:'Enviar prueba'});
- expect(enablePush).toHaveBeenCalledWith('a',{tasks:true,habits:true,finance:true,quote:false});
+ expect(enablePush).toHaveBeenCalledWith('a',{tasks:true,habits:true,finance:true,quote:false,quotePersonalize:false});
  fireEvent.click(screen.getByRole('button',{name:'Enviar prueba'}));
  await screen.findByText(/Firebase aceptó la prueba/);
  fireEvent.click(screen.getByRole('button',{name:'Desactivar dispositivo'}));
@@ -26,4 +26,17 @@ test('missing VAPID config does not permit activation',async()=>{
  render(<MemoryRouter><PushSettings/></MemoryRouter>);
  await screen.findByText(/Falta configurar la clave web/);
  expect(screen.getByRole('button',{name:'Activar notificaciones'})).toBeDisabled();
+});
+
+test('background quote AI is separate opt-in and clearing quote removes consent',async()=>{
+ enablePush.mockResolvedValue({deviceId:'a'.repeat(64)});
+ render(<MemoryRouter><PushSettings/></MemoryRouter>);
+ const quote=screen.getByRole('checkbox',{name:'Frase del día'});
+ expect(screen.queryByRole('checkbox',{name:'Personalizar con Lita'})).not.toBeInTheDocument();
+ fireEvent.click(quote);const ai=screen.getByRole('checkbox',{name:'Personalizar con Lita'});expect(ai).not.toBeChecked();
+ fireEvent.click(ai);fireEvent.click(quote);fireEvent.click(quote);
+ expect(screen.getByRole('checkbox',{name:'Personalizar con Lita'})).not.toBeChecked();
+ fireEvent.click(screen.getByRole('checkbox',{name:'Personalizar con Lita'}));
+ const enable=screen.getByRole('button',{name:'Activar notificaciones'});await waitFor(()=>expect(enable).toBeEnabled());fireEvent.click(enable);
+ await waitFor(()=>expect(enablePush).toHaveBeenCalledWith('a',expect.objectContaining({quote:true,quotePersonalize:true})));
 });

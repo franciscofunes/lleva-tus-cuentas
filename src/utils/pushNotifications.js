@@ -1,4 +1,4 @@
-export const DEFAULT_PUSH_PREFERENCES={tasks:true,habits:true,finance:true,quote:false};
+export const DEFAULT_PUSH_PREFERENCES={tasks:true,habits:true,finance:true,quote:false,quotePersonalize:false};
 export const PUSH_OWNER_KEY='ltc:push:owner';
 export const pushDeviceKey=uid=>'ltc:push:device:'+uid;
 export const validDeviceId=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -21,13 +21,15 @@ const noticeTypes={
  test:{title:'LTC$ · Notificación de prueba',body:'Las notificaciones de este dispositivo están disponibles.',route:'/notificaciones'},
  tasks:{title:'LTC$ · Organización',body:'Tenés tareas o eventos por revisar.',route:'/organizacion'},
  habits:{title:'LTC$ · Hábitos',body:'Es momento de revisar tus hábitos de hoy.',route:'/organizacion?tab=habits'},
+ quote:{title:'LTC$ · Frase del día',body:'Tu inspiración de hoy está disponible en LTC.',route:'/organizacion'},
  finance:{title:'LTC$ · Vencimientos',body:'Tenés vencimientos próximos. Revisá LTC.',route:'/transacciones'},
 };
 export function safePushRoute(route){
  return Object.values(noticeTypes).some(item=>item.route===route)?route:'/notificaciones';
 }
-export function pushNotification(kind){
+export function pushNotification(kind,quoteText){
  if(!Object.prototype.hasOwnProperty.call(noticeTypes,kind))return null;
  const {title,body,route}=noticeTypes[kind];
- return {title,options:{body,icon:'/icon-192.png',tag:'ltc-push-'+kind,data:{route}}};
+ const safeQuote=kind==='quote'&&typeof quoteText==='string'&&quoteText.length>=20&&quoteText.length<=180&&!/[\r\n<>{}\x00-\x1f]/.test(quoteText)&&!/https?:|www\.|[\d@]|^\s*[-*#]/i.test(quoteText)?quoteText:null;
+ return {title,options:{body:safeQuote||body,icon:'/icon-192.png',tag:'ltc-push-'+kind,data:{route}}};
 }
