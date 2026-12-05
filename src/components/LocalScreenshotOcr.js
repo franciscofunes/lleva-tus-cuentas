@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {defaultOcrSettings} from '../utils/ocrPreferences';
 import { FiCamera, FiImage, FiLoader, FiShield, FiUploadCloud, FiX } from 'react-icons/fi';
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -22,8 +23,8 @@ function ocrFailureMessage(error, stage) {
 export default function LocalScreenshotOcr({ onRecognized, onCleared = () => {}, privacyHidden = false, disabled = false,
   allowCamera = false, autoRead = false, compact = false, receiptMode = false }) {
   const [file, setFile] = useState(null);
-  const [engine, setEngine] = useState(() => mobileBrowser() ? 'compatible' : 'advanced');
-  const [modelSize, setModelSize] = useState(() => mobileBrowser() ? 'tiny' : 'small');
+  const [engine, setEngine] = useState(() => defaultOcrSettings(mobileBrowser()).engine);
+  const [modelSize, setModelSize] = useState(() => defaultOcrSettings(mobileBrowser()).model);
   const [status, setStatus] = useState('idle');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');

@@ -60,3 +60,8 @@ Journal saving has its own per-day state instead of the planner-wide busy flag. 
 
 ## Daily motivational quote delivery
 Lita #54 and LTC daily quote push UI: opt-in daily delivery, independent background AI consent, reuse saved personalized quote, generic per-user/day fallback, no extra rules beyond dispatcher. Actual delivery and authenticated mobile testing pending. Remaining: linked bank/portfolio goals, quote history/favorites, mobile E2E and Firebase Emulator rules. No issues.
+
+## Account menu and AI preferences refinement
+Use explicit 48px menu targets rather than unsupported Tailwind 3 min-h-11, profile identity block, spaced actions. Preferences uses compact grouped setting rows, 56px minimum targets, responsive two columns, icon hierarchy and native accessible switches. Central Lita settings use existing per-UID browser keys for transaction suggestions and foreground daily quotes; same-tab and cross-tab updates share a hook and revoke active requests. Device push personalization stays independently managed via a direct link to the actual daily quote setting, not a second unsynchronized toggle. Chat and local OCR are described as on-demand, not invented switches. No Firestore changes. Stacked on #302; merge #302 and Lita #54 before this PR. Authenticated geometry not yet verified. No new issues.
+
+OCR default mode and advanced model are real browser-level preferences read by LocalScreenshotOcr on mount; automatic preserves original mobile/desktop behavior. Explicit scan action is still required. Existing open scanner can override its own settings. Added preference and authenticated menu/row viewport regression checks.

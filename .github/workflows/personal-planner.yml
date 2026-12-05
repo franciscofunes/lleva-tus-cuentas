@@ -5,6 +5,10 @@ on:
       - 'src/pages/PersonalPlanner.js'
       - 'src/components/PlannerJournal.js'
       - 'src/pages/UserPreferences*'
+      - 'src/shared/hooks/useLitaPreference.js'
+      - 'src/utils/ocrPreferences*'
+      - 'src/components/LocalScreenshotOcr.js'
+      - 'src/components/TransactionSuggestions*'
       - 'src/components/AvatarDropdown.js'
       - 'src/components/NavbarPopovers.test.js'
       - 'src/components/SessionLockProvider*'
@@ -45,7 +49,7 @@ jobs:
           node-version: '24'
       - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs
       - run: npm ci --no-audit --no-fund
-      - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js src/components/HomeEntry.test.js src/pages/PushSettings.test.js src/pages/UserPreferences.test.js src/components/NavbarPopovers.test.js src/components/SessionLockProvider.test.js src/utils/sessionLock.test.js src/components/PlannerDailyQuote.test.js src/components/BrandAssets.test.js src/components/ModuleNavigation.test.js
+      - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js src/components/HomeEntry.test.js src/pages/PushSettings.test.js src/pages/UserPreferences.test.js src/components/NavbarPopovers.test.js src/components/SessionLockProvider.test.js src/utils/sessionLock.test.js src/components/PlannerDailyQuote.test.js src/components/BrandAssets.test.js src/components/ModuleNavigation.test.js src/components/TransactionSuggestions.test.js src/utils/ocrPreferences.test.js
         env:
           CI: 'true'
       - run: npm run build

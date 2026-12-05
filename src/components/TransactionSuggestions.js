@@ -1,20 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import useLitaPreference from '../shared/hooks/useLitaPreference';
 import { requestTransactionSuggestions } from '../services/litaTransactionSuggestionsService';
 
 const labels = {name:'Nombre',amount:'Importe histórico',currencyQuantity:'Cantidad histórica de USD',currencyExchangeRate:'Cotización histórica',counterparty:'Comercio o contraparte',paymentMethod:'Medio de pago'};
 const paymentLabels = {transferencia:'Transferencia',debito:'Débito',credito:'Crédito',efectivo:'Efectivo',otro:'Otro'};
-const consentKey = uid => 'ltc:lita:suggestions:' + uid;
-const readConsent = uid => { try { return localStorage.getItem(consentKey(uid)) === 'yes'; } catch { return false; } };
 export function useTransactionSuggestions({ uid, category, currency, fields, enabled = true }) {
-  const [preference, setPreference] = useState(() => ({uid,consent:readConsent(uid)}));
-  const consent=preference.uid===uid?preference.consent:readConsent(uid);
+  const [consent,setConsent]=useLitaPreference(uid,'suggestions');
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
   const fieldsKey = fields.join(',');
   const requestKey = JSON.stringify([uid,category,currency,fieldsKey,revision]);
   const available=Boolean(enabled&&category&&uid&&fieldsKey);
   useEffect(() => {
-    if (!consent || !available) return;
+    if (!consent || !available) {setResult(null);return;}
     const controller = new AbortController();
     const deadline = setTimeout(() => {
       controller.abort();
@@ -31,9 +29,8 @@ export function useTransactionSuggestions({ uid, category, currency, fields, ena
     return () => { clearTimeout(timer); clearTimeout(deadline); controller.abort(); };
   }, [available,consent,category,currency,uid,fieldsKey,requestKey]);
   const changeConsent = value => {
-    try { localStorage.setItem(consentKey(uid),value?'yes':'no'); } catch { /* session only */ }
     setResult(null);
-    setPreference({uid,consent:value});
+    setConsent(value);
   };
   const current = available&&consent&&result?.key === requestKey ? result : null;
   const options = current?.data?.suggestions || {};

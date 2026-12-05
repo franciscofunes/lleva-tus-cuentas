@@ -6,9 +6,9 @@ import {SessionLockContext} from '../components/SessionLockContext';
 import UserPreferences from './UserPreferences';
 import DarkModeToggle from '../components/DarkModeToggle';
 import {initializeTheme} from '../shared/hooks/useDarkMode';
-let mockUser={providerData:[{providerId:'password'}]};
+let mockUser={uid:'qa',providerData:[{providerId:'password'}]};
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:mockUser}})}));
-beforeEach(()=>{localStorage.clear();initializeTheme();mockUser={providerData:[{providerId:'password'}]};});
+beforeEach(()=>{localStorage.clear();initializeTheme();mockUser={uid:'qa',providerData:[{providerId:'password'}]};});
 afterEach(()=>{localStorage.clear();initializeTheme();});
 test('settings preserve links and write existing security preference via context',()=>{
  const setAutoLock=jest.fn();render(<MemoryRouter><SessionLockContext.Provider value={{enabled:false,setAutoLock}}><UserPreferences/></SessionLockContext.Provider></MemoryRouter>);
@@ -25,3 +25,22 @@ test('theme is synchronized with navbar and survives unmount',()=>{
  fireEvent.click(screen.getByRole('button',{name:'Oscuro'}));unmount();initializeTheme();expect(document.documentElement).toHaveClass('dark');
 });
 test('Google-only account does not offer password recovery',()=>{mockUser={providerData:[{providerId:'google.com'}]};render(<MemoryRouter><UserPreferences/></MemoryRouter>);expect(screen.queryByRole('link',{name:'Cambiar contraseña'})).not.toBeInTheDocument();});
+
+test('existing AI choices are loaded and changed without a new storage schema',()=>{
+ localStorage.setItem('ltc:lita:suggestions:qa','yes');
+ render(<MemoryRouter><UserPreferences/></MemoryRouter>);
+ const suggestions=screen.getByRole('switch',{name:'Sugerencias de movimientos'}),quote=screen.getByRole('switch',{name:'Frase personalizada'});
+ expect(suggestions).toBeChecked();expect(quote).not.toBeChecked();
+ fireEvent.click(suggestions);fireEvent.click(quote);
+ expect(localStorage.getItem('ltc:lita:suggestions:qa')).toBe('no');
+ expect(localStorage.getItem('ltc:quote-personalize:qa')).toBe('yes');
+ expect(screen.getByRole('link',{name:/Frase por notificación/})).toHaveAttribute('href','/notificaciones#daily-quote');
+});
+
+test('OCR defaults are saved locally for subsequent scanner sessions',()=>{
+ render(<MemoryRouter><UserPreferences/></MemoryRouter>);
+ fireEvent.click(screen.getByText('Escaneo de tickets'));
+ fireEvent.change(screen.getByLabelText('Modo predeterminado'),{target:{value:'advanced'}});
+ fireEvent.change(screen.getByLabelText('Modelo avanzado'),{target:{value:'tiny'}});
+ expect(localStorage.getItem('ltc:ocr:engine')).toBe('advanced');expect(localStorage.getItem('ltc:ocr:model')).toBe('tiny');
+});
