@@ -27,8 +27,9 @@ export default function PlannerDailyQuote({uid,className}){
        if(!active)return;
        setResult(quote);
        if(quote.pending&&attempt<2)poll=setTimeout(()=>load(attempt+1),2500);
-       else setLoading(false);
+       else {clearTimeout(deadline);setLoading(false);}
      }catch{
+       clearTimeout(deadline);
        if(active){setUnavailable(true);setLoading(false);}
      }
    };
