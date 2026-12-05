@@ -7,3 +7,11 @@ match /ltcPushDevices/{deviceId} {
 match /ltcPushRate/{uidHash} {
   allow read, write: if false;
 }
+
+// Scheduled dispatch coordination and per-device deduplication state.
+match /ltcPushControl/{jobId} {
+  allow read, write: if false;
+}
+match /ltcPushDispatch/{deviceId} {
+  allow read, write: if false;
+}

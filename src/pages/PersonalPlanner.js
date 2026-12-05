@@ -43,15 +43,15 @@ function Planner({uid}) {
  const [today,setToday]=useState(localDay);
  useEffect(()=>{const timer=setInterval(()=>setToday(localDay()),60000);return ()=>clearInterval(timer);},[]);
  const [params]=useSearchParams();
- const requestedDay=params.get('day');
+ const requestedDay=params.get('day'),requestedTab=params.get('tab');
  const initialDay=validPlannerDay(requestedDay)?requestedDay:today;
- const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState('today');
+ const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(requestedTab==='habits'?'habits':'today');
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
  const [showForm,setShowForm]=useState(false),[draftActive,setDraftActive]=useState(false);
  const [notes,setNotes]=useState(''),[checklist,setChecklist]=useState([]),[checkText,setCheckText]=useState('');
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
- useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(params.get('tab')==='habits'?'habits':'calendar');}},[requestedDay,params]);
+ useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(requestedTab==='habits'?'habits':'calendar');}else if(requestedTab==='habits')setTab('habits');},[requestedDay,requestedTab]);
  useEffect(()=>subscribeNotifications(uid,value=>{setFinance(value);setFinanceError(false);},()=>{setFinance([]);setFinanceError(true);}),[uid]);
  const calendar=monthDays(month),week=weekDays(day),start=[calendar[0],week[0],day].sort()[0],end=[calendar[calendar.length-1],week[6],day].sort().pop();
  useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},()=>{setError('No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
