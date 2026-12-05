@@ -3,47 +3,40 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import FinancialPageLayout from './FinancialPageLayout';
+import AppFooter from './AppFooter';
 
+const routes = [
+  ['/organizacion', 'Inicio'], ['/transacciones', 'Movimientos'],
+  ['/portfolio', 'Posiciones'], ['/portfolio/123', 'Detalle'],
+  ['/bancos', 'Bancos'], ['/preferencias', 'Preferencias'],
+  ['/notificaciones', 'Notificaciones'],
+];
+const publicRoutes = [['/', 'Landing'], ['/ingresar', 'Login'], ['/registrarse', 'Registro'], ['/recupero', 'Recuperar']];
 function Nav() {
   const navigate = useNavigate();
-  return <nav>
-    <button onClick={() => navigate('/transacciones')}>Movimientos</button>
-    <button onClick={() => navigate('/portfolio')}>Posiciones</button>
-    <button onClick={() => navigate('/portfolio/123')}>Detalle</button>
-    <button onClick={() => navigate('/bancos')}>Bancos</button>
-    <button onClick={() => navigate('/ingresar')}>Login</button>
-  </nav>;
+  return <nav>{[...routes, ...publicRoutes].map(([path, label]) =>
+    <button key={path} onClick={() => navigate(path)}>{label}</button>
+  )}</nav>;
 }
-
-test('transactions, portfolio, portfolio detail and banks reuse exactly one shared full footer', () => {
+test('authenticated layout has no footer across module and settings navigation; guest layout retains it', () => {
   render(<MemoryRouter initialEntries={['/bancos']}>
     <Nav />
     <Routes>
       <Route element={<FinancialPageLayout />}>
-        <Route path='/transacciones' element={<main>Contenido transacciones</main>} />
-        <Route path='/portfolio' element={<main>Contenido portfolio</main>} />
-        <Route path='/portfolio/:positionId' element={<main>Detalle del portfolio</main>} />
-        <Route path='/bancos' element={<main>Bancos y tarjetas</main>} />
+        {routes.map(([path,label]) => <Route key={path} path={path} element={<main>Contenido {label}</main>} />)}
       </Route>
-      <Route path='/ingresar' element={<main>Ingreso</main>} />
+      {publicRoutes.map(([path,label]) => <Route key={path} path={path} element={<><main>Contenido {label}</main><AppFooter minimal /></>} />)}
     </Routes>
   </MemoryRouter>);
-  for (const name of ['Movimientos', 'Posiciones', 'Detalle', 'Bancos']) {
-    fireEvent.click(screen.getByRole('button', { name }));
-    expect(screen.getAllByRole('contentinfo', { name:'Pie de página' })).toHaveLength(1);
-    expect(screen.getByText('Tus finanzas, en un solo lugar.')).toBeInTheDocument();
+  for (const [,label] of routes) {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(screen.getByRole('main')).toHaveTextContent('Contenido '+label);
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
   }
-  fireEvent.click(screen.getByRole('button', { name:'Login' }));
-  expect(screen.queryByRole('contentinfo', { name:'Pie de página' })).not.toBeInTheDocument();
-});
-
-test('shared footer stays outside the route-specific content', () => {
-  render(<MemoryRouter initialEntries={['/bancos']}>
-    <Routes>
-      <Route element={<FinancialPageLayout />}>
-        <Route path='/bancos' element={<main data-testid='banks-content'>Banco del usuario</main>} />
-      </Route>
-    </Routes>
-  </MemoryRouter>);
-  expect(screen.getByTestId('banks-content').contains(screen.getByRole('contentinfo'))).toBe(false);
+  for (const [,label] of publicRoutes) {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(screen.getAllByRole('contentinfo', { name:'Pie de página' })).toHaveLength(1);
+  }
+  fireEvent.click(screen.getByRole('button', {name:'Inicio'}));
+  expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
 });
