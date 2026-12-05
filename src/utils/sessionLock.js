@@ -1,7 +1,7 @@
 export const IDLE_LOCK_MS=15*60*1000;
 export const lockPreferenceKey=uid=>'ltc:session-lock:enabled:'+uid;
 export const lockActivityKey=uid=>'ltc:session-lock:activity:'+uid;
-const sections=new Set(['/transacciones','/portfolio','/bancos','/organizacion','/subscripcion']);
+const sections=new Set(['/transacciones','/portfolio','/bancos','/organizacion','/subscripcion','/notificaciones']);
 export function lockReturnPath(path){
  if(typeof path!=='string')return '/transacciones';
  if(sections.has(path))return path;

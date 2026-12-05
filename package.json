@@ -40,13 +40,14 @@
   },
   "scripts": {
     "prepare:browser-ai": "node scripts/build-browser-ocr.cjs",
-    "prebuild": "npm run prepare:browser-ai",
-    "prestart": "npm run prepare:browser-ai",
+    "prebuild": "npm run prepare:browser-ai && npm run prepare:push",
+    "prestart": "npm run prepare:browser-ai && npm run prepare:push",
     "pretest": "npm run prepare:browser-ai",
     "start": "react-scripts start",
     "build": "CI='' react-scripts build",
     "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "prepare:push": "node scripts/build-push-worker.cjs"
   },
   "eslintConfig": {
     "extends": [

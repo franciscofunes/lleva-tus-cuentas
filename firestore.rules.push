@@ -1,0 +1,9 @@
+// Insert inside match /databases/{database}/documents.
+// Server-only collections; Firebase service-account IAM bypasses client rules.
+// A broad permissive wildcard can override these denies: remove such access.
+match /ltcPushDevices/{deviceId} {
+  allow read, write: if false;
+}
+match /ltcPushRate/{uidHash} {
+  allow read, write: if false;
+}

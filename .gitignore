@@ -33,3 +33,6 @@ yarn-error.log*
 /public/ocr-runtime/
 # Tesseract compatibility worker, core and Spanish traineddata (npm-derived).
 /public/ocr-compatible/
+
+# Firebase messaging service worker is bundled from installed dependencies.
+/public/ltc-push-sw.js
