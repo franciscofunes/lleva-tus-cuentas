@@ -1,4 +1,5 @@
 import firebase from 'firebase/compat/app';
+import { goalLedgerChange, localDay, validPlannerDay } from '../utils/personalPlanner';
 import { auth, firestore } from '../shared/config/firebase/firebase.config';
 
 const userRef = uid => {
@@ -10,7 +11,21 @@ const days = uid => userRef(uid).collection('plannerDays');
 export const watchPlannerItems = (uid,next,fail) => items(uid).orderBy('createdAt','desc').limit(300).onSnapshot(s=>next(s.docs.map(d=>({...d.data(),id:d.id}))),fail);
 export const watchPlannerDays = (uid,start,end,next,fail) => days(uid).where(firebase.firestore.FieldPath.documentId(),'>=',start).where(firebase.firestore.FieldPath.documentId(),'<=',end).onSnapshot(s=>next(Object.fromEntries(s.docs.map(d=>[d.id,d.data()]))),fail);
 export const createPlannerItem = (uid,item) => items(uid).add({...item,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-export const updatePlannerItem = (uid,id,patch) => items(uid).doc(id).update(patch);
+export const updatePlannerItem = (uid,id,patch) => {
+ const ref=items(uid).doc(id);
+ if(!Object.prototype.hasOwnProperty.call(patch,'date'))return ref.update(patch);
+ if(!validPlannerDay(patch.date))throw Error('Fecha inválida.');
+ return firestore.runTransaction(async tx=>{
+   const snapshot=await tx.get(ref), item=snapshot.data();
+   if(!item)throw Error('El elemento ya no existe.');
+   if(item.type==='task'&&item.date!==patch.date){
+     const oldDay=days(uid).doc(item.date),old=await tx.get(oldDay);
+     const priorities=old.data()?.priorities||[];
+     if(priorities.includes(id))tx.set(oldDay,{priorities:priorities.filter(value=>value!==id)},{merge:true});
+   }
+   tx.update(ref,patch);
+ });
+};
 export const deletePlannerItem = (uid,id,taskDay) => {
  const item=items(uid).doc(id);
  if(!taskDay)return item.delete();
@@ -33,13 +48,12 @@ export const togglePriority = (uid,day,id) => {
    tx.set(ref,{priorities:old.includes(id)?old.filter(v=>v!==id):[...old,id]},{merge:true});
  });
 };
-export const addGoalContribution = (uid,id,cents) => {
+const mutateLedger = (uid,id,operation) => {
  const ref=items(uid).doc(id);
  return firestore.runTransaction(async tx=>{
-   const snapshot=await tx.get(ref),goal=snapshot.data();
-   if(!goal||goal.type!=='goal'||!Number.isSafeInteger(cents)||cents<=0) throw Error('Aporte inválido.');
-   const savedCents=goal.savedCents+cents;
-   if(!Number.isSafeInteger(savedCents)||savedCents>100000000000) throw Error('El aporte supera el máximo.');
-   tx.update(ref,{savedCents});
+   const snapshot=await tx.get(ref);
+   tx.update(ref,goalLedgerChange(snapshot.data(),operation));
  });
 };
+export const addGoalContribution = (uid,id,cents) => mutateLedger(uid,id,{kind:'add',id:items(uid).doc().id,cents,date:localDay()});
+export const undoGoalContribution = (uid,id,entryId) => mutateLedger(uid,id,{kind:'undo',id:entryId});

@@ -11,3 +11,22 @@ test('week starts Monday and monthly progress ignores future and unscheduled dat
 test('integer cents prevent currency rounding errors',()=>{
  assert.equal(parseCents('100,25'),10025);assert.equal(parseCents('1.001'),null);assert.equal(parseCents('-1'),null);
 });
+
+import {validPlannerDay,validPlannerTime,matchesPlannerSearch,plannerReminders,plannerFinancialDue,goalLedgerChange} from '../src/utils/personalPlanner.js';
+test('search, valid dates, upcoming reminders and financial isolation',()=>{
+ assert.equal(validPlannerDay('2026-02-30'),false);
+ assert.equal(validPlannerTime('25:00'),false);
+ assert.equal(matchesPlannerSearch({title:'Próximo pago'},'proximo'),true);
+ const rows=[{id:'a',type:'task',date:'2026-12-05',remind:true},{id:'b',type:'task',date:'2026-12-06',remind:true,done:true},{id:'c',type:'event',date:'2026-12-07',remind:true}];
+ assert.deepEqual(plannerReminders(rows,'2026-12-05').map(i=>i.id),['a']);
+ assert.deepEqual(plannerFinancialDue([{id:'a',dueDate:'2026-12-05',status:'active'},{id:'b',dueDate:'2026-12-05',status:'paid'}],'2026-12-05').map(i=>i.id),['a']);
+});
+test('ledger preserves legacy totals, supports undo and rejects repeated undo',()=>{
+ const goal={type:'goal',savedCents:500};
+ const add=goalLedgerChange(goal,{kind:'add',id:'one',cents:123,date:'2026-12-05'});
+ assert.equal(add.savedCents,623);
+ assert.deepEqual(goalLedgerChange({...goal,...add},{kind:'add',id:'one',cents:123,date:'2026-12-05'}),add);
+ const undo=goalLedgerChange({...goal,...add},{kind:'undo',id:'one'});
+ assert.deepEqual(undo,{savedCents:500,ledger:[]});
+ assert.throws(()=>goalLedgerChange({...goal,...undo},{kind:'undo',id:'one'}));
+});

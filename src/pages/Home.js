@@ -82,6 +82,8 @@ const everyday = [
 ];
 
 const moreTools = [
+  ['Mi organización', 'Planificá tareas y eventos, elegí tres prioridades, seguí hábitos, escribí tu diario y registrá metas de ahorro.'],
+  ['Autocompletado con Lita', 'Usá sugerencias de tu historial por categoría para completar movimientos más rápido.'],
   ['Resúmenes y capturas', 'Vinculá PDFs de tarjeta y usá Markdown preparado con ChatGPT para importar consumos revisados por vos.'],
   ['Vencimientos y recordatorios', 'Tené a mano fechas importantes de servicios y tarjetas, con avisos dentro de LTC$.'],
   ['Mapa mundial de movimientos', 'Explorá movimientos con ubicación, desde una vista general hasta zonas más específicas.'],

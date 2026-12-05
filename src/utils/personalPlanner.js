@@ -20,3 +20,35 @@ export const parseCents = value => {
  const cents=Number(whole)*100+Number(decimal.padEnd(2,'0'));
  return Number.isSafeInteger(cents)&&cents>0&&cents<=100000000000?cents:null;
 };
+
+export const validPlannerDay = value => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(dateFromDay(value).getTime()) && localDay(dateFromDay(value))===value;
+export const validPlannerTime = value => typeof value==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+export const matchesPlannerSearch = (item,query) => {
+ const normalize = value => String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ return normalize(item.title).includes(normalize(query));
+};
+export const plannerReminders = (items,today) => items.filter(item=>{
+ if(!item.remind || !['task','event','countdown'].includes(item.type) || item.done || !validPlannerDay(item.date)) return false;
+ const remaining=dayDistance(today,item.date);
+ return remaining>=0 && remaining<=1;
+}).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+export const plannerFinancialDue = (notifications,day) => notifications.filter(item=>item.dueDate===day && item.status!=='paid' && item.status!=='dismissed' && (!item.sourceType||item.sourceType==='expense'));
+export function goalLedgerChange(goal,operation) {
+ if(!goal||goal.type!=='goal'||!Number.isSafeInteger(goal.savedCents)||goal.savedCents<0) throw Error('Meta inválida.');
+ const ledger=Array.isArray(goal.ledger)?goal.ledger:[];
+ if(operation.kind==='add'){
+   const {id,cents,date}=operation;
+   if(!id||!Number.isSafeInteger(cents)||cents<=0||!validPlannerDay(date)||ledger.length>=100) throw Error('Aporte inválido o historial completo (100 aportes).');
+   if(ledger.some(entry=>entry.id===id)) return {savedCents:goal.savedCents,ledger};
+   const savedCents=goal.savedCents+cents;
+   if(!Number.isSafeInteger(savedCents)||savedCents>100000000000)throw Error('El aporte supera el máximo.');
+   return {savedCents,ledger:[...ledger,{id,cents,date}]};
+ }
+ if(operation.kind==='undo'){
+   const entry=ledger.find(value=>value.id===operation.id);
+   if(!entry)throw Error('El aporte ya no existe.');
+   if(!Number.isSafeInteger(entry.cents)||entry.cents<=0||entry.cents>goal.savedCents)throw Error('Historial inválido.');
+   return {savedCents:goal.savedCents-entry.cents,ledger:ledger.filter(value=>value.id!==operation.id)};
+ }
+ throw Error('Operación inválida.');
+}
