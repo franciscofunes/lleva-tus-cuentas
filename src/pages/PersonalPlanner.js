@@ -4,6 +4,7 @@ import FinancialHeaderActions from '../components/FinancialHeaderActions';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
 import InfoTooltip from '../components/InfoTooltip';
+import PlannerJournal,{usePlannerJournal} from '../components/PlannerJournal';
 import {COLLAPSIBLE_SURFACE_STYLES,COLLAPSIBLE_HEADER_STYLES,CollapsibleHeading,FINANCIAL_RECORD_DISCLOSURE_STYLES} from '../components/CollapsibleHeading';
 import React, {useEffect,useState} from 'react';
 import {useSelector} from 'react-redux';
@@ -11,7 +12,7 @@ import {useSearchParams,Link} from 'react-router-dom';
 import {subscribeNotifications} from '../services/notificationService';
 import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle} from 'react-icons/fa';
 import {localDay,dateFromDay,monthDays,weekDays,dayDistance,habitScheduled,habitStats,parseCents,validPlannerDay,matchesPlannerSearch,plannerFinancialDue,tasksForDay,taskOccursOn,activePriorityIds,normalizeTaskChecklist,MAX_TASK_CHECKLIST} from '../utils/personalPlanner';
-import {watchPlannerItems,watchPlannerDays,createPlannerItem,updatePlannerItem,deletePlannerItem,savePlannerJournal,toggleHabit,togglePriority,toggleRecurringTask,addGoalContribution,undoGoalContribution,setTaskChecklistEntry} from '../services/personalPlannerService';
+import {watchPlannerItems,watchPlannerDays,createPlannerItem,updatePlannerItem,deletePlannerItem,toggleHabit,togglePriority,toggleRecurringTask,addGoalContribution,undoGoalContribution,setTaskChecklistEntry} from '../services/personalPlannerService';
 
 const surface=COLLAPSIBLE_SURFACE_STYLES.root+' p-4 sm:p-5';
 const heading=COLLAPSIBLE_HEADER_STYLES.title;
@@ -26,19 +27,6 @@ const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['hab
 const weekdays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 const kinds={task:'Tarea',recurringTask:'Tarea recurrente',event:'Evento',countdown:'Cuenta regresiva',habit:'Hábito',goal:'Meta de ahorro'};
 const currencyText=(cents,currency)=>new Intl.NumberFormat('es-AR',{style:'currency',currency}).format(cents/100);
-const emptyJournal=()=>({intention:'',gratitude:['','',''],entry:''});
-function Journal({uid,day,record,run,busy}) {
- const [draft,setDraft]=useState(()=>({...emptyJournal(),...record?.journal}));
- const [dirty,setDirty]=useState(false);
- useEffect(()=>{if(!dirty)setDraft({...emptyJournal(),...record?.journal});},[record,dirty]);
- const set=(key,value)=>{setDirty(true);setDraft(d=>({...d,[key]:value}));};
- return <section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Diario personal</h2><InfoTooltip compact label="Privacidad del diario" content="Privado en tu cuenta. No se comparte con Lita." placement="bottom" isInteractive={false}/></div>
- <form className="mt-3 space-y-3" onSubmit={e=>{e.preventDefault();run(async()=>{await savePlannerJournal(uid,day,draft);setDirty(false);});}}>
- <label className="block text-sm">Intención<input className={field} disabled={busy} maxLength={300} value={draft.intention} onChange={e=>set('intention',e.target.value)}/></label>
- <fieldset className="space-y-2"><legend className="text-sm font-semibold">Gratitud</legend>{[0,1,2].map(i=><input key={i} className={field} aria-label={'Gratitud '+(i+1)} disabled={busy} maxLength={300} value={draft.gratitude[i]||''} onChange={e=>set('gratitude',draft.gratitude.map((v,j)=>i===j?e.target.value:v))}/>)}</fieldset>
- <label className="block text-sm">Notas del día<textarea rows={7} className={field} disabled={busy} maxLength={8000} value={draft.entry} onChange={e=>set('entry',e.target.value)}/></label>
- <button className={primary} disabled={!dirty||busy}>Guardar</button></form></section>;
-}
 function Planner({uid}) {
  const [today,setToday]=useState(localDay);
  useEffect(()=>{const timer=setInterval(()=>setToday(localDay()),60000);return ()=>clearInterval(timer);},[]);
@@ -48,6 +36,7 @@ function Planner({uid}) {
  const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(requestedTab==='habits'?'habits':'today');
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
+ const journal=usePlannerJournal(uid,day,days[day]?.journal);
  const [showForm,setShowForm]=useState(false),[draftActive,setDraftActive]=useState(false);
  const [notes,setNotes]=useState(''),[checklist,setChecklist]=useState([]),[checkText,setCheckText]=useState('');
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
@@ -136,7 +125,7 @@ function Planner({uid}) {
  <div className="mt-3 grid grid-cols-7 gap-1">{weekdays.map(w=><span key={w} className="text-center text-xs">{w}</span>)}{Array.from({length:(dateFromDay(calendar[0]).getDay()+6)%7},(_,i)=><span key={'empty'+i}/>)}{calendar.map(d=><button key={d} type="button" aria-pressed={d===day} className={dayControl+' '+(d===day?selectedDay:availableDay)} onClick={()=>selectDay(d)}>{Number(d.slice(-2))}<span className="block text-xs">{(visible.filter(i=>taskOccursOn(i,d)||(i.date===d&&['event','countdown'].includes(i.type))).length+plannerFinancialDue(finance,d).length)||'·'}</span></button>)}</div></section>{taskList}</div>}
  {tab==='habits'&&<section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Seguimiento de hábitos</h2><InfoTooltip compact label="Cómo se calcula el progreso" content="Los porcentajes cuentan solo días programados hasta hoy." placement="bottom" isInteractive={false}/></div>
  {!habits.length&&<p className="mt-3 text-sm">Creá tu primer hábito.</p>}{habits.map(i=>{const stats=habitStats(i,calendar,days,today);return <div key={i.id} className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{i.title}</strong>{deleteControl(i)}</div>{details(i)}<div className="my-2 grid grid-cols-7 gap-1">{week.map((d,j)=>{const active=habitScheduled(i,d)&&d<=today,done=(days[d]?.habitIds||[]).includes(i.id);return <button key={d} type="button" disabled={!active||busy} aria-label={i.title+' '+d} aria-pressed={done} onClick={()=>run(()=>toggleHabit(uid,d,i.id,done))} className={dayControl+' '+(done?'bg-emerald-600 text-white':availableDay)}>{weekdays[j]}{done?<FaCheck aria-hidden="true"/>:<FaRegCircle aria-hidden="true"/>}</button>;})}</div><p className="text-xs">{habitStats(i,week,days,today).done}/{habitStats(i,week,days,today).scheduled} esta semana · {stats.done}/{stats.scheduled} este mes · {stats.percent}%</p><progress className="w-full accent-violet-600" value={stats.percent} max={100}/><div className="grid grid-cols-7 gap-1 mt-2">{calendar.map(d=><span key={d} title={d} className={'rounded p-1 text-center text-xs '+((days[d]?.habitIds||[]).includes(i.id)?'bg-emerald-600 text-white':habitScheduled(i,d)&&d<=today?'border border-slate-400':'opacity-30')}>{Number(d.slice(-2))}</span>)}</div></div>;})}</section>}
- {tab==='journal'&&<Journal key={day} uid={uid} day={day} record={days[day]} run={run} busy={busy}/>}
+ {tab==='journal'&&<PlannerJournal journal={journal} surface={surface} heading={heading} field={field} primary={primary}/>}
  {tab==='goals'&&<section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Metas de ahorro</h2><InfoTooltip compact label="Cómo funcionan los aportes" content="Los aportes registran el progreso, sin modificar saldos ni crear transacciones." placement="bottom" isInteractive={false}/></div>{!goals.length&&<p className={muted}>Sin metas.</p>}
  {goals.map(i=><div key={i.id} className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{i.title}</strong>{deleteControl(i)}</div>{details(i)}<p className="mt-2 break-words text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">{currencyText(i.savedCents,i.currency)}</p><p className={muted}>de {currencyText(i.targetCents,i.currency)} · {i.date}</p><progress className="w-full accent-violet-600" max={i.targetCents} value={Math.min(i.targetCents,i.savedCents)}/><form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();run(async()=>{const cents=parseCents(contributions[i.id]||'');if(!cents)throw Error('Ingresá un aporte válido.');await addGoalContribution(uid,i.id,cents);setContributions(old=>({...old,[i.id]:''}));});}}><input className={field+' sm:w-auto'} aria-label={'Aporte a '+i.title} inputMode="decimal" value={contributions[i.id]||''} onChange={e=>setContributions(old=>({...old,[i.id]:e.target.value}))}/><button className={primary} disabled={busy}>Registrar aporte</button></form>{(i.ledger||[]).length>0&&<details className="mt-3 space-y-2"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Historial de aportes ({i.ledger.length})</summary>{[...i.ledger].reverse().map(entry=><div key={entry.id} className="flex items-center justify-between gap-2 text-sm"><span>{entry.date} · {currencyText(entry.cents,i.currency)}</span><button type="button" disabled={busy} className="min-h-11 rounded-xl px-2 text-sm font-semibold text-red-600 dark:text-red-300" onClick={()=>{if(confirmUndo!==entry.id){setConfirmUndo(entry.id);return;}run(async()=>{await undoGoalContribution(uid,i.id,entry.id);setConfirmUndo('');});}}>{confirmUndo===entry.id?'Confirmar reversión':'Revertir'}</button></div>)}</details>}</div>)}</section>}
  </>}

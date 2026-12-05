@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/pages/PersonalPlanner.js'
+      - 'src/components/PlannerJournal.js'
       - 'src/pages/UserPreferences*'
       - 'src/components/AvatarDropdown.js'
       - 'src/components/NavbarPopovers.test.js'
