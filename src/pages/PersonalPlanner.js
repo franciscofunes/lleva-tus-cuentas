@@ -1,3 +1,4 @@
+import PlannerDailyQuote from '../components/PlannerDailyQuote';
 import React, {useEffect,useState} from 'react';
 import {useSelector} from 'react-redux';
 import {useSearchParams,Link} from 'react-router-dom';
@@ -13,7 +14,6 @@ const secondary='rounded-lg border border-slate-300 px-3 py-2 text-sm font-semib
 const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['habits','Hábitos',FaCheckCircle],['journal','Diario',FaBook],['goals','Metas',FaPiggyBank]];
 const weekdays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 const kinds={task:'Tarea',recurringTask:'Tarea recurrente',event:'Evento',countdown:'Cuenta regresiva',habit:'Hábito',goal:'Meta de ahorro'};
-const quotes=['Un pequeño paso también es progreso.','Elegí lo importante y empezá por ahí.','La constancia vale más que la perfección.','Cada día es una oportunidad de ordenar tus prioridades.'];
 const currencyText=(cents,currency)=>new Intl.NumberFormat('es-AR',{style:'currency',currency}).format(cents/100);
 const emptyJournal=()=>({intention:'',gratitude:['','',''],entry:''});
 function Journal({uid,day,record,run,busy}) {
@@ -97,7 +97,7 @@ function Planner({uid}) {
  <button className={primary+' self-end'} disabled={busy}>{editing?'Guardar cambios':'Agregar '+kinds[kind].toLowerCase()}</button>
  </form></section>}
  {tab==='today'&&<div className="grid gap-4 lg:grid-cols-2">
- <section className={surface}><p className="text-xs font-semibold uppercase text-purple-600 dark:text-purple-300">Frase del día</p><p className="mt-2 text-lg">{quotes[Math.abs(dayDistance('2026-01-01',day))%quotes.length]}</p></section>
+ <PlannerDailyQuote uid={uid} className={surface}/>
  <section className={surface}><h2 className="text-lg font-bold">Mis tres prioridades</h2><p className="text-xs text-slate-500 dark:text-slate-300">{priorities.length}/3 · Elegilas en tareas.</p>{priorities.map(id=>allTasks.find(i=>i.id===id)).filter(Boolean).map(i=><p className="mt-2 text-sm" key={i.id}>{i.done?'✓ ': '○ '}{i.title}</p>)}</section>
  <section className={surface}><h2 className="text-lg font-bold">Cuentas regresivas</h2>{!counts.length&&<p className="text-sm">Sin fechas importantes.</p>}{counts.map(i=><div key={i.id} className="flex justify-between gap-2 py-2"><div><p className="text-sm font-semibold">{i.title}</p><p className="text-xs">{dayDistance(today,i.date)>=0?dayDistance(today,i.date)+' días':'Fecha pasada'} · {i.date}</p></div>{deleteControl(i)}</div>)}</section>
  <section className={surface}><h2 className="font-bold text-lg">Hábitos de hoy</h2>{habits.filter(i=>habitScheduled(i,today)).map(i=><label key={i.id} className="flex gap-2 py-2 text-sm"><input type="checkbox" checked={(days[today]?.habitIds||[]).includes(i.id)} disabled={busy||day!==today} onChange={()=>run(()=>toggleHabit(uid,today,i.id,(days[today]?.habitIds||[]).includes(i.id)))}/>{i.title}</label>)}{day!==today&&<button className={secondary} onClick={()=>selectDay(today)}>Volver a hoy</button>}</section>

@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'src/pages/PersonalPlanner.js'
+      - 'src/components/PlannerDailyQuote.js'
+      - 'src/services/litaDailyQuoteService.js'
+      - 'src/utils/plannerDailyQuote.js'
+      - 'tests/planner-daily-quote.test.mjs'
       - 'src/services/personalPlannerService.js'
       - 'src/utils/personalPlanner*'
       - 'firestore.rules.personalPlanner'
@@ -15,4 +19,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/personal-planner.test.mjs
+      - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs
