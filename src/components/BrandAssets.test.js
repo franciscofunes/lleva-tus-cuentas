@@ -9,12 +9,14 @@ const parsePng = (file, expected) => {
   expect(bytes.readUInt32BE(20)).toBe(expected);
 };
 
-test('brand favicon, browser metadata and installed app point to the same dark LTC$ identity', () => {
+test('brand assets preserve LTC$ identity while browser metadata follows the selected theme', () => {
   const html = asset('index.html').toString('utf8');
   expect(html).toContain('href="%PUBLIC_URL%/favicon.svg"');
   expect(html).toContain('href="%PUBLIC_URL%/favicon.ico"');
   expect(html).toContain('href="%PUBLIC_URL%/apple-touch-icon.png"');
-  expect(html).toContain('content="#0b1020"');
+  expect(html).toContain('name="theme-color" content="#f8fafc"');
+  expect(html).toContain('localStorage.getItem("theme") === "dark"');
+  expect(html).toContain('setAttribute("content", "#111827")');
   const svg = asset('favicon.svg').toString('utf8');
   expect(svg).toContain('LTC$ — Lleva Tus Cuentas');
   expect(svg).toContain('#0b1020');
@@ -48,7 +50,9 @@ test('Portfolio and Transactions use the same React Icon shortcut for Bancos, ne
   expect(portfolio).toContain('<FinancialHeaderActions');
   expect(portfolio).toContain("currentSection='portfolio'");
   expect(transactions).toContain('<FinancialHeaderActions');
-  expect(shared).toContain("id:'banks', href:'/bancos', label:'Bancos', Icon:FaUniversity");
+  const destinations = readFileSync(join(process.cwd(), 'src/components/moduleDestinations.js'), 'utf8');
+  expect(shared).toContain("from './moduleDestinations'");
+  expect(destinations).toContain("id:'banks',href:'/bancos',label:'Bancos',Icon:FaUniversity");
   expect(shared).toContain('<Icon aria-hidden=');
   expect(portfolio).not.toContain('🏦');
   expect(shared).not.toContain('🏦');
