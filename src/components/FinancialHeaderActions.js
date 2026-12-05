@@ -26,7 +26,7 @@ export default function FinancialHeaderActions({
         className='inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:border-violet-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200'>
         <img className='h-5 w-5' alt='' src={valuesVisible ? visibleIcon : hiddenIcon} />
       </button>}
-      <details className='group relative shrink-0'>
+      <details className='group relative hidden shrink-0 lg:block'>
         <summary className='flex min-h-[44px] cursor-pointer list-none items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:border-violet-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 [&::-webkit-details-marker]:hidden'>
           <FaEllipsisH aria-hidden='true' /> Más
         </summary>
