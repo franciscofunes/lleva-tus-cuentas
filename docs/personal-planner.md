@@ -48,3 +48,6 @@ Root waits for auth bootstrap and redirects authenticated users to /organizacion
 
 ## Account preferences and auth theme
 Compact avatar menu contains only Preferences, manual Lock (confirmation in shared modal), and Sign out. Four app modules are already in main navigation. /preferencias groups appearance, device-scoped automatic lock, password recovery (password accounts only), notification/install settings and subscription. Existing preferences stay in their original storage; no migration or Firestore rules. Theme initialization is independent of auth, persisted in existing localStorage.theme, synchronized with navbar, applied before React and uses slate-50/gray-900 for page backgrounds. Lock transition and login share existing card typography and minimal footer. Authenticated visual measurement remains pending. No new issues; remaining feature queue unchanged.
+
+## Scheduled push (phase 6b)
+Lita #53 adds bounded scheduled dispatch; LTC handles generic task/habit/financial notices, uses internal routes and new backend-only deny rules. Deployment and secrets still required; manual FCM test, scheduled smoke and actual device receipt not verified. Next: daily motivational quote push (with explicit personalization opt-in), linked savings goals, quote history/favorites, authenticated mobile E2E and Firebase Emulator. No new issues.

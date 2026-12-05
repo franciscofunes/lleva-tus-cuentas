@@ -1,14 +1,14 @@
 /* global self */
 import {initializeApp} from 'firebase/app';
 import {getMessaging,onBackgroundMessage} from 'firebase/messaging/sw';
-import {pushNotification} from './utils/pushNotifications';
+import {pushNotification,safePushRoute} from './utils/pushNotifications';
 
 // No cache, fetch handler or offline financial data. Notification URLs are
 // hardcoded, not provided by remote payloads.
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
  event.waitUntil((async()=>{
-  const target=new URL('/notificaciones',self.location.origin).href;
+  const target=new URL(safePushRoute(event.notification.data?.route),self.location.origin).href;
   const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
   for(const client of clients){
    if(new URL(client.url).origin===self.location.origin&&'focus' in client){

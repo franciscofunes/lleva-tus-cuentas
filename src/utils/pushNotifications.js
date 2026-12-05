@@ -17,7 +17,17 @@ export function pushWorkerUrl(config){
 export function storedDevice(storage,uid){
  try{const value=storage.getItem(pushDeviceKey(uid));return validDeviceId(value)?value:null;}catch{return null;}
 }
+const noticeTypes={
+ test:{title:'LTC$ · Notificación de prueba',body:'Las notificaciones de este dispositivo están disponibles.',route:'/notificaciones'},
+ tasks:{title:'LTC$ · Organización',body:'Tenés tareas o eventos por revisar.',route:'/organizacion'},
+ habits:{title:'LTC$ · Hábitos',body:'Es momento de revisar tus hábitos de hoy.',route:'/organizacion?tab=habits'},
+ finance:{title:'LTC$ · Vencimientos',body:'Tenés vencimientos próximos. Revisá LTC.',route:'/transacciones'},
+};
+export function safePushRoute(route){
+ return Object.values(noticeTypes).some(item=>item.route===route)?route:'/notificaciones';
+}
 export function pushNotification(kind){
- if(kind!=='test')return null;
- return {title:'LTC$ · Notificación de prueba',options:{body:'Las notificaciones de este dispositivo están disponibles.',icon:'/icon-192.png',tag:'ltc-push-test',data:{route:'/notificaciones'}}};
+ if(!Object.prototype.hasOwnProperty.call(noticeTypes,kind))return null;
+ const {title,body,route}=noticeTypes[kind];
+ return {title,options:{body,icon:'/icon-192.png',tag:'ltc-push-'+kind,data:{route}}};
 }
