@@ -52,5 +52,11 @@ Compact avatar menu contains only Preferences, manual Lock (confirmation in shar
 ## Scheduled push (phase 6b)
 Lita #53 adds bounded scheduled dispatch; LTC handles generic task/habit/financial notices, uses internal routes and new backend-only deny rules. Deployment and secrets still required; manual FCM test, scheduled smoke and actual device receipt not verified. Next: daily motivational quote push (with explicit personalization opt-in), linked savings goals, quote history/favorites, authenticated mobile E2E and Firebase Emulator. No new issues.
 
+## Mobile navigation refinement
+One primary navigation per breakpoint: desktop retains the shared top module links; mobile uses a fixed four-destination bottom dock (Inicio, Movimientos, Portfolio, Bancos) with short labels, quiet active state, 56px targets and safe-area spacing. The account header remains separate; Más is desktop-only because the dock already exposes all destinations. Local planner tabs use a softer selected state. Reserve bottom document space, lift shared FABs and bottom toast, hide dock for modal dialogs. No route/data/schema changes. Tradeoff: the dock occupies bottom viewport space while freeing the header and making switching thumb-accessible. Added unit and authenticated viewport tests; authenticated rendered capture requires isolated QA credentials. No issues.
+
+## Journal save feedback hotfix
+Journal saving has its own per-day state instead of the planner-wide busy flag. Distinguish unchanged/acknowledged, unsaved, pending Firestore confirmation and failure. Show errors next to the save button, retry without clearing draft, retain in-memory drafts across planner tabs and dates, never persist private unsaved journal text locally. Wait for acknowledged write before reporting saved; avoid stale listener overwrite. Drafts do not survive full page reload/sign-out. Existing Firestore schema unchanged; actual account write and published rules not verified. No issues.
+
 ## Daily motivational quote delivery
 Lita #54 and LTC daily quote push UI: opt-in daily delivery, independent background AI consent, reuse saved personalized quote, generic per-user/day fallback, no extra rules beyond dispatcher. Actual delivery and authenticated mobile testing pending. Remaining: linked bank/portfolio goals, quote history/favorites, mobile E2E and Firebase Emulator rules. No issues.

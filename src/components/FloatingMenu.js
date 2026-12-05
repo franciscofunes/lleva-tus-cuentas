@@ -51,7 +51,7 @@ const FloatingMenu = ({
 			{!isModalOpen && (
 				<motion.div
 					ref={menuRef}
-					className='fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-2.5 sm:bottom-5 sm:right-5'
+					className='ltc-floating-action fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-2.5 sm:bottom-5 sm:right-5'
 					initial={{ opacity: 0, y: 8 }}
 					animate={{ opacity: 1, y: 0 }}
 					exit={{ opacity: 0, y: 8 }}

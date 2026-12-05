@@ -52,7 +52,7 @@ test('Portfolio and Transactions use the same React Icon shortcut for Bancos, ne
   expect(transactions).toContain('<FinancialHeaderActions');
   const destinations = readFileSync(join(process.cwd(), 'src/components/moduleDestinations.js'), 'utf8');
   expect(shared).toContain("from './moduleDestinations'");
-  expect(destinations).toContain("id:'banks',href:'/bancos',label:'Bancos',Icon:FaUniversity");
+  expect(destinations).toContain("id:'banks',href:'/bancos',label:'Bancos',mobileLabel:'Bancos',Icon:FaUniversity");
   expect(shared).toContain('<Icon aria-hidden=');
   expect(portfolio).not.toContain('🏦');
   expect(shared).not.toContain('🏦');
