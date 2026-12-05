@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'src/pages/PersonalPlanner.js'
+      - 'src/pages/PersonalPlanner.ui.test.js'
+      - 'src/components/FinancialHeaderActions.js'
+      - 'src/components/PageDataSkeleton.js'
       - 'src/components/PlannerDailyQuote.js'
       - 'src/services/litaDailyQuoteService.js'
       - 'src/utils/plannerDailyQuote.js'
@@ -20,3 +23,7 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js
+        env:
+          CI: 'true'
