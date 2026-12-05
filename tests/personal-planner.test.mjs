@@ -61,3 +61,17 @@ test('recurring reminders do not repeat completed tasks or habits and respect ha
  records[day].habitIds=['h'];
  assert.deepEqual(plannerReminders([series,habit],day,records,'10:00').map(i=>i.noticeId),['r:2026-12-06']);
 });
+
+import {normalizeTaskChecklist,mergeTaskChecklist,checkTaskEntry} from '../src/utils/personalPlanner.js';
+test('checklist validates entries, preserves cross-device check state and searches notes',()=>{
+ const a={id:'a',text:' Leche ',done:false},b={id:'b',text:'Pan',done:false};
+ assert.deepEqual(normalizeTaskChecklist([a,b]),[{...a,text:'Leche'},b]);
+ assert.throws(()=>normalizeTaskChecklist([a,a]));
+ assert.throws(()=>normalizeTaskChecklist([{...a,text:' '}]));
+ assert.throws(()=>normalizeTaskChecklist(Array.from({length:21},(_,i)=>({...a,id:String(i)}))));
+ assert.deepEqual(mergeTaskChecklist([a,b],[{...a,done:true}]),[{...a,text:'Leche',done:true},b]);
+ assert.equal(checkTaskEntry([a,b],'a',true)[0].done,true);
+ assert.equal(checkTaskEntry([a,b],'a',true)[1].done,false);
+ assert.equal(matchesPlannerSearch({title:'Compras',notes:'Supermercado',checklist:[a]},'leche'),true);
+ assert.equal(matchesPlannerSearch({title:'Compras',notes:'Supermercado'},'supermercado'),true);
+});

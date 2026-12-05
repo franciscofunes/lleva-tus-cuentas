@@ -25,7 +25,7 @@ export const validPlannerDay = value => typeof value==='string' && /^\d{4}-\d{2}
 export const validPlannerTime = value => typeof value==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 export const matchesPlannerSearch = (item,query) => {
  const normalize = value => String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
- return normalize(item.title).includes(normalize(query));
+ return [item.title,item.notes,...(Array.isArray(item.checklist)?item.checklist.map(entry=>entry?.text):[])].some(value=>normalize(value).includes(normalize(query)));
 };
 export const recurringTaskScheduled = (item,day) => item.type==='recurringTask' && validPlannerDay(day) && validPlannerDay(item.date) && habitScheduled(item,day);
 export const taskOccursOn = (item,day) => item.type==='task' ? item.date===day : recurringTaskScheduled(item,day);
@@ -74,4 +74,26 @@ export function goalLedgerChange(goal,operation) {
    return {savedCents:goal.savedCents-entry.cents,ledger:ledger.filter(value=>value.id!==operation.id)};
  }
  throw Error('Operación inválida.');
+}
+
+export const MAX_TASK_CHECKLIST=20;
+export function normalizeTaskChecklist(entries){
+ if(!Array.isArray(entries)||entries.length>MAX_TASK_CHECKLIST)throw Error('Máximo 20 elementos en la lista.');
+ const ids=new Set();
+ return entries.map(entry=>{
+   const id=entry?.id,text=typeof entry?.text==='string'?entry.text.trim():'';
+   if(typeof id!=='string'||!/^[-a-zA-Z0-9]{1,40}$/.test(id)||ids.has(id)||!text||text.length>120||typeof entry.done!=='boolean')throw Error('Cada elemento de la lista debe tener entre 1 y 120 caracteres.');
+   ids.add(id);return {id,text,done:entry.done};
+ });
+}
+// Preserve checks recorded on another device while the task editor is open.
+export function mergeTaskChecklist(draft,current){
+ const previous=new Map((Array.isArray(current)?current:[]).map(entry=>[entry.id,entry.done]));
+ return normalizeTaskChecklist(draft).map(entry=>({...entry,done:previous.has(entry.id)?previous.get(entry.id)===true:false}));
+}
+export function checkTaskEntry(entries,id,done){
+ if(typeof done!=='boolean')throw Error('Estado inválido.');
+ const list=normalizeTaskChecklist(entries);
+ if(!list.some(entry=>entry.id===id))throw Error('El elemento ya no existe.');
+ return list.map(entry=>entry.id===id?{...entry,done}:entry);
 }
