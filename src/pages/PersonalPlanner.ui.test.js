@@ -28,3 +28,23 @@ test('goals and habits open the appropriate form without changing navigation',as
  expect(within(dialog).getByLabelText('Tipo')).toHaveValue('goal');
  expect(within(dialog).getByLabelText('Monto objetivo')).toBeInTheDocument();
 });
+
+test('closing the modal preserves the draft across section navigation',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ let dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Borrador'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar',exact:true}));
+ await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ fireEvent.click(screen.getByRole('button',{name:'Hábitos'}));
+ fireEvent.click(screen.getByRole('button',{name:'Continuar borrador'}));
+ dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ expect(within(dialog).getByLabelText('Título')).toHaveValue('Borrador');
+ expect(within(dialog).getByLabelText('Tipo')).toHaveValue('task');
+ fireEvent.click(within(dialog).getByRole('button',{name:'Descartar borrador'}));
+ await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ expect(within(dialog).getByLabelText('Tipo')).toHaveValue('habit');
+ expect(within(dialog).getByLabelText('Título')).toHaveValue('');
+});

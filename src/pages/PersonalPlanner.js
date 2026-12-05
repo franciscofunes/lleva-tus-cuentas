@@ -48,7 +48,7 @@ function Planner({uid}) {
  const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState('today');
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
- const [showForm,setShowForm]=useState(false);
+ const [showForm,setShowForm]=useState(false),[draftActive,setDraftActive]=useState(false);
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
  useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(params.get('tab')==='habits'?'habits':'calendar');}},[requestedDay,params]);
  useEffect(()=>subscribeNotifications(uid,value=>{setFinance(value);setFinanceError(false);},()=>{setFinance([]);setFinanceError(true);}),[uid]);
@@ -56,14 +56,14 @@ function Planner({uid}) {
  useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},()=>{setError('No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
  useEffect(()=>{setDaysReady(false);return watchPlannerDays(uid,start,end,value=>{setDays(value);setDaysReady(true);},()=>{setDaysReady(false);setError('No se pudo cargar el historial de la agenda.');});},[uid,start,end]);
  const run=async action=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(e?.message||'No se pudo guardar.');}finally{setBusy(false);}};
- const selectDay=value=>{if(!value)return;setDay(value);setMonth(value.slice(0,7));if(!editing)setDate(value);};
+ const selectDay=value=>{if(!value)return;setDay(value);setMonth(value.slice(0,7));if(!draftActive)setDate(value);};
  const changeMonth=offset=>{const d=dateFromDay(month+'-01');d.setMonth(d.getMonth()+offset);selectDay(localDay(d));};
- const resetForm=()=>{setShowForm(false);setEditing(null);setTitle('');setTarget('');setTime('');setRemind(false);setDate(day);setScheduled([1,2,3,4,5,6,7]);};
+ const resetForm=()=>{setError('');setShowForm(false);setDraftActive(false);setEditing(null);setTitle('');setTarget('');setTime('');setRemind(false);setDate(day);setScheduled([1,2,3,4,5,6,7]);};
  const editItem=item=>{
-   if((title.trim()||editing)&&!window.confirm('¿Descartar el borrador y editar este elemento?'))return;
-   setShowForm(true);setEditing(item.id);setKind(item.type);setTitle(item.title);setDate(item.date);setTime(item.time||'');setRemind(!!item.remind);setScheduled(item.weekdays||[1,2,3,4,5,6,7]);setCurrency(item.currency||'ARS');setTarget(item.targetCents?String(item.targetCents/100):'');setTab(item.type==='goal'?'goals':item.type==='habit'?'habits':'calendar');
+   if(draftActive){setShowForm(true);if(editing!==item.id)setError('Terminá o descartá el borrador antes de editar otro elemento.');return false;}
+   setError('');setDraftActive(true);setShowForm(true);setEditing(item.id);setKind(item.type);setTitle(item.title);setDate(item.date);setTime(item.time||'');setRemind(!!item.remind);setScheduled(item.weekdays||[1,2,3,4,5,6,7]);setCurrency(item.currency||'ARS');setTarget(item.targetCents?String(item.targetCents/100):'');setTab(item.type==='goal'?'goals':item.type==='habit'?'habits':'calendar');return true;
  };
- const openForm=()=>{if(!editing&&!title.trim()){setKind(tab==='habits'?'habit':tab==='goals'?'goal':'task');setDate(day);}setShowForm(true);};
+ const openForm=()=>{if(!draftActive){setKind(tab==='habits'?'habit':tab==='goals'?'goal':'task');setDate(day);setError('');setDraftActive(true);}setShowForm(true);};
  const closeForm=()=>{if(!busy)setShowForm(false);};
  const add=e=>{e.preventDefault();run(async()=>{
    const clean=title.trim();if(!clean||!validPlannerDay(date)||(!editing&&items.length>=300))throw Error('Ingresá un título y una fecha; máximo 300 elementos.');
@@ -95,7 +95,7 @@ function Planner({uid}) {
  return <main id="personal-planner" className="relative min-h-screen max-w-full bg-slate-50 px-3 py-5 font-sans text-slate-900 dark:bg-gray-900 dark:text-slate-100 sm:px-5 lg:px-8">
  <div className="mx-auto w-full max-w-7xl">
  <QuickAccessCard eyebrow="Organización personal" title="Mi organización" description="Tu día, agenda, hábitos y objetivos en un mismo lugar." actionsClassName="min-w-0 sm:shrink-0">
-   <FinancialHeaderActions currentSection="organization" primaryLabel={editing?'Continuar edición':'Agregar elemento'} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/>
+   <FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':'Agregar elemento'} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/>
  </QuickAccessCard>
  <div className="space-y-5">
  <nav aria-label="Secciones de organización" className={COLLAPSIBLE_SURFACE_STYLES.root+' p-2'}>
@@ -104,7 +104,7 @@ function Planner({uid}) {
  <label className="block min-w-0 space-y-1 text-sm font-semibold">Buscar en organización<input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar tareas, hábitos, metas…"/></label>
  <div className="flex min-w-0 items-end gap-2"><label className="min-w-0 flex-1 space-y-1 text-sm font-semibold">Fecha seleccionada<input type="date" className={field} value={day} onChange={e=>selectDay(e.target.value)}/></label><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>
  </section>
- {query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{setQuery('');editItem(item);selectDay(item.date);setDate(item.date);}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
+ {query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
  {error&&<p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
  {!ready||!daysReady?<PageDataSkeleton variant="organization"/>:<>
