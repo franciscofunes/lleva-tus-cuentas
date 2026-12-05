@@ -32,7 +32,7 @@ function SignUp() {
 	}
 
 	return (
-		<div className='min-h-[calc(100dvh-6rem)] bg-slate-50 dark:bg-gray-900 dark:text-white flex flex-col'>
+		<div className='min-h-[calc(100dvh-4.5rem)] bg-slate-50 text-slate-900 dark:bg-gray-900 dark:text-slate-100 flex flex-col font-sans'>
 			<main className='flex-1 px-4 py-10 sm:py-14 lg:py-16'>
 				<div className='mx-auto w-full max-w-md'>
 					<motion.div
@@ -149,7 +149,7 @@ function SignUp() {
 				</div>
 			</main>
 
-			<AppFooter />
+			<AppFooter minimal />
 		</div>
 	);
 }

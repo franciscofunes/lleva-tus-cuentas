@@ -1,0 +1,27 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import {render,screen,fireEvent} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
+import {SessionLockContext} from '../components/SessionLockContext';
+import UserPreferences from './UserPreferences';
+import DarkModeToggle from '../components/DarkModeToggle';
+import {initializeTheme} from '../shared/hooks/useDarkMode';
+let mockUser={providerData:[{providerId:'password'}]};
+jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:mockUser}})}));
+beforeEach(()=>{localStorage.clear();initializeTheme();mockUser={providerData:[{providerId:'password'}]};});
+afterEach(()=>{localStorage.clear();initializeTheme();});
+test('settings preserve links and write existing security preference via context',()=>{
+ const setAutoLock=jest.fn();render(<MemoryRouter><SessionLockContext.Provider value={{enabled:false,setAutoLock}}><UserPreferences/></SessionLockContext.Provider></MemoryRouter>);
+ fireEvent.click(screen.getByRole('switch',{name:'Bloqueo automático'}));expect(setAutoLock).toHaveBeenCalledWith(true);
+ expect(screen.getByRole('link',{name:'Cambiar contraseña'})).toHaveAttribute('href','/recupero');
+ expect(screen.getByRole('link',{name:'Notificaciones e instalación'})).toHaveAttribute('href','/notificaciones');
+ expect(screen.getByRole('link',{name:'Plan y suscripción'})).toHaveAttribute('href','/subscripcion');
+});
+test('theme is synchronized with navbar and survives unmount',()=>{
+ const {unmount}=render(<MemoryRouter><UserPreferences/><DarkModeToggle/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Oscuro'}));
+ expect(document.documentElement).toHaveClass('dark');expect(localStorage.getItem('theme')).toBe('dark');expect(screen.getByRole('button',{name:'Usar tema claro'})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Usar tema claro'}));expect(screen.getByRole('button',{name:'Claro'})).toHaveAttribute('aria-pressed','true');
+ fireEvent.click(screen.getByRole('button',{name:'Oscuro'}));unmount();initializeTheme();expect(document.documentElement).toHaveClass('dark');
+});
+test('Google-only account does not offer password recovery',()=>{mockUser={providerData:[{providerId:'google.com'}]};render(<MemoryRouter><UserPreferences/></MemoryRouter>);expect(screen.queryByRole('link',{name:'Cambiar contraseña'})).not.toBeInTheDocument();});

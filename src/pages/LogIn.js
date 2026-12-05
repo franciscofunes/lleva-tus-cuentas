@@ -35,7 +35,7 @@ function Login() {
 
 	if (isFetching)
 		return (
-			<div className='min-h-[calc(100dvh-6rem)] flex flex-col items-center justify-center bg-slate-50 dark:bg-gray-900'>
+			<div className='min-h-[calc(100dvh-4.5rem)] flex flex-col items-center justify-center bg-slate-50 dark:bg-gray-900'>
 				<img className='h-16 w-16' src={bars} alt='Cargando' />
 			</div>
 		);
@@ -50,7 +50,7 @@ function Login() {
 	}
 
 	return (
-		<div className='min-h-[calc(100dvh-6rem)] bg-slate-50 dark:bg-gray-900 dark:text-white flex flex-col'>
+		<div className='min-h-[calc(100dvh-4.5rem)] bg-slate-50 text-slate-900 dark:bg-gray-900 dark:text-slate-100 flex flex-col font-sans'>
 			<main className='flex-1 px-4 py-10 sm:py-14 lg:py-16'>
 				<div className='mx-auto w-full max-w-md'>
 					<motion.div
@@ -66,7 +66,7 @@ function Login() {
 							{lockedReturn?'Sesión bloqueada':'Ingresá a tu cuenta'}
 						</h1>
 						<p className='mt-3 text-sm sm:text-base text-slate-500 dark:text-slate-400'>
-							{lockedReturn?'Volvé a ingresar con tu cuenta para desbloquear LTC.':'Continuá con tus movimientos, balance e inversiones desde un solo lugar.'}
+							{lockedReturn?'Volvé a ingresar para continuar.':'Continuá con tus movimientos, balance e inversiones desde un solo lugar.'}
 						</p>
 					</motion.div>
 
@@ -149,7 +149,7 @@ function Login() {
 				</div>
 			</main>
 
-			<AppFooter />
+			<AppFooter minimal />
 		</div>
 	);
 }

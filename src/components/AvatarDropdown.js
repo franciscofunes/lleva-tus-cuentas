@@ -1,183 +1,48 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { getPopoverMotion, getPopoverTap, popoverTapTransition } from '../shared/animations/popoverMotion';
-import {
-	AiOutlineFund,
-	AiOutlineUnorderedList,
-	AiOutlineUser,
-} from 'react-icons/ai';
-import { MdOutlineExitToApp } from 'react-icons/md';
-import { FiCreditCard, FiBell } from 'react-icons/fi';
-import { RiLockPasswordFill } from 'react-icons/ri';
-import { NavLink } from 'react-router-dom';
-import { useSessionLock } from './SessionLockContext';
+import React,{useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {getPopoverMotion,getPopoverTap,popoverTapTransition} from '../shared/animations/popoverMotion';
+import {FiSettings,FiLock,FiLogOut} from 'react-icons/fi';
+import {Link,useLocation} from 'react-router-dom';
+import {useSessionLock} from './SessionLockContext';
+import GenericModal from './GenericModal';
 
-const itemClass = ({ isActive }) =>
-	[
-		'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors',
-		isActive
-			? 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300'
-			: 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800',
-	].join(' ');
-
-const AvatarDropdown = ({ user, handleLogout }) => {
-	const [showDropdown, setShowDropdown] = useState(false);
-	const [confirmLock,setConfirmLock]=useState(false);
-	const sessionLock=useSessionLock();
-	const dropdownRef = useRef(null);
-	const prefersReducedMotion = useReducedMotion();
-
-	const closeDropdown = () => {setShowDropdown(false);setConfirmLock(false);};
-
-	useEffect(() => {
-		const handleOutsideClick = (event) => {
-			if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-				closeDropdown();
-			}
-		};
-
-		const handleEscape = (event) => {
-			if (event.key === 'Escape') closeDropdown();
-		};
-
-		document.addEventListener('pointerdown', handleOutsideClick);
-		document.addEventListener('keydown', handleEscape);
-
-		return () => {
-			document.removeEventListener('pointerdown', handleOutsideClick);
-			document.removeEventListener('keydown', handleEscape);
-		};
-	}, []);
-
-	const photoUrl = user?.providerData?.find((provider) => provider?.photoURL)?.photoURL;
-	const displayName =
-		user?.displayName ||
-		user?.providerData?.find((provider) => provider?.displayName)?.displayName ||
-		'Mi cuenta';
-	const email = user?.email || user?.providerData?.find((provider) => provider?.email)?.email;
-	const initial = (displayName || email || 'U').trim().charAt(0).toUpperCase();
-	const canResetPassword = user?.providerData?.some(
-		(provider) => provider?.providerId === 'password'
-	);
-
-	return (
-		<div className='relative inline-block text-left' ref={dropdownRef}>
-			<motion.button
-				whileTap={getPopoverTap(prefersReducedMotion)}
-				transition={popoverTapTransition}
-				type='button'
-				className='inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-extrabold text-slate-700 shadow-sm transition hover:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
-				onClick={() => setShowDropdown((value) => !value)}
-				aria-haspopup='menu'
-				aria-expanded={showDropdown}
-				aria-label='Abrir menú de cuenta'
-			>
-				{photoUrl ? (
-					<img
-						className='h-full w-full object-cover'
-						src={photoUrl}
-						alt=''
-						referrerPolicy='no-referrer'
-					/>
-				) : (
-					<span aria-hidden='true'>{initial}</span>
-				)}
-			</motion.button>
-
-			<AnimatePresence>
-			{showDropdown && (
-				<motion.div
-					{...getPopoverMotion(prefersReducedMotion)}
-					className='fixed right-3 top-[4.75rem] z-[100] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:absolute sm:right-0 sm:top-auto sm:mt-2 sm:w-72'
-					role='menu'
-					aria-label='Menú de cuenta'
-				>
-					<div className='border-b border-slate-200 px-3 py-3 dark:border-slate-700'>
-						<p className='truncate text-sm font-extrabold text-slate-900 dark:text-white'>
-							{displayName}
-						</p>
-						{email && (
-							<p className='mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400'>
-								{email}
-							</p>
-						)}
-					</div>
-
-					<div className='mt-2 space-y-1 lg:hidden'>
-						<NavLink className={itemClass} role='menuitem' to='/organizacion' onClick={closeDropdown}><span>Mi organización</span><AiOutlineUnorderedList className='text-lg'/></NavLink>
-						<NavLink
-							className={itemClass}
-							role='menuitem'
-							to='/transacciones'
-							onClick={closeDropdown}
-						>
-							<span>Transacciones</span>
-							<AiOutlineUnorderedList className='text-lg' />
-						</NavLink>
-						<NavLink
-							className={itemClass}
-							role='menuitem'
-							to='/portfolio'
-							onClick={closeDropdown}
-						>
-							<span>Portfolio</span>
-							<AiOutlineFund className='text-lg' />
-						</NavLink>
-						<NavLink className={itemClass} role='menuitem' to='/bancos' onClick={closeDropdown}>
-							<span>Bancos y tarjetas</span><FiCreditCard className='text-lg'/>
-						</NavLink>
-					</div>
-
-					<div className='my-2 border-t border-slate-200 dark:border-slate-700 lg:mt-0' />
-
-					<div className='space-y-1'>
-						<NavLink
-							className={itemClass}
-							role='menuitem'
-							to='/subscripcion'
-							onClick={closeDropdown}
-						>
-							<span>Plan y suscripción</span>
-							<AiOutlineUser className='text-lg' />
-						</NavLink>
-
-						<NavLink className={itemClass} role='menuitem' to='/notificaciones' onClick={closeDropdown}><span>Notificaciones e instalación</span><FiBell className='text-lg'/></NavLink>
-						{sessionLock&&<div className='space-y-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700'>
-						 <button type='button' role='menuitem' className='flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-semibold hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800' onClick={()=>setConfirmLock(true)}><span>Bloquear sesión</span><RiLockPasswordFill className='text-lg'/></button>
-						 {confirmLock&&<div className='space-y-2 px-2 text-xs text-slate-600 dark:text-slate-300'><p>Se cerrará la sesión. Los cambios sin guardar pueden perderse.</p><div className='flex flex-wrap gap-2'><button type='button' onClick={()=>{closeDropdown();sessionLock.lock();}} className='min-h-[44px] rounded-lg bg-purple-600 px-3 text-white font-semibold'>Confirmar bloqueo</button><button type='button' onClick={()=>setConfirmLock(false)} className='min-h-[44px] px-2'>Cancelar</button></div></div>}
-						 <label className='flex min-h-[44px] items-center gap-2 px-2 text-xs text-slate-600 dark:text-slate-300'><input type='checkbox' checked={sessionLock.enabled} onChange={e=>sessionLock.setAutoLock(e.target.checked)}/>Bloquear tras 15 min de inactividad</label>
-						 <p className='px-2 pb-1 text-xs text-slate-500 dark:text-slate-400'>Opcional en este navegador. Requiere volver a ingresar.</p>
-						</div>}
-						{canResetPassword && (
-							<NavLink
-								className={itemClass}
-								role='menuitem'
-								to='/recupero'
-								onClick={closeDropdown}
-							>
-								<span>Cambiar contraseña</span>
-								<RiLockPasswordFill className='text-lg' />
-							</NavLink>
-						)}
-
-						<button
-							type='button'
-							className='flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30'
-							role='menuitem'
-							onClick={() => {
-								closeDropdown();
-								handleLogout();
-							}}
-						>
-							<span>Salir</span>
-							<MdOutlineExitToApp className='text-lg' />
-						</button>
-					</div>
-				</motion.div>
-			)}
-			</AnimatePresence>
-		</div>
-	);
-};
-
-export default AvatarDropdown;
+const row='flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-slate-200 dark:hover:bg-slate-700';
+export default function AvatarDropdown({user,handleLogout}){
+ const [open,setOpen]=useState(false),[confirm,setConfirm]=useState(false);
+ const lock=useSessionLock(),root=useRef(null),trigger=useRef(null),menu=useRef(null);
+ const location=useLocation(),reduced=useReducedMotion();
+ const photo=user?.photoURL||user?.providerData?.find(p=>p?.photoURL)?.photoURL;
+ const name=user?.displayName||user?.providerData?.find(p=>p?.displayName)?.displayName||'Mi cuenta';
+ const email=user?.email||user?.providerData?.find(p=>p?.email)?.email;
+ const close=(restore=false)=>{setOpen(false);if(restore)trigger.current?.focus();};
+ useEffect(()=>{setOpen(false);setConfirm(false);},[location.pathname,location.search,user?.uid]);
+ useEffect(()=>{
+   if(!open)return;
+   menu.current?.querySelector('[role="menuitem"]')?.focus();
+   const outside=e=>{if(!root.current?.contains(e.target))setOpen(false);};
+   const escape=e=>{if(e.key==='Escape'){e.preventDefault();setOpen(false);trigger.current?.focus();}};
+   document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
+   return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+ },[open]);
+ const keys=e=>{
+   const items=Array.from(menu.current?.querySelectorAll('[role="menuitem"]')||[]);
+   if(e.key==='Tab'){setOpen(false);return;}
+   const index=items.indexOf(document.activeElement);
+   const next=e.key==='ArrowDown'?(index+1)%items.length:e.key==='ArrowUp'?(index-1+items.length)%items.length:e.key==='Home'?0:e.key==='End'?items.length-1:null;
+   if(next!==null&&items.length){e.preventDefault();items[next]?.focus();}
+ };
+ return <div ref={root} className="relative inline-block text-left">
+  <motion.button ref={trigger} whileTap={getPopoverTap(reduced)} transition={popoverTapTransition} type="button" onClick={()=>setOpen(v=>!v)} onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();setOpen(true);}}} aria-haspopup="menu" aria-expanded={open} aria-label="Abrir menú de cuenta" className="inline-flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-sm font-extrabold text-slate-700 shadow-sm hover:border-purple-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+   {photo?<img className="h-full w-full object-cover" src={photo} alt="" referrerPolicy="no-referrer"/>:<span aria-hidden="true">{name.trim().charAt(0).toUpperCase()||'U'}</span>}
+  </motion.button>
+  <AnimatePresence>{open&&<motion.div ref={menu} {...getPopoverMotion(reduced)} role="menu" aria-label="Menú de cuenta" onKeyDown={keys} className="absolute right-0 top-full z-[100] mt-2 max-h-[calc(100dvh-6rem)] w-[min(17rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+   <div className="min-w-0 border-b border-slate-200 px-3 py-3 dark:border-slate-700"><p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">{name}</p>{email&&<p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{email}</p>}</div>
+   <div className="py-1"><Link to="/preferencias" role="menuitem" tabIndex={-1} className={row} onClick={()=>close(true)}><FiSettings className="shrink-0 text-lg" aria-hidden="true"/>Preferencias</Link>
+    {lock&&<button type="button" role="menuitem" tabIndex={-1} className={row} onClick={()=>{close(true);setConfirm(true);}}><FiLock className="shrink-0 text-lg" aria-hidden="true"/>Bloquear sesión</button>}
+   </div>
+   <div className="border-t border-slate-200 pt-1 dark:border-slate-700"><button type="button" role="menuitem" tabIndex={-1} onClick={()=>{close();handleLogout();}} className={row+' !text-red-600 dark:!text-red-400'}><FiLogOut className="shrink-0 text-lg" aria-hidden="true"/>Cerrar sesión</button></div>
+  </motion.div>}</AnimatePresence>
+  {confirm&&createPortal(<GenericModal show={confirm} closeModal={()=>setConfirm(false)} dialogLabel="Bloquear sesión" component={<div className="space-y-4 pb-2"><h2 className="pr-12 text-xl font-extrabold">Bloquear sesión</h2><p className="text-sm text-slate-600 dark:text-slate-300">Se cerrará la sesión. Los cambios sin guardar pueden perderse.</p><div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={()=>setConfirm(false)} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold dark:border-slate-600">Cancelar</button><button type="button" onClick={()=>{setConfirm(false);lock?.lock();}} className="min-h-11 rounded-xl bg-violet-600 px-4 text-sm font-bold text-white">Confirmar bloqueo</button></div></div>}/>,document.body)}
+ </div>;
+}

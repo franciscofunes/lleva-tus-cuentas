@@ -6,6 +6,8 @@ import {auth} from '../shared/config/firebase/firebase.config';
 import {idleExpired,lockActivityKey,lockLoginUrl,lockPreferenceKey,readActivity,readLockPreference,initialLockActivity} from '../utils/sessionLock';
 
 import {SessionLockContext} from './SessionLockContext';
+import {FiLock} from 'react-icons/fi';
+import {COLLAPSIBLE_SURFACE_STYLES} from './CollapsibleHeading';
 export {useSessionLock} from './SessionLockContext';
 const storage=()=>{try{return window.localStorage;}catch{return null;}};
 
@@ -89,10 +91,11 @@ export default function SessionLockProvider({children}){
      document.removeEventListener('visibilitychange',visibility);
    };
  },[uid,enabled,lockState,lock,lastSignIn]);
- if(lockState!=='idle')return <main className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4 dark:bg-slate-900 dark:text-white">
-   <section className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-slate-800">
+ if(lockState!=='idle')return <main className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4 font-sans text-slate-900 dark:bg-gray-900 dark:text-slate-100">
+   <section className={COLLAPSIBLE_SURFACE_STYLES.root+" w-full max-w-sm p-6 text-center"}>
+     <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"><FiLock className="text-xl" aria-hidden="true"/></div>
      <h1 className="text-xl font-bold">{lockState==='error'?'No se pudo cerrar la sesión':'Bloqueando sesión'}</h1>
-     <p role="status" className="mt-3 text-sm">{lockState==='error'?'Los datos permanecen ocultos. Reintentá cerrar la sesión.':'Cerrando tu sesión de Firebase. Volvé a ingresar para continuar.'}</p>
+     <p role="status" className="mt-3 text-sm">{lockState==='error'?'Los datos permanecen ocultos. Reintentá cerrar la sesión.':'Volvé a ingresar para continuar.'}</p>
      {lockState==='error'&&<button type="button" onClick={lock} className="mt-4 min-h-[44px] w-full rounded-xl bg-purple-600 px-4 py-2 text-white font-semibold">Reintentar</button>}
    </section>
  </main>;

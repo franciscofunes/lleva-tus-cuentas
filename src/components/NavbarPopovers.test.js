@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import AvatarDropdown from './AvatarDropdown';
+import {SessionLockContext} from './SessionLockContext';
 import NotificationsDropdown from './NotificationsDropdown';
 import { getPopoverMotion, getPopoverTap, popoverMotion, popoverTapTransition } from '../shared/animations/popoverMotion';
 
@@ -84,4 +85,15 @@ test('notification popover opens, closes on outside pointer, and stays accessibl
   fireEvent.pointerDown(document.body);
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await waitFor(() => expect(screen.queryByRole('menu', { name: 'Notificaciones' })).not.toBeInTheDocument());
+});
+
+test('account menu only contains account actions and confirms lock separately',async()=>{
+ const lock=jest.fn();render(<MemoryRouter><SessionLockContext.Provider value={{lock,enabled:true,setAutoLock:jest.fn()}}><AvatarDropdown user={{uid:'qa'}} handleLogout={jest.fn()}/></SessionLockContext.Provider></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Abrir menú de cuenta'}));
+ expect(screen.getByRole('menuitem',{name:'Preferencias'})).toHaveAttribute('href','/preferencias');
+ expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+ expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('menuitem',{name:'Bloquear sesión'}));
+ expect(await screen.findByRole('dialog',{name:'Bloquear sesión'})).toBeInTheDocument();expect(lock).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Confirmar bloqueo'}));expect(lock).toHaveBeenCalledTimes(1);
 });
