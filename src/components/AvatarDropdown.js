@@ -101,6 +101,7 @@ const AvatarDropdown = ({ user, handleLogout }) => {
 					</div>
 
 					<div className='mt-2 space-y-1 lg:hidden'>
+						<NavLink className={itemClass} role='menuitem' to='/organizacion' onClick={closeDropdown}><span>Mi organización</span><AiOutlineUnorderedList className='text-lg'/></NavLink>
 						<NavLink
 							className={itemClass}
 							role='menuitem'

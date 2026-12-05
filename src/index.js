@@ -22,6 +22,7 @@ import PaymentFailed from './pages/PaymentFailed';
 import Portfolio from './pages/Portfolio';
 import PortfolioDetail from './pages/PortfolioDetail';
 import Banks from './pages/Banks';
+import PersonalPlanner from './pages/PersonalPlanner';
 
 const store = createStore(rootReducer, applyMiddleware(thunk));
 
@@ -44,6 +45,7 @@ root.render(
 							<Route path='/portfolio' element={<Portfolio />} />
 							<Route path='/portfolio/:positionId' element={<PortfolioDetail />} />
 							<Route path='/bancos' element={<Banks />} />
+							<Route path='/organizacion' element={<PersonalPlanner />} />
 						</Route>
 						<Route
 							path='/subscripcion'

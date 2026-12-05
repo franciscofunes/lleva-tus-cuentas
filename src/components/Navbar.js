@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { FaChartPie, FaExchangeAlt, FaUniversity } from 'react-icons/fa';
+import { FaChartPie, FaExchangeAlt, FaUniversity, FaCalendarAlt } from 'react-icons/fa';
 import { FiUserPlus } from 'react-icons/fi';
 import { ImEnter } from 'react-icons/im';
 import { useDispatch, useSelector } from 'react-redux';
@@ -98,6 +98,7 @@ function Navbar() {
 							<FaChartPie />
 							Portfolio
 						</NavLink>
+						<NavLink to='/organizacion' className={navItemClass}><FaCalendarAlt /> Organización</NavLink>
 						<NavLink to='/bancos' className={navItemClass}>
 							<FaUniversity />
 							Bancos
