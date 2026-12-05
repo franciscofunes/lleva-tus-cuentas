@@ -1,12 +1,12 @@
 export const IDLE_LOCK_MS=15*60*1000;
 export const lockPreferenceKey=uid=>'ltc:session-lock:enabled:'+uid;
 export const lockActivityKey=uid=>'ltc:session-lock:activity:'+uid;
-const sections=new Set(['/transacciones','/portfolio','/bancos','/organizacion','/subscripcion','/notificaciones']);
+const sections=new Set(['/transacciones','/portfolio','/bancos','/organizacion','/subscripcion','/notificaciones','/preferencias']);
 export function lockReturnPath(path){
- if(typeof path!=='string')return '/transacciones';
+ if(typeof path!=='string')return '/organizacion';
  if(sections.has(path))return path;
  if(/^\/portfolio\/[^/?#]+$/.test(path))return '/portfolio';
- return '/transacciones';
+ return '/organizacion';
 }
 export function lockLoginUrl(path){
  return '/ingresar?bloqueado=1&volver='+encodeURIComponent(lockReturnPath(path));

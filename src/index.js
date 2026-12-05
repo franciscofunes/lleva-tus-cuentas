@@ -25,7 +25,10 @@ import PortfolioDetail from './pages/PortfolioDetail';
 import Banks from './pages/Banks';
 import PersonalPlanner from './pages/PersonalPlanner';
 import PushSettings from './pages/PushSettings';
+import {initializeTheme} from './shared/hooks/useDarkMode';
 import PushForegroundBridge from './components/PushForegroundBridge';
+
+initializeTheme();
 
 const store = createStore(rootReducer, applyMiddleware(thunk));
 

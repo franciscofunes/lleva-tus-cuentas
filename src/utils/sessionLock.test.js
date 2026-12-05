@@ -7,7 +7,7 @@ test('idle expires at threshold and treats clock rollback conservatively',()=>{
 test('lock return only allows known same-origin section routes',()=>{
  expect(lockLoginUrl('/organizacion')).toBe('/ingresar?bloqueado=1&volver=%2Forganizacion');
  expect(readLockReturn('?bloqueado=1&volver=%2Forganizacion')).toBe('/organizacion');
- expect(readLockReturn('?bloqueado=1&volver=https%3A%2F%2Fevil.example')).toBe('/transacciones');
+ expect(readLockReturn('?bloqueado=1&volver=https%3A%2F%2Fevil.example')).toBe('/organizacion');
  expect(lockReturnPath('/portfolio/private-id')).toBe('/portfolio');
  expect(readLockReturn('?volver=/bancos')).toBeNull();
 });
@@ -23,3 +23,5 @@ test('fresh login resets expired prior activity, but reloading does not',()=>{
  expect(idleExpired(initialLockActivity(old,'2026-12-05T19:00:00Z',now),now)).toBe(true);
  expect(idleExpired(initialLockActivity(old,'2026-12-05T20:00:00Z',now),now)).toBe(false);
 });
+
+test('preferences can be restored after locking',()=>expect(readLockReturn('?bloqueado=1&volver=%2Fpreferencias')).toBe('/preferencias'));
