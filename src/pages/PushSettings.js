@@ -7,7 +7,7 @@ import {DEFAULT_PUSH_PREFERENCES} from '../utils/pushNotifications';
 import InfoTooltip from '../components/InfoTooltip';
 import {COLLAPSIBLE_SURFACE_STYLES,COLLAPSIBLE_HEADER_STYLES} from '../components/CollapsibleHeading';
 
-const labels={tasks:'Tareas y eventos',habits:'Hábitos',finance:'Vencimientos financieros',quote:'Frase del día (próximamente)'};
+const labels={tasks:'Tareas y eventos',habits:'Hábitos',finance:'Vencimientos financieros',quote:'Frase del día'};
 const primary='min-h-[44px] rounded-xl bg-purple-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
 const secondary='min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600 disabled:opacity-50';
 const surface=COLLAPSIBLE_SURFACE_STYLES.root+' p-4 sm:p-5';
@@ -18,7 +18,7 @@ function DeviceSettings({uid}){
  useEffect(()=>{
   let active=true;pushSupport().then(value=>{if(active)setSupport(value);});
   const id=getLocalPushDevice(uid);
-  if(id)requestPush(uid,{action:'status',deviceId:id}).then(data=>{if(active){setPreferences(data.preferences);setStatus('Dispositivo registrado.');}}).catch(e=>{if(active){setError(e.message);if(e.status===404)setDevice(null);}});
+  if(id)requestPush(uid,{action:'status',deviceId:id}).then(data=>{if(active){setPreferences({...DEFAULT_PUSH_PREFERENCES,...data.preferences});setStatus('Dispositivo registrado.');}}).catch(e=>{if(active){setError(e.message);if(e.status===404)setDevice(null);}});
   return()=>{active=false;};
  },[uid]);
  const run=async action=>{if(busy)return;setBusy(true);setError('');setStatus('');try{await action();}catch(e){setError(e.message||'No se pudo completar la operación.');}finally{setBusy(false);}};
@@ -32,7 +32,8 @@ function DeviceSettings({uid}){
    {support==='unsupported'&&<p className="mt-3 text-sm">Este navegador no admite push aquí. En iPhone/iPad, abrí LTC desde la pantalla de inicio.</p>}
    {support==='unconfigured'&&<p className="mt-3 text-sm">Falta configurar la clave web de Firebase. Las notificaciones de la campanita siguen funcionando.</p>}
    <fieldset className="mt-4 space-y-1"><legend className="text-sm font-bold">Avisos automáticos</legend>
-   {Object.entries(labels).map(([key,label])=><label key={key} className="flex min-h-[44px] items-center gap-3 text-sm"><input type="checkbox" disabled={busy} checked={preferences[key]===true} onChange={e=>setPreferences(old=>({...old,[key]:e.target.checked}))}/>{label}</label>)}
+   {Object.entries(labels).map(([key,label])=><label key={key} className="flex min-h-[44px] items-center gap-3 text-sm"><input type="checkbox" disabled={busy} checked={preferences[key]===true} onChange={e=>{const checked=e.target.checked;setPreferences(old=>({...old,[key]:checked,...(key==='quote'&&!checked?{quotePersonalize:false}:{})}));}}/>{label}</label>)}
+   {preferences.quote&&<div className="ml-5 border-l border-slate-200 pl-3 dark:border-slate-700"><p className="text-xs text-slate-500 dark:text-slate-400">Todos los días desde las 09:00 (Argentina).</p><label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" disabled={busy} checked={preferences.quotePersonalize===true} onChange={e=>{const checked=e.target.checked;setPreferences(old=>({...old,quotePersonalize:checked}));}}/>Personalizar con Lita</label><p className="text-xs text-slate-500 dark:text-slate-400">Permite usar conteos de tareas, hábitos y metas para generar frases aun con LTC cerrado. No se envían nombres, notas, diario ni saldos.</p><p className="mt-2 text-xs text-slate-500 dark:text-slate-400">La frase puede verse en la pantalla bloqueada.</p></div>}
    </fieldset>
    <p className="mt-2 text-xs text-slate-500 dark:text-slate-300">La suscripción puede seguir activa aunque cierres sesión o bloquees LTC. Desactivala antes de compartir este dispositivo.</p>
    <div className="mt-4 flex flex-wrap gap-2"><button type="button" className={primary} disabled={busy||support!=='ready'} onClick={enable}>{device?'Guardar preferencias':'Activar notificaciones'}</button>

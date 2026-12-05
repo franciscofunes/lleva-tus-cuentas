@@ -57,3 +57,6 @@ One primary navigation per breakpoint: desktop retains the shared top module lin
 
 ## Journal save feedback hotfix
 Journal saving has its own per-day state instead of the planner-wide busy flag. Distinguish unchanged/acknowledged, unsaved, pending Firestore confirmation and failure. Show errors next to the save button, retry without clearing draft, retain in-memory drafts across planner tabs and dates, never persist private unsaved journal text locally. Wait for acknowledged write before reporting saved; avoid stale listener overwrite. Drafts do not survive full page reload/sign-out. Existing Firestore schema unchanged; actual account write and published rules not verified. No issues.
+
+## Daily motivational quote delivery
+Lita #54 and LTC daily quote push UI: opt-in daily delivery, independent background AI consent, reuse saved personalized quote, generic per-user/day fallback, no extra rules beyond dispatcher. Actual delivery and authenticated mobile testing pending. Remaining: linked bank/portfolio goals, quote history/favorites, mobile E2E and Firebase Emulator rules. No issues.
