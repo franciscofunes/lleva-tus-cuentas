@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import TransactionSuggestions from "./TransactionSuggestions";
 import { toast } from "react-toastify";
 import CardStatementPdfReview from "./CardStatementPdfReview";
 import BankStatementSelector from "./BankStatementSelector";
@@ -523,6 +524,27 @@ const TransactionForm = ({
               })}
           </optgroup>
         </select>
+        {!edit && !privacyHidden && categoryDefinition && !isSubmitting && (
+          <TransactionSuggestions key={user?.uid || 'guest'} uid={user?.uid}
+            category={category} currency={effectiveCurrency}
+            fields={['name', ...(!derivedFxAmount && !isCurrencyIncomeCategory ? ['amount'] : []),
+              ...(isFxCategory ? ['currencyQuantity'] : []), ...(derivedFxAmount ? ['currencyExchangeRate'] : []),
+              ...selectedExtraFields.map(field => field.id).filter(id => ['counterparty','paymentMethod'].includes(id))]}
+            values={{name, amount, currencyQuantity, currencyExchangeRate, ...customDetails}}
+            onApply={(field,value) => {
+              if (field === 'name' && !name) setName(value);
+              if (field === 'amount' && !amount && !derivedFxAmount && !isCurrencyIncomeCategory && parseTransactionNumber(value,2) > 0) setAmount(value);
+              if (field === 'currencyQuantity' && isFxCategory && !currencyQuantity && parseTransactionNumber(value,8) > 0) setCurrencyQuantity(value);
+              if (field === 'currencyExchangeRate' && derivedFxAmount && !currencyExchangeRate && parseTransactionNumber(value,10) > 0) setCurrencyExchangeRate(value);
+              if (['counterparty','paymentMethod'].includes(field) && selectedExtraFields.some(item=>item.id===field)) {
+                try {
+                  const safe = sanitizeTransactionCustomDetails({[field]:value},[field]);
+                  if (safe[field]) setCustomDetails(previous=>previous?.[field] ? previous : {...previous,...safe});
+                } catch { /* invalid candidate: keep the draft unchanged */ }
+              }
+              setSubmitError("");
+            }} />
+        )}
         {selectedExtraFields.length > 0 && (
           <section aria-label='Datos adicionales de la categoría' className='mt-2 space-y-2 rounded-xl border border-purple-300/60 bg-purple-50/40 p-3 dark:border-purple-500/40 dark:bg-purple-500/5'>
             <h2 className='text-sm font-bold text-slate-800 dark:text-white'>Datos adicionales</h2>
