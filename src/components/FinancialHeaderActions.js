@@ -1,12 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FaChartPie, FaPlus, FaUniversity, FaEllipsisH, FaExchangeAlt } from 'react-icons/fa';
-
-const destinations = [
-  { id:'transactions', href:'/transacciones', label:'Transacciones', Icon:FaExchangeAlt },
-  { id:'portfolio', href:'/portfolio', label:'Portfolio', Icon:FaChartPie },
-  { id:'banks', href:'/bancos', label:'Bancos', Icon:FaUniversity },
-];
+import { FaPlus, FaEllipsisH } from 'react-icons/fa';
+import { moduleDestinations as destinations } from './moduleDestinations';
 
 // All signed-in financial pages use precisely the same header control hierarchy.
 // Only the primary action/label and current route differ between pages.

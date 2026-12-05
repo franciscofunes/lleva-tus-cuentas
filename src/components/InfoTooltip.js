@@ -1,5 +1,5 @@
 import Tippy from '@tippyjs/react';
-import { React, useState, useEffect } from 'react';
+import React from 'react';
 import 'tippy.js/dist/tippy.css';
 import 'tippy.js/animations/scale.css';
 import 'tippy.js/themes/translucent.css';
@@ -11,16 +11,9 @@ const InfoTooltip = ({
 	hasInteractiveBorder = 20,
 	time = 50,
 	arrow = true,
+	label = 'Más información',
+	compact = false,
 }) => {
-	const [visible, setVisible] = useState(true);
-
-	const hide = () => setVisible(false);
-
-	const [screenWidth, setScreenWidth] = useState(0);
-
-	useEffect(() => {
-		setScreenWidth(window.innerWidth);
-	}, []);
 
 	return (
 		<>
@@ -31,18 +24,19 @@ const InfoTooltip = ({
 				arrow={arrow}
 				interactive={isInteractive}
 				interactiveBorder={hasInteractiveBorder}
-				maxWidth={screenWidth > 600 ? 350 : 180}
-				onClickOutside={hide}
+				maxWidth={240}
+				trigger='mouseenter focus click'
+				delay={[time, 0]}
 				theme={'translucent'}
 			>
-				<button onClick={(e) => e.preventDefault()}>
+				<button type='button' aria-label={label} className={'inline-flex shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(compact?'h-11 w-11':'')} onClick={(e) => e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape')e.currentTarget.blur();}}>
 					<svg
 						xmlns='http://www.w3.org/2000/svg'
 						width='18'
 						height='18'
 						viewBox='0 0 22 22'
 						strokeWidth='1.5'
-						stroke='#787878'
+						stroke='currentColor'
 						fill='none'
 						strokeLinecap='round'
 						strokeLinejoin='round'

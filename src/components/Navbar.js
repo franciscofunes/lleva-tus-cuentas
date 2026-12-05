@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { FaChartPie, FaExchangeAlt, FaUniversity, FaCalendarAlt } from 'react-icons/fa';
+import { AUTHENTICATED_HOME, moduleDestinations } from './moduleDestinations';
 import { FiUserPlus } from 'react-icons/fi';
 import { ImEnter } from 'react-icons/im';
 import { useDispatch, useSelector } from 'react-redux';
@@ -81,28 +81,16 @@ function Navbar() {
 		>
 			<div className='mx-auto flex min-h-[72px] w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8'>
 				<Link
-					to={user ? '/transacciones' : '/'}
+					to={user ? AUTHENTICATED_HOME : '/'}
 					className='shrink-0 font-Montserrat text-3xl font-extrabold tracking-wider text-slate-900 dark:text-white'
-					aria-label={user ? 'Ir a Transacciones' : 'Ir al inicio'}
+					aria-label={user ? 'Ir a Mi organización' : 'Ir al inicio'}
 				>
 					LTC<span className='text-green-600'>$</span>
 				</Link>
 
 				{user && !isFetching && (
 					<div className='hidden lg:flex items-center gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800/70'>
-						<NavLink to='/transacciones' className={navItemClass}>
-							<FaExchangeAlt />
-							Transacciones
-						</NavLink>
-						<NavLink to='/portfolio' className={navItemClass}>
-							<FaChartPie />
-							Portfolio
-						</NavLink>
-						<NavLink to='/organizacion' className={navItemClass}><FaCalendarAlt /> Organización</NavLink>
-						<NavLink to='/bancos' className={navItemClass}>
-							<FaUniversity />
-							Bancos
-						</NavLink>
+						{moduleDestinations.map(({id,href,label,Icon})=><NavLink key={id} to={href} className={navItemClass}><Icon aria-hidden="true"/>{label}</NavLink>)}
 					</div>
 				)}
 
@@ -121,6 +109,7 @@ function Navbar() {
 					)}
 				</div>
 			</div>
+			{user&&!isFetching&&<div aria-label='Módulos de LTC' className='mx-auto grid w-full max-w-7xl grid-cols-4 gap-1 border-t border-slate-200 px-2 py-1 dark:border-slate-700 lg:hidden'>{moduleDestinations.map(({id,href,label,Icon})=><NavLink key={id} to={href} className={({isActive})=>'flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[11px] font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(isActive?'bg-purple-600 text-white':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800')}><Icon className='text-sm' aria-hidden='true'/><span className='max-w-full break-words text-center'>{label}</span></NavLink>)}</div>}
 		</motion.nav>
 	);
 }
