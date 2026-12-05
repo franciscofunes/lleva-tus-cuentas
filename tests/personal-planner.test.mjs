@@ -75,3 +75,13 @@ test('checklist validates entries, preserves cross-device check state and search
  assert.equal(matchesPlannerSearch({title:'Compras',notes:'Supermercado',checklist:[a]},'leche'),true);
  assert.equal(matchesPlannerSearch({title:'Compras',notes:'Supermercado'},'supermercado'),true);
 });
+
+import {priorityChange} from '../src/utils/personalPlanner.js';
+test('priority desired state supports idempotent retry, stale cleanup and three-slot cap',()=>{
+ assert.deepEqual(priorityChange(['old'],'r',['r','a','b','c'],true),['r']);
+ assert.deepEqual(priorityChange(['r'],'r',['r','a','b','c'],true),['r']);
+ assert.deepEqual(priorityChange(['r'],'r',['r','a'],false),[]);
+ assert.deepEqual(priorityChange([],'r',['r'],false),[]);
+ assert.throws(()=>priorityChange(['a','b','c'],'r',['r','a','b','c'],true));
+ assert.throws(()=>priorityChange([],'r',['a'],true));
+});

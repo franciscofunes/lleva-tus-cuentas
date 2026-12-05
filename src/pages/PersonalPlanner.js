@@ -6,13 +6,13 @@ import PageDataSkeleton from '../components/PageDataSkeleton';
 import InfoTooltip from '../components/InfoTooltip';
 import PlannerJournal,{usePlannerJournal} from '../components/PlannerJournal';
 import {COLLAPSIBLE_SURFACE_STYLES,COLLAPSIBLE_HEADER_STYLES,CollapsibleHeading,FINANCIAL_RECORD_DISCLOSURE_STYLES} from '../components/CollapsibleHeading';
-import React, {useEffect,useState} from 'react';
+import React, {useEffect,useRef,useState} from 'react';
 import {useSelector} from 'react-redux';
 import {useSearchParams,Link} from 'react-router-dom';
 import {subscribeNotifications} from '../services/notificationService';
 import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle} from 'react-icons/fa';
 import {localDay,dateFromDay,monthDays,weekDays,dayDistance,habitScheduled,habitStats,parseCents,validPlannerDay,matchesPlannerSearch,plannerFinancialDue,tasksForDay,taskOccursOn,activePriorityIds,normalizeTaskChecklist,MAX_TASK_CHECKLIST} from '../utils/personalPlanner';
-import {watchPlannerItems,watchPlannerDays,createPlannerItem,updatePlannerItem,deletePlannerItem,toggleHabit,togglePriority,toggleRecurringTask,addGoalContribution,undoGoalContribution,setTaskChecklistEntry} from '../services/personalPlannerService';
+import {watchPlannerItems,watchPlannerDays,createPlannerItem,updatePlannerItem,deletePlannerItem,toggleHabit,setPlannerPriority,toggleRecurringTask,addGoalContribution,undoGoalContribution,setTaskChecklistEntry} from '../services/personalPlannerService';
 
 const surface=COLLAPSIBLE_SURFACE_STYLES.root+' p-4 sm:p-5';
 const heading=COLLAPSIBLE_HEADER_STYLES.title;
@@ -37,6 +37,8 @@ function Planner({uid}) {
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
  const journal=usePlannerJournal(uid,day,days[day]?.journal);
+ const [priorityOps,setPriorityOps]=useState({});
+ const priorityLocks=useRef(new Set());
  const [showForm,setShowForm]=useState(false),[draftActive,setDraftActive]=useState(false);
  const [notes,setNotes]=useState(''),[checklist,setChecklist]=useState([]),[checkText,setCheckText]=useState('');
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
@@ -75,6 +77,24 @@ function Planner({uid}) {
  });};
  const record=days[day]||{},priorities=activePriorityIds(items,day,record);
  const allTasks=tasksForDay(items,day,days),activeIds=allTasks.map(item=>item.id);
+ const priorityOp=priorityOps[day],priorityPending=priorityOp?.status==='saving';
+ const changePriority=async(item,desired)=>{
+   const date=day;
+   if(priorityLocks.current.has(date))return;
+   priorityLocks.current.add(date);
+   setPriorityOps(old=>({...old,[date]:{status:'saving',id:item.id,desired}}));
+   const timer=setTimeout(()=>setPriorityOps(old=>old[date]?.status==='saving'?{...old,[date]:{...old[date],slow:true}}:old),8000);
+   try{
+     const next=await setPlannerPriority(uid,date,item.id,activeIds,desired);
+     // The transaction is acknowledged by Firestore, not merely optimistic.
+     // Update only the relevant field; live snapshots remain authoritative.
+     setDays(old=>({...old,[date]:{...old[date],priorities:next}}));
+     setPriorityOps(old=>({...old,[date]:{status:'saved',id:item.id,desired}}));
+   }catch(e){
+     const message=e?.code==='permission-denied'?'Firestore rechazó el cambio de prioridad. Revisá los permisos de la agenda.':e?.code==='unavailable'||e?.code==='deadline-exceeded'?'No se pudo conectar. Reintentá cuando tengas conexión.':e?.message||'No se pudo guardar la prioridad.';
+     setPriorityOps(old=>({...old,[date]:{status:'error',id:item.id,desired,message}}));
+   }finally{clearTimeout(timer);priorityLocks.current.delete(date);}
+ };
  const visible=items.filter(i=>matchesPlannerSearch(i,query));
  const due=plannerFinancialDue(finance,day);
  const tasks=tasksForDay(visible,day,days);
@@ -90,10 +110,13 @@ function Planner({uid}) {
    return <details className={COLLAPSIBLE_SURFACE_STYLES.nested+' w-full basis-full'}><summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm font-semibold text-violet-700 dark:text-violet-300">{entries.length?'Lista · '+completed+'/'+entries.length:'Ver notas'}</summary><div className="min-w-0 space-y-2 border-t border-slate-200 px-3 pb-3 pt-2 dark:border-slate-700">{item.notes&&<p className="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">{item.notes}</p>}{entries.map(entry=><label key={entry.id} className="flex min-h-11 min-w-0 items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-600" checked={entry.done} disabled={busy} onChange={e=>run(()=>setTaskChecklistEntry(uid,item.id,entry.id,e.target.checked))}/><span className={'min-w-0 break-words '+(entry.done?'line-through text-slate-500 dark:text-slate-400':'')}>{entry.text}</span></label>)}</div></details>;
  };
  const taskList=<section className={surface}><h2 className={heading}>Tareas y eventos</h2>
+ {priorityPending&&<p role="status" className="mt-2 text-xs text-slate-500 dark:text-slate-300">{priorityOp.slow?'Esperando a Firestore. Revisá tu conexión; las demás acciones siguen disponibles.':'Guardando prioridad…'}</p>}
+ {priorityOp?.status==='error'&&<p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{priorityOp.message}</p>}
+ {priorityOp?.status==='saved'&&<p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{priorityOp.desired?'Prioridad guardada.':'Prioridad quitada.'}</p>}
  {!tasks.length&&!events.length&&<p className="text-sm text-slate-500 dark:text-slate-300">No hay tareas ni eventos para este día.</p>}
  {tasks.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3 dark:border-slate-700">
  <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm"><input type="checkbox" checked={item.done} disabled={busy||(item.type==='recurringTask'&&day>today)} onChange={()=>run(()=>item.type==='recurringTask'?toggleRecurringTask(uid,day,item.id):updatePlannerItem(uid,item.id,{done:!item.done}))}/><span className={item.done?'line-through break-words':'break-words'}>{item.title}{item.type==='recurringTask'?' · Recurrente':''}{item.time?' · '+item.time:''}</span></label>
- <div className="flex max-w-full flex-wrap gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} disabled={busy||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>run(()=>togglePriority(uid,day,item.id,activeIds))}>{priorities.includes(item.id)?'Quitar prioridad':'Priorizar'}</button>{deleteControl(item)}</div>{details(item)}</div>)}
+ <div className="flex max-w-full flex-wrap gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} aria-pressed={priorities.includes(item.id)} disabled={priorityPending||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>changePriority(item,!priorities.includes(item.id))}>{priorityPending&&priorityOp.id===item.id?'Guardando…':priorities.includes(item.id)?'Quitar prioridad':'Priorizar'}</button>{deleteControl(item)}</div>{details(item)}</div>)}
  {events.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="break-words">{item.title} · {kinds[item.type]}{item.time?' · '+item.time:''}</span>{deleteControl(item)}{details(item)}</div>)}
  {financeError&&<p className="text-xs text-amber-600">No se pudieron cargar los vencimientos financieros.</p>}
  {due.map(item=><div key={item.id} className="border-t border-slate-200 py-2 text-sm dark:border-slate-700"><Link className="font-semibold text-purple-700 dark:text-purple-300" to="/transacciones" state={{transactionId:item.sourceId||item.id,openEditor:true}}>{item.title||'Vencimiento'}</Link><p className="text-xs">Vencimiento financiero · solo lectura</p></div>)}</section>;

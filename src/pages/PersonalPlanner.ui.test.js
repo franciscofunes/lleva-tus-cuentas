@@ -3,17 +3,17 @@ import '@testing-library/jest-dom';
 import {render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
-import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal} from '../services/personalPlannerService';
+import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority} from '../services/personalPlannerService';
 import {subscribeNotifications} from '../services/notificationService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section>Frase del día</section>);
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
-jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn()}));
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn()}));
 beforeEach(()=>{
  subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({});return ()=>{};});
- createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);
+ createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);setPlannerPriority.mockResolvedValue(['recurring']);
 });
 beforeAll(()=>{window.matchMedia=window.matchMedia||(()=>({matches:false,addListener:jest.fn(),removeListener:jest.fn()}));});
 test('shared hero and primary action replace the always-visible form; creation uses modal',async()=>{
@@ -133,4 +133,35 @@ test('pending journal shows confirmation wait, blocks duplicate writes, and does
  expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
  expect(savePlannerJournal).toHaveBeenCalledTimes(1);
  complete();await screen.findByText('Guardado',{exact:true});
+});
+
+function priorityFixture(){
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'recurring',type:'recurringTask',date:day,title:'Ser feliz',weekdays:[1,2,3,4,5,6,7]}]);return ()=>{};});
+ return day;
+}
+test('recurring task priority is saved, displayed and removed on acknowledged transaction',async()=>{
+ const day=priorityFixture();setPlannerPriority.mockResolvedValueOnce(['recurring']).mockResolvedValueOnce([]);
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
+ expect(await screen.findByText('Prioridad guardada.')).toBeInTheDocument();
+ expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'recurring',['recurring'],true);
+ expect(screen.getByRole('heading',{name:/Prioridades 1\/3/})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Quitar prioridad'}));
+ await screen.findByText('Prioridad quitada.');
+ expect(setPlannerPriority).toHaveBeenLastCalledWith('qa',day,'recurring',['recurring'],false);
+ expect(screen.getByRole('heading',{name:/Prioridades 0\/3/})).toBeInTheDocument();
+});
+test('pending or failed priority does not disable Add and provides inline recovery',async()=>{
+ priorityFixture();let reject;
+ setPlannerPriority.mockImplementationOnce(()=>new Promise((resolve,r)=>{reject=r;}));
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
+ expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Agregar elemento'})).toBeEnabled();
+ reject({code:'permission-denied'});
+ expect(await screen.findByRole('alert')).toHaveTextContent('Firestore rechazó');
+ expect(screen.getByRole('button',{name:'Priorizar',exact:true})).toBeEnabled();
+ fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
+ await screen.findByText('Prioridad guardada.');
 });
