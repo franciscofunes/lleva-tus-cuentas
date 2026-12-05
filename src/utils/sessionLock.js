@@ -24,3 +24,12 @@ export function readActivity(storage,uid){
 export function readLockPreference(storage,uid){
  try{return !!uid&&storage.getItem(lockPreferenceKey(uid))==='yes';}catch{return false;}
 }
+
+// A new successful Firebase login starts a fresh idle period. Reloading an
+// existing session must not reset an expired idle clock.
+export function initialLockActivity(stored,lastSignIn,now=Date.now()){
+ const signedIn=Date.parse(lastSignIn||'');
+ const validSignIn=Number.isFinite(signedIn)&&signedIn>0&&signedIn<=now?signedIn:null;
+ if(stored===null)return validSignIn??now;
+ return Math.max(stored,validSignIn??0);
+}

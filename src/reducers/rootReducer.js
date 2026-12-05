@@ -11,7 +11,8 @@ const combinedReducer = combineReducers({
 // Firebase cross-tab auth events). The explicit lock also reloads the page.
 export default function rootReducer(state,action){
  const prior=state?.auth?.user?.uid||null;
- const changed=action.type==='LOG_OUT'||(action.type==='SET_USER'&&prior!==(action.payload?.uid||null));
+ const nextUid=action.type==='SET_USER'?action.payload?.uid:['LOG_IN','LOG_IN_GOOGLE','SIGN_UP'].includes(action.type)?action.res?.user?.uid:prior;
+ const changed=action.type==='LOG_OUT'||prior!==(nextUid||null);
  if(changed&&state)state={...state,database:undefined};
  return combinedReducer(state,action);
 }

@@ -10,7 +10,7 @@ import { MdOutlineExitToApp } from 'react-icons/md';
 import { FiCreditCard } from 'react-icons/fi';
 import { RiLockPasswordFill } from 'react-icons/ri';
 import { NavLink } from 'react-router-dom';
-import { useSessionLock } from './SessionLockProvider';
+import { useSessionLock } from './SessionLockContext';
 
 const itemClass = ({ isActive }) =>
 	[

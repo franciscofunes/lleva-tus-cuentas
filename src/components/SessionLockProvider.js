@@ -1,16 +1,17 @@
-import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useDispatch,useSelector} from 'react-redux';
 import {useLocation} from 'react-router-dom';
 import Cookies from 'js-cookie';
 import {auth} from '../shared/config/firebase/firebase.config';
-import {idleExpired,lockActivityKey,lockLoginUrl,lockPreferenceKey,readActivity,readLockPreference} from '../utils/sessionLock';
+import {idleExpired,lockActivityKey,lockLoginUrl,lockPreferenceKey,readActivity,readLockPreference,initialLockActivity} from '../utils/sessionLock';
 
-const SessionLockContext=createContext(null);
-export const useSessionLock=()=>useContext(SessionLockContext);
+import {SessionLockContext} from './SessionLockContext';
+export {useSessionLock} from './SessionLockContext';
 const storage=()=>{try{return window.localStorage;}catch{return null;}};
 
 export default function SessionLockProvider({children}){
  const user=useSelector(state=>state.auth.user),uid=user?.uid;
+ const lastSignIn=user?.metadata?.lastSignInTime;
  const dispatch=useDispatch(),location=useLocation();
  const [preference,setPreference]=useState(()=>({uid,enabled:readLockPreference(storage(),uid)}));
  const [lockState,setLockState]=useState('idle');
@@ -54,7 +55,7 @@ export default function SessionLockProvider({children}){
  useEffect(()=>{
    if(!uid||!enabled||lockState!=='idle')return;
    const store=storage(),now=Date.now();
-   lastActivity.current=readActivity(store,uid)??now;
+   lastActivity.current=initialLockActivity(readActivity(store,uid),lastSignIn,now);
    lastWrite.current=0;
    const sharedLast=()=>Math.max(lastActivity.current,readActivity(store,uid)||0);
    const check=()=>{
@@ -73,7 +74,7 @@ export default function SessionLockProvider({children}){
    };
    const visibility=()=>{if(document.visibilityState!=='hidden')check();};
    const onStorage=e=>{if(e.key===lockActivityKey(uid)){const next=readActivity(store,uid);if(next)lastActivity.current=Math.max(lastActivity.current,next);}};
-   if(!readActivity(store,uid)){try{store.setItem(lockActivityKey(uid),String(now));}catch{}}
+   if(lastActivity.current!==readActivity(store,uid)){try{store.setItem(lockActivityKey(uid),String(lastActivity.current));}catch{}}
    if(check())return;
    const events=['pointerdown','keydown','touchstart','scroll'];
    events.forEach(event=>window.addEventListener(event,activity,{passive:true,capture:true}));
@@ -87,7 +88,7 @@ export default function SessionLockProvider({children}){
      window.removeEventListener('storage',onStorage);window.removeEventListener('focus',visibility);
      document.removeEventListener('visibilitychange',visibility);
    };
- },[uid,enabled,lockState,lock]);
+ },[uid,enabled,lockState,lock,lastSignIn]);
  if(lockState!=='idle')return <main className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4 dark:bg-slate-900 dark:text-white">
    <section className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-slate-800">
      <h1 className="text-xl font-bold">{lockState==='error'?'No se pudo cerrar la sesión':'Bloqueando sesión'}</h1>
