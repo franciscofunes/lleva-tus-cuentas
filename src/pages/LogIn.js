@@ -10,6 +10,7 @@ import AppFooter from '../components/AppFooter';
 import GoogleLoginButton from '../components/GoogleLoginButton';
 import bars from '../imgs/bars.svg';
 import {readLockReturn} from '../utils/sessionLock';
+import {AUTHENTICATED_HOME} from '../components/moduleDestinations';
 
 function Login() {
 	const [email, setEmail] = useState('');
@@ -43,7 +44,7 @@ function Login() {
 		const requestedLocation = location.state?.from;
 		const requestedPath = requestedLocation?.pathname
 			? `${requestedLocation.pathname}${requestedLocation.search || ''}${requestedLocation.hash || ''}`
-			: '/transacciones';
+			: AUTHENTICATED_HOME;
 
 		return <Navigate to={lockedReturn||requestedPath} replace />;
 	}

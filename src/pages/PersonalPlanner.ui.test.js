@@ -78,3 +78,14 @@ test('individual checklist entry can be checked from task details',async()=>{
  fireEvent.click(screen.getByLabelText('Leche'));
  await waitFor(()=>expect(setTaskChecklistEntry).toHaveBeenCalledWith('qa','shop','milk',true));
 });
+
+test('today shows compact filters; date picker is available in agenda and today resets date',()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ expect(screen.getByRole('searchbox',{name:'Buscar en organización'})).toBeInTheDocument();
+ expect(screen.queryByLabelText('Fecha seleccionada')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
+ fireEvent.change(screen.getByLabelText('Fecha seleccionada'),{target:{value:'2027-01-01'}});
+ fireEvent.click(screen.getByRole('button',{name:'Mi día'}));
+ expect(screen.queryByLabelText('Fecha seleccionada')).not.toBeInTheDocument();
+ expect(screen.getByLabelText('Cómo elegir prioridades')).toBeInTheDocument();
+});

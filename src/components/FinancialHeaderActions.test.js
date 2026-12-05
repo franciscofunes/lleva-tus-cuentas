@@ -70,3 +70,9 @@ test('Portfolio can opt into exactly the same actions instead of creating anothe
   expect(screen.getByRole('link',{name:'Bancos'})).toHaveAttribute('href','/bancos');
   expect(screen.queryByRole('link',{name:'Portfolio'})).not.toBeInTheDocument();
 });
+
+test.each(['transactions','portfolio','banks','organization'])('all modules have cross-navigation in Más: %s',currentSection=>{
+ renderShared({currentSection});fireEvent.click(screen.getByText('Más'));
+ const destinations={organization:['Organización','/organizacion'],transactions:['Transacciones','/transacciones'],portfolio:['Portfolio','/portfolio'],banks:['Bancos','/bancos']};
+ for(const [id,[label,href]] of Object.entries(destinations)){if(id===currentSection)expect(screen.queryByRole('link',{name:label})).not.toBeInTheDocument();else expect(screen.getByRole('link',{name:label})).toHaveAttribute('href',href);}
+});

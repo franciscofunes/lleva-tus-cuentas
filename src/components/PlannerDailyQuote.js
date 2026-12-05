@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {dailyQuoteDay,localDailyQuote} from '../utils/plannerDailyQuote';
 import {requestDailyQuote} from '../services/litaDailyQuoteService';
 import {CollapsibleHeading,FINANCIAL_RECORD_DISCLOSURE_STYLES} from './CollapsibleHeading';
+import InfoTooltip from './InfoTooltip';
 
 const prefKey=uid=>'ltc:quote-personalize:'+uid;
 function initialPreference(uid){try{return localStorage.getItem(prefKey(uid))==='yes';}catch{return false;}}
@@ -51,8 +52,8 @@ export default function PlannerDailyQuote({uid,className}){
  };
  return <section className={className}>
    <div className="flex flex-wrap items-center justify-between gap-2">
-     <CollapsibleHeading title="Frase del día" eyebrow="Lita"/>
-     {quote?.source==='ai'&&<span className="text-xs text-purple-600 dark:text-purple-300">Por Lita · IA</span>}
+     <CollapsibleHeading title="Frase del día"/>
+     {quote?.source==='ai'&&<span className="text-xs text-purple-600 dark:text-purple-300">Por Lita</span>}
    </div>
    <p className="mt-3 break-words text-lg font-semibold leading-relaxed text-slate-900 dark:text-white">{text}</p>
    <p className="mt-2 text-xs text-slate-500 dark:text-slate-300">{quote?.source==='ai'?'Inspiración personalizada': 'Inspiración de LTC'} · {day}</p>
@@ -60,8 +61,7 @@ export default function PlannerDailyQuote({uid,className}){
      <button type="button" onClick={copy} className={FINANCIAL_RECORD_DISCLOSURE_STYLES}>Copiar frase</button>
      <span aria-live="polite" className="text-xs">{copyStatus}</span>
    </div>
-   <label className="mt-3 flex min-h-11 items-center gap-2 border-t border-slate-200 pt-3 text-sm font-semibold dark:border-slate-700"><input type="checkbox" className="mt-1" checked={enabled} onChange={toggle}/>Personalizar mi frase con Lita</label>
-   <p className="mt-1 text-xs text-slate-500 dark:text-slate-300">Usa cantidades de hábitos, tareas y metas, no sus nombres, tu diario ni tus saldos. Activación en este dispositivo; desactivarla deja de consultar a Lita, pero no elimina las frases ya guardadas.</p>
+   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-slate-200 pt-2 dark:border-slate-700"><label className="flex min-h-11 flex-1 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={enabled} onChange={toggle}/>Personalizar con Lita</label><InfoTooltip compact label="Privacidad de la personalización" content="Lita recibe cantidades de hábitos, tareas y metas, no nombres, diario ni saldos. Se activa en este dispositivo; desactivarla no borra frases guardadas." placement="top" isInteractive={false}/></div>{!enabled&&<p className="text-xs text-slate-500 dark:text-slate-400">Usa conteos de tu actividad para generar la frase.</p>
    {enabled&&loading&&<p role="status" className="mt-2 text-xs">Buscando tu inspiración de hoy…</p>}
    {enabled&&!loading&&(unavailable||quote?.pending)&&<p className="mt-2 text-xs text-slate-500 dark:text-slate-300">La frase personalizada no está disponible ahora; podés seguir con la inspiración local.</p>}
  </section>;

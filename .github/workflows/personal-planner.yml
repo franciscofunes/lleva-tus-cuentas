@@ -4,7 +4,15 @@ on:
     paths:
       - 'src/pages/PersonalPlanner.js'
       - 'src/pages/PersonalPlanner.ui.test.js'
-      - 'src/components/FinancialHeaderActions.js'
+      - 'src/components/FinancialHeaderActions*'
+      - 'src/components/HomeEntry*'
+      - 'src/components/moduleDestinations.js'
+      - 'src/components/Navbar.js'
+      - 'src/components/InfoTooltip.js'
+      - 'src/pages/LogIn.js'
+      - 'src/pages/SignUp.js'
+      - 'src/pages/PushSettings*'
+      - 'src/index.js'
       - 'src/components/PageDataSkeleton.js'
       - 'src/components/PlannerDailyQuote.js'
       - 'src/services/litaDailyQuoteService.js'
@@ -24,6 +32,6 @@ jobs:
           node-version: '24'
       - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs
       - run: npm ci --no-audit --no-fund
-      - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js
+      - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js src/components/HomeEntry.test.js src/pages/PushSettings.test.js
         env:
           CI: 'true'

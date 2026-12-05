@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { signUpAction } from '../actionCreators/authActions';
 import AppFooter from '../components/AppFooter';
 import GoogleLoginButton from '../components/GoogleLoginButton';
+import {AUTHENTICATED_HOME} from '../components/moduleDestinations';
 
 function SignUp() {
 	const dispatch = useDispatch();
@@ -27,7 +28,7 @@ function SignUp() {
 	};
 
 	if (user) {
-		return <Navigate to='/transacciones' />;
+		return <Navigate to={AUTHENTICATED_HOME} replace />;
 	}
 
 	return (

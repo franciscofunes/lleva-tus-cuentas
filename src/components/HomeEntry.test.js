@@ -1,0 +1,12 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import {render,screen} from '@testing-library/react';
+import {MemoryRouter,Routes,Route} from 'react-router-dom';
+import HomeEntry from './HomeEntry';
+let mockAuth={user:null,isFetching:false};
+jest.mock('react-redux',()=>({useSelector:select=>select({auth:mockAuth})}));
+jest.mock('../pages/Home',()=>()=> <h1>Landing pública</h1>);
+const show=()=>render(<MemoryRouter initialEntries={['/']}><Routes><Route path="/" element={<HomeEntry/>}/><Route path="/organizacion" element={<h1>Mi organización</h1>}/></Routes></MemoryRouter>);
+test('public landing remains available to guests',()=>{mockAuth={user:null,isFetching:false};show();expect(screen.getByText('Landing pública')).toBeInTheDocument();});
+test('authenticated root enters organization',()=>{mockAuth={user:{uid:'qa'},isFetching:false};show();expect(screen.getByText('Mi organización')).toBeInTheDocument();});
+test('auth bootstrap does not flash public landing',()=>{mockAuth={user:null,isFetching:true};show();expect(screen.getByRole('status')).toBeInTheDocument();expect(screen.queryByText('Landing pública')).not.toBeInTheDocument();});

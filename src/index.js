@@ -13,7 +13,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import './index.css';
 import Dashboard from './pages/Dashboard';
 import ForgotPassword from './pages/ForgotPassword';
-import Home from './pages/Home';
+import HomeEntry from './components/HomeEntry';
 import LogIn from './pages/LogIn';
 import SignUp from './pages/SignUp';
 import rootReducer from './reducers/rootReducer';
@@ -41,7 +41,7 @@ root.render(
 					<App />
 					<PushForegroundBridge />
 					<AnimatedRoutes>
-						<Route exact path='/' element={<Home />} />
+						<Route exact path='/' element={<HomeEntry />} />
 						<Route path='/registrarse' element={<SignUp />} />
 						<Route path='/ingresar' element={<LogIn />} />
 						<Route path='/recupero' element={<ForgotPassword />} />
