@@ -22,9 +22,9 @@ function Journal({uid,day,record,run,busy}) {
  return <section className={surface}><h2 className="text-lg font-bold">Diario personal · {day}</h2>
  <p className="mt-1 text-xs text-slate-500 dark:text-slate-300">Privado en tu cuenta. No se comparte con Lita.</p>
  <form className="mt-3 space-y-3" onSubmit={e=>{e.preventDefault();run(async()=>{await savePlannerJournal(uid,day,draft);setDirty(false);});}}>
- <label className="block text-sm">Mi intención de hoy<input className={field} maxLength={300} value={draft.intention} onChange={e=>set('intention',e.target.value)}/></label>
- <fieldset className="space-y-2"><legend className="text-sm font-semibold">Tres cosas que agradezco</legend>{[0,1,2].map(i=><input key={i} className={field} aria-label={'Gratitud '+(i+1)} maxLength={300} value={draft.gratitude[i]||''} onChange={e=>set('gratitude',draft.gratitude.map((v,j)=>i===j?e.target.value:v))}/>)}</fieldset>
- <label className="block text-sm">Escribí libremente<textarea rows={7} className={field} maxLength={8000} value={draft.entry} onChange={e=>set('entry',e.target.value)}/></label>
+ <label className="block text-sm">Mi intención de hoy<input className={field} disabled={busy} maxLength={300} value={draft.intention} onChange={e=>set('intention',e.target.value)}/></label>
+ <fieldset className="space-y-2"><legend className="text-sm font-semibold">Tres cosas que agradezco</legend>{[0,1,2].map(i=><input key={i} className={field} aria-label={'Gratitud '+(i+1)} disabled={busy} maxLength={300} value={draft.gratitude[i]||''} onChange={e=>set('gratitude',draft.gratitude.map((v,j)=>i===j?e.target.value:v))}/>)}</fieldset>
+ <label className="block text-sm">Escribí libremente<textarea rows={7} className={field} disabled={busy} maxLength={8000} value={draft.entry} onChange={e=>set('entry',e.target.value)}/></label>
  <button className={primary} disabled={!dirty||busy}>Guardar diario</button></form></section>;
 }
 function Planner({uid}) {
@@ -52,7 +52,7 @@ function Planner({uid}) {
  const habits=items.filter(i=>i.type==='habit');
  const counts=items.filter(i=>i.type==='countdown').sort((a,b)=>a.date.localeCompare(b.date));
  const goals=items.filter(i=>i.type==='goal');
- const deleteControl=item=><button type="button" className="text-xs text-red-600 dark:text-red-300" disabled={busy} onClick={()=>{if(confirmDelete===item.id){run(async()=>{await deletePlannerItem(uid,item.id);setConfirmDelete('');});}else setConfirmDelete(item.id);}}>{confirmDelete===item.id?'Confirmar eliminar':'Eliminar'}</button>;
+ const deleteControl=item=><button type="button" className="text-xs text-red-600 dark:text-red-300" disabled={busy} onClick={()=>{if(confirmDelete===item.id){run(async()=>{await deletePlannerItem(uid,item.id,item.type==='task'?item.date:null);setConfirmDelete('');});}else setConfirmDelete(item.id);}}>{confirmDelete===item.id?'Confirmar eliminar':'Eliminar'}</button>;
  const taskList=<section className={surface}><h2 className="font-bold text-lg">Tareas y eventos</h2>
  {!tasks.length&&!events.length&&<p className="text-sm text-slate-500 dark:text-slate-300">No hay tareas ni eventos para este día.</p>}
  {tasks.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3 dark:border-slate-700">
