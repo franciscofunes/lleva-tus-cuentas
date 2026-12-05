@@ -48,3 +48,16 @@ test('closing the modal preserves the draft across section navigation',async()=>
  expect(within(dialog).getByLabelText('Tipo')).toHaveValue('habit');
  expect(within(dialog).getByLabelText('Título')).toHaveValue('');
 });
+
+test('shopping task saves optional notes and all checklist items including unsubmitted last entry',async()=>{
+ createPlannerItem.mockClear();
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ const dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Hacer compras'}});
+ fireEvent.change(within(dialog).getByLabelText(/Descripción \/ notas/),{target:{value:'Pasar por el supermercado'}});
+ const input=within(dialog).getByLabelText('Nuevo elemento de lista');
+ fireEvent.change(input,{target:{value:'Leche'}});fireEvent.click(within(dialog).getByRole('button',{name:'Agregar',exact:true}));
+ fireEvent.change(input,{target:{value:'Pan'}});fireEvent.click(within(dialog).getByRole('button',{name:'Agregar tarea'}));
+ await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({title:'Hacer compras',notes:'Pasar por el supermercado',checklist:[expect.objectContaining({text:'Leche',done:false}),expect.objectContaining({text:'Pan',done:false})]})));
+});
