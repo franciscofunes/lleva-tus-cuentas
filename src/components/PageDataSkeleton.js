@@ -60,13 +60,15 @@ const ChartCard = () => (
 const PageDataSkeleton = ({ variant = 'transactions', withKpiCards = true }) => (
   <div
     role='status'
-    aria-label={variant === 'banks' ? 'Cargando bancos' : variant === 'portfolio' ? 'Cargando portfolio' : 'Cargando transacciones'}
+    aria-label={variant === 'organization' ? 'Cargando tu organización' : variant === 'banks' ? 'Cargando bancos' : variant === 'portfolio' ? 'Cargando portfolio' : 'Cargando transacciones'}
     className='animate-pulse motion-reduce:animate-none'
   >
     <span className='sr-only'>
-      {variant === 'banks' ? 'Cargando cuentas, bancos y tarjetas' : variant === 'portfolio' ? 'Cargando datos del portfolio' : 'Cargando datos de transacciones'}
+      {variant === 'organization' ? 'Cargando tareas, hábitos y metas' : variant === 'banks' ? 'Cargando cuentas, bancos y tarjetas' : variant === 'portfolio' ? 'Cargando datos del portfolio' : 'Cargando datos de transacciones'}
     </span>
-    {variant === 'banks' ? (
+    {variant === 'organization' ? (
+      <div className='grid min-w-0 items-start gap-5 lg:grid-cols-3'><div className='space-y-5 lg:col-span-2'><Surface><SectionHeading /><ListRows /></Surface><Surface><SectionHeading /><ListRows /></Surface></div><div className='space-y-5'><Surface><SectionHeading /></Surface><Surface><SectionHeading /><ListRows /></Surface></div></div>
+    ) : variant === 'banks' ? (
       <div className='space-y-5'>
         <Surface>
           <SectionHeading />

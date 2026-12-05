@@ -1,0 +1,50 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import {render,screen,fireEvent,within,waitFor} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
+import PersonalPlanner from './PersonalPlanner';
+import {createPlannerItem} from '../services/personalPlannerService';
+jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
+jest.mock('../components/PlannerDailyQuote',()=>()=> <section>Frase del día</section>);
+jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn().mockResolvedValue(undefined)}));
+beforeAll(()=>{window.matchMedia=window.matchMedia||(()=>({matches:false,addListener:jest.fn(),removeListener:jest.fn()}));});
+test('shared hero and primary action replace the always-visible form; creation uses modal',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ expect(screen.getByRole('heading',{name:'Mi organización'})).toBeInTheDocument();
+ expect(screen.queryByLabelText('Título')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ const dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Leer'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar tarea'}));
+ await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({type:'task',title:'Leer',done:false})));
+});
+test('goals and habits open the appropriate form without changing navigation',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Metas'}));
+ expect(screen.getByRole('heading',{name:'Metas de ahorro'})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ const dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ expect(within(dialog).getByLabelText('Tipo')).toHaveValue('goal');
+ expect(within(dialog).getByLabelText('Monto objetivo')).toBeInTheDocument();
+});
+
+test('closing the modal preserves the draft across section navigation',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ let dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Borrador'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar',exact:true}));
+ await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ fireEvent.click(screen.getByRole('button',{name:'Hábitos'}));
+ fireEvent.click(screen.getByRole('button',{name:'Continuar borrador'}));
+ dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ expect(within(dialog).getByLabelText('Título')).toHaveValue('Borrador');
+ expect(within(dialog).getByLabelText('Tipo')).toHaveValue('task');
+ fireEvent.click(within(dialog).getByRole('button',{name:'Descartar borrador'}));
+ await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ expect(within(dialog).getByLabelText('Tipo')).toHaveValue('habit');
+ expect(within(dialog).getByLabelText('Título')).toHaveValue('');
+});
