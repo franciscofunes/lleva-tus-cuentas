@@ -25,6 +25,7 @@ import PortfolioDetail from './pages/PortfolioDetail';
 import Banks from './pages/Banks';
 import PersonalPlanner from './pages/PersonalPlanner';
 import PushSettings from './pages/PushSettings';
+import UserPreferences from './pages/UserPreferences';
 import {initializeTheme} from './shared/hooks/useDarkMode';
 import PushForegroundBridge from './components/PushForegroundBridge';
 
@@ -55,6 +56,7 @@ root.render(
 							<Route path='/bancos' element={<Banks />} />
 							<Route path='/organizacion' element={<PersonalPlanner />} />
 							<Route path='/notificaciones' element={<PushSettings />} />
+							<Route path='/preferencias' element={<UserPreferences />} />
 						</Route>
 						<Route
 							path='/subscripcion'

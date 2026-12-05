@@ -26,7 +26,7 @@ function DeviceSettings({uid}){
  const revoke=()=>run(async()=>{await disablePush(uid,device);setDevice(null);setStatus('Notificaciones desactivadas.');});
  const test=()=>run(async()=>{await requestPush(uid,{action:'test',deviceId:device});setStatus('Firebase aceptó la prueba. Verificá que llegue al dispositivo.');});
  return <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 text-slate-900 dark:text-white sm:px-6">
-  <header><Link className="text-sm font-semibold text-purple-700 dark:text-purple-300" to="/organizacion">← Mi organización</Link><h1 className="mt-2 text-2xl font-extrabold">Notificaciones</h1><p className="text-sm text-slate-600 dark:text-slate-300">Configuración por dispositivo.</p></header>
+  <header><Link className="text-sm font-semibold text-purple-700 dark:text-purple-300" to="/preferencias">← Preferencias</Link><h1 className="mt-2 text-2xl font-extrabold">Notificaciones</h1><p className="text-sm text-slate-600 dark:text-slate-300">Configuración por dispositivo.</p></header>
   <section className={surface}><div className="flex items-center gap-3"><FaBell className="text-purple-600" aria-hidden="true"/><h2 className={COLLAPSIBLE_HEADER_STYLES.title}>Notificaciones push</h2><InfoTooltip compact label="Cómo funcionan las notificaciones" content="La prueba no incluye datos personales ni financieros. Los avisos automáticos todavía no están disponibles." placement="bottom" isInteractive={false}/></div>
    {support==='checking'&&<p role="status" className="mt-3 text-sm">Verificando compatibilidad…</p>}
    {support==='unsupported'&&<p className="mt-3 text-sm">Este navegador no admite push aquí. En iPhone/iPad, abrí LTC desde la pantalla de inicio.</p>}
