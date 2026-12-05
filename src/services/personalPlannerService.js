@@ -1,5 +1,5 @@
 import firebase from 'firebase/compat/app';
-import { goalLedgerChange, localDay, validPlannerDay } from '../utils/personalPlanner';
+import { goalLedgerChange, localDay, validPlannerDay, taskOccursOn } from '../utils/personalPlanner';
 import { auth, firestore } from '../shared/config/firebase/firebase.config';
 
 const userRef = uid => {
@@ -41,11 +41,25 @@ export const deletePlannerItem = (uid,id,taskDay) => {
 };
 export const savePlannerJournal = (uid,day,journal) => days(uid).doc(day).set({journal},{merge:true});
 export const toggleHabit = (uid,day,id,done) => days(uid).doc(day).set({habitIds:done?firebase.firestore.FieldValue.arrayRemove(id):firebase.firestore.FieldValue.arrayUnion(id)},{merge:true});
-export const togglePriority = (uid,day,id) => {
+export const toggleRecurringTask = (uid,day,id) => {
+ if(!validPlannerDay(day)||day>localDay())throw Error('La tarea solo puede marcarse hasta hoy.');
+ const ref=days(uid).doc(day),itemRef=items(uid).doc(id);
+ return firestore.runTransaction(async tx=>{
+   const [itemSnapshot,snapshot]=await Promise.all([tx.get(itemRef),tx.get(ref)]);
+   const item=itemSnapshot.data();
+   if(!item||item.type!=='recurringTask'||!taskOccursOn(item,day))throw Error('La tarea no está programada para ese día.');
+   const previous=snapshot.data()?.recurringTaskIds||[];
+   tx.set(ref,{recurringTaskIds:previous.includes(id)?previous.filter(value=>value!==id):[...previous,id]},{merge:true});
+ });
+};
+export const togglePriority = (uid,day,id,activeIds) => {
  const ref=days(uid).doc(day);
  return firestore.runTransaction(async tx=>{
    const snapshot=await tx.get(ref);
-   const old=snapshot.data()?.priorities||[];
+   const previous=snapshot.data()?.priorities||[];
+   // Old references from deleted/rescheduled series should not block new priorities.
+   const old=Array.isArray(activeIds)?previous.filter(value=>activeIds.includes(value)):previous;
+   if(Array.isArray(activeIds)&&!activeIds.includes(id))throw Error('La tarea no está programada para ese día.');
    if(!old.includes(id)&&old.length>=3) throw Error('Elegí hasta tres prioridades.');
    tx.set(ref,{priorities:old.includes(id)?old.filter(v=>v!==id):[...old,id]},{merge:true});
  });

@@ -27,11 +27,34 @@ export const matchesPlannerSearch = (item,query) => {
  const normalize = value => String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  return normalize(item.title).includes(normalize(query));
 };
-export const plannerReminders = (items,today) => items.filter(item=>{
- if(!item.remind || !['task','event','countdown'].includes(item.type) || item.done || !validPlannerDay(item.date)) return false;
- const remaining=dayDistance(today,item.date);
- return remaining>=0 && remaining<=1;
-}).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+export const recurringTaskScheduled = (item,day) => item.type==='recurringTask' && validPlannerDay(day) && validPlannerDay(item.date) && habitScheduled(item,day);
+export const taskOccursOn = (item,day) => item.type==='task' ? item.date===day : recurringTaskScheduled(item,day);
+export const taskDoneOn = (item,day,records={}) => item.type==='recurringTask' ? (records[day]?.recurringTaskIds||[]).includes(item.id) : !!item.done;
+export const tasksForDay = (items,day,records={}) => items.filter(item=>taskOccursOn(item,day)).map(item=>({...item,done:taskDoneOn(item,day,records)})).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+export const activePriorityIds = (items,day,record={}) => (record.priorities||[]).filter(id=>items.some(item=>item.id===id&&taskOccursOn(item,day))).slice(0,3);
+export const localClock = (date=new Date()) => String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0');
+// null records means day history is not available: do not announce an already
+// completed recurring task or habit based on missing data.
+export const plannerReminders = (items,today,records=null,clock='00:00') => {
+ if(!validPlannerDay(today))return [];
+ const result=[], tomorrow=shiftDay(today,1);
+ for(const item of items){
+   if(!item.remind||!validPlannerDay(item.date))continue;
+   if(item.type==='habit'){
+     if(records!==null&&habitScheduled(item,today)&&!(records[today]?.habitIds||[]).includes(item.id)&&(!item.time||clock>=item.time))
+       result.push({...item,date:today,noticeId:item.id+':'+today});
+   }else if(item.type==='recurringTask'){
+     // A task series gets one actionable notice: today's unfinished occurrence,
+     // or tomorrow's occurrence if today is not scheduled/already complete.
+     if(records===null)continue;
+     const date=[today,tomorrow].find(day=>recurringTaskScheduled(item,day)&&!taskDoneOn(item,day,records));
+     if(date)result.push({...item,date,noticeId:item.id+':'+date});
+   }else if(['task','event','countdown'].includes(item.type)&&!item.done&&dayDistance(today,item.date)>=0&&dayDistance(today,item.date)<=1){
+     result.push({...item,noticeId:item.id+':'+item.date});
+   }
+ }
+ return result.sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+};
 export const plannerFinancialDue = (notifications,day) => notifications.filter(item=>item.dueDate===day && item.status!=='paid' && item.status!=='dismissed' && (!item.sourceType||item.sourceType==='expense'));
 export function goalLedgerChange(goal,operation) {
  if(!goal||goal.type!=='goal'||!Number.isSafeInteger(goal.savedCents)||goal.savedCents<0) throw Error('Meta inválida.');
