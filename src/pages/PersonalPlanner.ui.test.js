@@ -3,17 +3,17 @@ import '@testing-library/jest-dom';
 import {render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
-import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry} from '../services/personalPlannerService';
+import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal} from '../services/personalPlannerService';
 import {subscribeNotifications} from '../services/notificationService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section>Frase del día</section>);
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
-jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn()}));
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn()}));
 beforeEach(()=>{
  subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({});return ()=>{};});
- createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);
+ createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);
 });
 beforeAll(()=>{window.matchMedia=window.matchMedia||(()=>({matches:false,addListener:jest.fn(),removeListener:jest.fn()}));});
 test('shared hero and primary action replace the always-visible form; creation uses modal',async()=>{
@@ -88,4 +88,49 @@ test('today shows compact filters; date picker is available in agenda and today 
  fireEvent.click(screen.getByRole('button',{name:'Mi día'}));
  expect(screen.queryByLabelText('Fecha seleccionada')).not.toBeInTheDocument();
  expect(screen.getByLabelText('Cómo elegir prioridades')).toBeInTheDocument();
+});
+
+test('journal saves all fields and acknowledges only a successful write',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ expect(screen.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
+ fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Leer'}});
+ fireEvent.change(screen.getByLabelText('Gratitud 1'),{target:{value:'Salud'}});
+ fireEvent.change(screen.getByLabelText('Notas del día'),{target:{value:'Una nota privada'}});
+ const save=screen.getByRole('button',{name:'Guardar',exact:true});
+ expect(save).toBeEnabled();
+ fireEvent.click(save);
+ await screen.findByText('Guardado',{exact:true});
+ expect(savePlannerJournal).toHaveBeenCalledWith('qa',expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),{intention:'Leer',gratitude:['Salud','',''],entry:'Una nota privada'});
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('Una nota privada');
+});
+test('journal write failure is visible beside the save button and draft survives switching tabs',async()=>{
+ savePlannerJournal.mockRejectedValueOnce({code:'permission-denied'});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ fireEvent.change(screen.getByLabelText('Notas del día'),{target:{value:'No perder'}});
+ fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Firestore rechazó');
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('No perder');
+ fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
+ fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('No perder');
+ fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
+ await screen.findByText('Guardado',{exact:true});
+});
+test('pending journal shows confirmation wait, blocks duplicate writes, and does not block planner tabs',async()=>{
+ let complete;
+ savePlannerJournal.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Caminar'}});
+ fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
+ expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
+ expect(screen.getByText(/Esperando confirmación de Firestore/)).toBeInTheDocument();
+ expect(screen.queryByText('Guardado',{exact:true})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
+ fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
+ expect(savePlannerJournal).toHaveBeenCalledTimes(1);
+ complete();await screen.findByText('Guardado',{exact:true});
 });
