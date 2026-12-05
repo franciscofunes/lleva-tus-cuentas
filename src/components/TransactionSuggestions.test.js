@@ -1,8 +1,9 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import TransactionSuggestions,{useTransactionSuggestions,TransactionFieldSuggestions,normalizeSuggestionValue} from './TransactionSuggestions';
 function Harness({values={},onApply,...props}){const suggestions=useTransactionSuggestions(props);return <><TransactionSuggestions suggestions={suggestions}/>{props.fields.map(field=><TransactionFieldSuggestions key={field} suggestions={suggestions} field={field} value={values[field]} onApply={onApply}/>)}</>;}
+import {writeLitaPreference} from '../shared/hooks/useLitaPreference';
 import {requestTransactionSuggestions} from '../services/litaTransactionSuggestionsService';
 jest.mock('../services/litaTransactionSuggestionsService',()=>({requestTransactionSuggestions:jest.fn()}));
 beforeEach(()=>{localStorage.clear();jest.clearAllMocks();});
@@ -51,4 +52,14 @@ test('only valid field-specific numeric suggestions appear',async()=>{
  expect(r.closest('[role=group]')).toHaveAttribute('aria-label','Sugerencias de Cotización histórica');
  expect(screen.queryByRole('button',{name:/1e-7/})).not.toBeInTheDocument();
  fireEvent.click(q);expect(apply).toHaveBeenCalledWith('currencyQuantity','0.0000001');
+});
+
+test('central preference revocation cancels an in-flight suggestion request',async()=>{
+ localStorage.setItem('ltc:lita:suggestions:a','yes');
+ requestTransactionSuggestions.mockImplementation(()=>new Promise(()=>{}));
+ render(<Harness uid="a" category="Comida" currency="ARS" fields={['name']} onApply={jest.fn()}/>);
+ await waitFor(()=>expect(requestTransactionSuggestions).toHaveBeenCalledTimes(1));
+ act(()=>{writeLitaPreference('a','suggestions',false);});
+ expect(requestTransactionSuggestions.mock.calls[0][0].signal.aborted).toBe(true);
+ expect(screen.getByRole('button',{name:'Activar sugerencias automáticas'})).toBeInTheDocument();
 });
