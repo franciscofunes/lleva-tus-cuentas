@@ -22,6 +22,8 @@ jest.mock('../actionCreators/databaseActions', () => ({
   getPaymentDataAction: jest.fn(),
 }));
 
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn(()=>jest.fn())}));
+
 jest.mock('../services/notificationService', () => ({
   backfillExpenseNotifications: jest.fn().mockResolvedValue(undefined),
   markNotificationRead: jest.fn().mockResolvedValue(undefined),
