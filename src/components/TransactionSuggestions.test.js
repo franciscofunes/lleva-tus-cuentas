@@ -1,0 +1,33 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import TransactionSuggestions from './TransactionSuggestions';
+import {requestTransactionSuggestions} from '../services/litaTransactionSuggestionsService';
+jest.mock('../services/litaTransactionSuggestionsService',()=>({requestTransactionSuggestions:jest.fn()}));
+beforeEach(()=>{localStorage.clear();jest.clearAllMocks();});
+test('consent precedes retrieval and only empty fields offer explicit application',async()=>{
+ requestTransactionSuggestions.mockResolvedValue({source:'ai',suggestions:{name:[{value:'Mercado',count:2}],amount:[{value:'1500',count:1}]}});
+ const apply=jest.fn();
+ render(<TransactionSuggestions uid="a" category="Comida" currency="ARS" fields={['name','amount']} values={{amount:'400'}} onApply={apply}/>);
+ expect(requestTransactionSuggestions).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Activar sugerencias automáticas'}));
+ const button=await screen.findByRole('button',{name:/Mercado/});
+ expect(screen.queryByRole('button',{name:'1500'})).not.toBeInTheDocument();
+ expect(apply).not.toHaveBeenCalled();
+ fireEvent.click(button);
+ expect(apply).toHaveBeenCalledWith('name','Mercado');
+ expect(requestTransactionSuggestions.mock.calls[0][0]).toMatchObject({category:'Comida',currency:'ARS',uid:'a'});
+});
+test('changing category aborts old request and cannot expose stale suggestions',async()=>{
+ localStorage.setItem('ltc:lita:suggestions:a','yes');
+ let resolveOld;
+ requestTransactionSuggestions.mockImplementationOnce(()=>new Promise(resolve=>{resolveOld=resolve;})).mockResolvedValueOnce({source:'history',suggestions:{name:[{value:'Nuevo',count:1}]}});
+ const props={uid:'a',currency:'ARS',fields:['name'],values:{},onApply:jest.fn()};
+ const {rerender}=render(<TransactionSuggestions {...props} category="Vieja"/>);
+ await waitFor(()=>expect(requestTransactionSuggestions).toHaveBeenCalledTimes(1));
+ rerender(<TransactionSuggestions {...props} category="Nueva"/>);
+ expect(requestTransactionSuggestions.mock.calls[0][0].signal.aborted).toBe(true);
+ resolveOld({source:'ai',suggestions:{name:[{value:'Viejo',count:1}]}});
+ expect(await screen.findByRole('button',{name:'Nuevo'})).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Viejo'})).not.toBeInTheDocument();
+});
