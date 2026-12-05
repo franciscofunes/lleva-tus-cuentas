@@ -39,3 +39,25 @@ test('planner rule snippet contains exactly one match per collection and intact 
  assert.ok(rules.includes("d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')"));
  assert.ok(rules.includes('request.auth.uid == uid'));
 });
+
+import {tasksForDay,taskDoneOn,activePriorityIds,recurringTaskScheduled} from '../src/utils/personalPlanner.js';
+test('weekly recurring tasks are scheduled by local weekdays with independent completions',()=>{
+ const series={id:'weekly',type:'recurringTask',date:'2026-12-01',weekdays:[2,4],remind:true,time:'08:00'};
+ const records={'2026-12-03':{recurringTaskIds:['weekly']}};
+ assert.equal(recurringTaskScheduled(series,'2026-11-26'),false);
+ assert.equal(recurringTaskScheduled(series,'2026-12-04'),false);
+ assert.equal(tasksForDay([series],'2026-12-03',records)[0].done,true);
+ assert.equal(taskDoneOn(series,'2026-12-08',records),false);
+ assert.deepEqual(activePriorityIds([series],'2026-12-03',{priorities:['deleted','weekly']}),['weekly']);
+ assert.deepEqual(activePriorityIds([series],'2026-12-04',{priorities:['weekly']}),[]);
+});
+test('recurring reminders do not repeat completed tasks or habits and respect habit time',()=>{
+ const series={id:'r',type:'recurringTask',date:'2026-12-01',weekdays:[6,7],remind:true};
+ const habit={id:'h',type:'habit',date:'2026-12-01',weekdays:[6],remind:true,time:'09:00'};
+ const day='2026-12-05',records={[day]:{recurringTaskIds:['r']}};
+ assert.deepEqual(plannerReminders([series,habit],day,null,'10:00'),[]);
+ assert.deepEqual(plannerReminders([series,habit],day,records,'08:59').map(i=>i.noticeId),['r:2026-12-06']);
+ assert.deepEqual(plannerReminders([series,habit],day,records,'09:00').map(i=>i.noticeId),['h:2026-12-05','r:2026-12-06']);
+ records[day].habitIds=['h'];
+ assert.deepEqual(plannerReminders([series,habit],day,records,'10:00').map(i=>i.noticeId),['r:2026-12-06']);
+});

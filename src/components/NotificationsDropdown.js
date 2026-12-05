@@ -14,8 +14,8 @@ import { RiAdvertisementLine } from 'react-icons/ri';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import {watchPlannerItems} from '../services/personalPlannerService';
-import {localDay,plannerReminders} from '../utils/personalPlanner';
+import {watchPlannerItems,watchPlannerDays} from '../services/personalPlannerService';
+import {localDay,localClock,shiftDay,plannerReminders} from '../utils/personalPlanner';
 import { getPaymentDataAction } from '../actionCreators/databaseActions';
 import { subscribeBankBudgets } from '../services/bankBudgetService';
 import { cardMonthManualSpending, budgetStatus, statementMonthlyHistory, historicalPeakStatus } from '../utils/cardSpendingInsights';
@@ -289,15 +289,25 @@ const NotificationDropdown = () => {
 	const prefersReducedMotion = useReducedMotion();
 
 	const [plannerState,setPlannerState]=useState({uid:null,items:[]});
- const [plannerDay,setPlannerDay]=useState(localDay);
+ const [plannerNow,setPlannerNow]=useState(()=>new Date());
+ const plannerDay=localDay(plannerNow),plannerClock=localClock(plannerNow);
+ const [plannerRecords,setPlannerRecords]=useState(null);
  const [plannerSeen,setPlannerSeen]=useState({});
  useEffect(()=>{if(!user?.uid)return undefined;let active=true;const uid=user.uid;
    let stop=()=>{};
    try{stop=watchPlannerItems(uid,items=>{if(active)setPlannerState({uid,items});},()=>{if(active)setPlannerState({uid,items:[]});});}catch{setPlannerState({uid,items:[]});}
    return ()=>{active=false;stop();};
  },[user?.uid]);
- useEffect(()=>{const timer=setInterval(()=>setPlannerDay(localDay()),60000);return ()=>clearInterval(timer);},[]);
- const plannerNotices=plannerReminders(plannerState.uid===user?.uid?plannerState.items:[],plannerDay);
+ useEffect(()=>{const tick=()=>setPlannerNow(new Date());const timer=setInterval(tick,60000);document.addEventListener('visibilitychange',tick);return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};},[]);
+ useEffect(()=>{
+   if(!user?.uid)return undefined;
+   let active=true,stop=()=>{};
+   const uid=user.uid,day=plannerDay;
+   try{stop=watchPlannerDays(uid,day,shiftDay(day,1),records=>{if(active)setPlannerRecords({uid,day,records});},()=>{if(active)setPlannerRecords(null);});}catch{setPlannerRecords(null);}
+   return ()=>{active=false;stop();};
+ },[user?.uid,plannerDay]);
+ const currentRecords=plannerRecords?.uid===user?.uid&&plannerRecords?.day===plannerDay?plannerRecords.records:null;
+ const plannerNotices=plannerReminders(plannerState.uid===user?.uid?plannerState.items:[],plannerDay,currentRecords,plannerClock);
  const plannerKey=item=>[user?.uid,item.id,item.date,item.time||'',plannerDay].join(':');
  const unreadPlanner=plannerNotices.filter(item=>!plannerSeen[plannerKey(item)]).length;
  const hasSubscriptionNotice = !isPaymentDataLoading && !paymentData;
@@ -625,7 +635,7 @@ const NotificationDropdown = () => {
 								)}
 							</div>
 
-							{plannerNotices.length>0&&<div className='mt-3 space-y-2'><p className='px-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-500'>Mi organización</p>{plannerNotices.map(item=><button key={item.id} type='button' role='menuitem' className='w-full rounded-xl border border-purple-300/40 px-3 py-3 text-left text-sm' onClick={()=>{setPlannerSeen(old=>({...old,[plannerKey(item)]:true}));setShowDropdown(false);navigate('/organizacion?day='+item.date);}}><strong>{item.title}</strong><span className='mt-1 block text-xs'>{item.date===plannerDay?'Hoy':'Mañana'}{item.time?' · '+item.time:''} · Ver agenda</span></button>)}</div>}
+							{plannerNotices.length>0&&<div className='mt-3 space-y-2'><p className='px-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-500'>Mi organización</p>{plannerNotices.map(item=><button key={item.noticeId} type='button' role='menuitem' className='w-full rounded-xl border border-purple-300/40 px-3 py-3 text-left text-sm' onClick={()=>{setPlannerSeen(old=>({...old,[plannerKey(item)]:true}));setShowDropdown(false);navigate('/organizacion?day='+item.date+(item.type==='habit'?'&tab=habits':''));}}><strong>{item.title}</strong><span className='mt-1 block text-xs'>{item.date===plannerDay?'Hoy':'Mañana'}{item.time?' · '+item.time:''} · {item.type==='habit'?'Ver hábitos':'Ver agenda'}</span></button>)}</div>}
  {notificationsLoading ? (
 								<div className='space-y-2 py-2'>
 									<div className='h-20 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800' />
