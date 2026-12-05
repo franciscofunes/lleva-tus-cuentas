@@ -3,11 +3,18 @@ import '@testing-library/jest-dom';
 import {render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
-import {createPlannerItem} from '../services/personalPlannerService';
+import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry} from '../services/personalPlannerService';
+import {subscribeNotifications} from '../services/notificationService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section>Frase del día</section>);
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
-jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn().mockResolvedValue(undefined)}));
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn()}));
+beforeEach(()=>{
+ subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
+ watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({});return ()=>{};});
+ createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);
+});
 beforeAll(()=>{window.matchMedia=window.matchMedia||(()=>({matches:false,addListener:jest.fn(),removeListener:jest.fn()}));});
 test('shared hero and primary action replace the always-visible form; creation uses modal',async()=>{
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
@@ -47,4 +54,27 @@ test('closing the modal preserves the draft across section navigation',async()=>
  dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
  expect(within(dialog).getByLabelText('Tipo')).toHaveValue('habit');
  expect(within(dialog).getByLabelText('Título')).toHaveValue('');
+});
+
+test('shopping task saves optional notes and all checklist items including unsubmitted last entry',async()=>{
+ createPlannerItem.mockClear();
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Agregar elemento'}));
+ const dialog=await screen.findByRole('dialog',{name:'Agregar elemento'});
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Hacer compras'}});
+ fireEvent.change(within(dialog).getByLabelText(/Descripción \/ notas/),{target:{value:'Pasar por el supermercado'}});
+ const input=within(dialog).getByLabelText('Nuevo elemento de lista');
+ fireEvent.change(input,{target:{value:'Leche'}});fireEvent.click(within(dialog).getByRole('button',{name:'Agregar',exact:true}));
+ fireEvent.change(input,{target:{value:'Pan'}});fireEvent.click(within(dialog).getByRole('button',{name:'Agregar tarea'}));
+ await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({title:'Hacer compras',notes:'Pasar por el supermercado',checklist:[expect.objectContaining({text:'Leche',done:false}),expect.objectContaining({text:'Pan',done:false})]})));
+});
+
+test('individual checklist entry can be checked from task details',async()=>{
+ const today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'shop',type:'task',date:day,title:'Compras',done:false,notes:'Supermercado',checklist:[{id:'milk',text:'Leche',done:false},{id:'bread',text:'Pan',done:true}]}]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const summary=await screen.findByText('Lista · 1/2');
+ summary.closest('details').open=true;
+ fireEvent.click(screen.getByLabelText('Leche'));
+ await waitFor(()=>expect(setTaskChecklistEntry).toHaveBeenCalledWith('qa','shop','milk',true));
 });

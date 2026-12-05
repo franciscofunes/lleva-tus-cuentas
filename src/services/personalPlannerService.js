@@ -1,5 +1,5 @@
 import firebase from 'firebase/compat/app';
-import { goalLedgerChange, localDay, validPlannerDay, taskOccursOn } from '../utils/personalPlanner';
+import { goalLedgerChange, localDay, validPlannerDay, taskOccursOn, mergeTaskChecklist, checkTaskEntry } from '../utils/personalPlanner';
 import { auth, firestore } from '../shared/config/firebase/firebase.config';
 
 const userRef = uid => {
@@ -13,17 +13,27 @@ export const watchPlannerDays = (uid,start,end,next,fail) => days(uid).where(fir
 export const createPlannerItem = (uid,item) => items(uid).add({...item,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
 export const updatePlannerItem = (uid,id,patch) => {
  const ref=items(uid).doc(id);
- if(!Object.prototype.hasOwnProperty.call(patch,'date'))return ref.update(patch);
- if(!validPlannerDay(patch.date))throw Error('Fecha inválida.');
+ const hasDate=Object.prototype.hasOwnProperty.call(patch,'date'),hasChecklist=Object.prototype.hasOwnProperty.call(patch,'checklist');
+ if(!hasDate&&!hasChecklist)return ref.update(patch);
+ if(hasDate&&!validPlannerDay(patch.date))throw Error('Fecha inválida.');
  return firestore.runTransaction(async tx=>{
    const snapshot=await tx.get(ref), item=snapshot.data();
    if(!item)throw Error('El elemento ya no existe.');
-   if(item.type==='task'&&item.date!==patch.date){
+   if(hasDate&&item.type==='task'&&item.date!==patch.date){
      const oldDay=days(uid).doc(item.date),old=await tx.get(oldDay);
      const priorities=old.data()?.priorities||[];
      if(priorities.includes(id))tx.set(oldDay,{priorities:priorities.filter(value=>value!==id)},{merge:true});
    }
-   tx.update(ref,patch);
+   if(hasChecklist&&item.type!=='task')throw Error('La lista corresponde a una tarea individual.');
+   tx.update(ref,hasChecklist?{...patch,checklist:mergeTaskChecklist(patch.checklist,item.checklist)}:patch);
+ });
+};
+export const setTaskChecklistEntry = (uid,id,entryId,done) => {
+ const ref=items(uid).doc(id);
+ return firestore.runTransaction(async tx=>{
+   const snapshot=await tx.get(ref),item=snapshot.data();
+   if(!item||item.type!=='task')throw Error('La tarea ya no existe.');
+   tx.update(ref,{checklist:checkTaskEntry(item.checklist,entryId,done)});
  });
 };
 export const deletePlannerItem = (uid,id,taskDay) => {
