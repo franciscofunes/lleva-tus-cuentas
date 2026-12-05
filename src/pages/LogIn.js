@@ -9,6 +9,7 @@ import { logInAction } from '../actionCreators/authActions';
 import AppFooter from '../components/AppFooter';
 import GoogleLoginButton from '../components/GoogleLoginButton';
 import bars from '../imgs/bars.svg';
+import {readLockReturn} from '../utils/sessionLock';
 
 function Login() {
 	const [email, setEmail] = useState('');
@@ -16,6 +17,7 @@ function Login() {
 
 	const dispatch = useDispatch();
 	const location = useLocation();
+	const lockedReturn=readLockReturn(location.search);
 
 	const user = useSelector((state) => state.auth.user);
 	const isFetching = useSelector((state) => state.auth.isFetching);
@@ -43,7 +45,7 @@ function Login() {
 			? `${requestedLocation.pathname}${requestedLocation.search || ''}${requestedLocation.hash || ''}`
 			: '/transacciones';
 
-		return <Navigate to={requestedPath} replace />;
+		return <Navigate to={lockedReturn||requestedPath} replace />;
 	}
 
 	return (
@@ -60,10 +62,10 @@ function Login() {
 							Lleva Tus Cuentas
 						</p>
 						<h1 className='mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white'>
-							Ingresá a tu cuenta
+							{lockedReturn?'Sesión bloqueada':'Ingresá a tu cuenta'}
 						</h1>
 						<p className='mt-3 text-sm sm:text-base text-slate-500 dark:text-slate-400'>
-							Continuá con tus movimientos, balance e inversiones desde un solo lugar.
+							{lockedReturn?'Volvé a ingresar con tu cuenta para desbloquear LTC.':'Continuá con tus movimientos, balance e inversiones desde un solo lugar.'}
 						</p>
 					</motion.div>
 
