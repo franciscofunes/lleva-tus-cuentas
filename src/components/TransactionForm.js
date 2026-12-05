@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import TransactionSuggestions from "./TransactionSuggestions";
+import TransactionSuggestions, { useTransactionSuggestions, TransactionFieldSuggestions } from "./TransactionSuggestions";
 import { toast } from "react-toastify";
 import CardStatementPdfReview from "./CardStatementPdfReview";
 import BankStatementSelector from "./BankStatementSelector";
@@ -127,6 +127,33 @@ const TransactionForm = ({
     ? Math.round(quantityValue * exchangeRateValue * 100) / 100 : null;
   const derivedFxAmount = isBuyCurrenciesCategory || isSellCurrenciesCategory;
   const shownAmount = derivedFxAmount ? (computedFxAmount ?? "") : amount;
+  const suggestions = useTransactionSuggestions({
+    uid:user?.uid,category,currency:effectiveCurrency,
+    enabled:!edit&&!privacyHidden&&Boolean(categoryDefinition)&&!isSubmitting,
+    fields:['name',...(!derivedFxAmount&&!isCurrencyIncomeCategory?['amount']:[]),
+      ...(isFxCategory?['currencyQuantity']:[]),...(derivedFxAmount?['currencyExchangeRate']:[]),
+      ...selectedExtraFields.map(field=>field.id).filter(id=>['counterparty','paymentMethod'].includes(id))]
+  });
+  const applySuggestion = (field,value) => {
+    if (field==='name'&&!name&&validTransactionName(value)) setName(value);
+    if (field==='amount'&&!amount&&!derivedFxAmount&&!isCurrencyIncomeCategory&&parseTransactionNumber(value,2)!==null) setAmount(value);
+    if (field==='currencyQuantity'&&isFxCategory&&!currencyQuantity&&parseTransactionNumber(value,8)!==null) {
+      setCurrencyQuantity(value);
+      if(derivedFxAmount&&exchangeRateValue!==null)setAmount(Math.round(Number(value)*exchangeRateValue*100)/100);
+    }
+    if (field==='currencyExchangeRate'&&derivedFxAmount&&!currencyExchangeRate&&parseTransactionNumber(value,10)!==null&&Number(value)>=1) {
+      setCurrencyExchangeRate(value);
+      if(quantityValue!==null)setAmount(Math.round(quantityValue*Number(value)*100)/100);
+    }
+    if (['counterparty','paymentMethod'].includes(field)&&selectedExtraFields.some(item=>item.id===field)) {
+      try {
+        const safe=sanitizeTransactionCustomDetails({[field]:value},[field]);
+        if(safe[field])setCustomDetails(previous=>previous?.[field]?previous:{...previous,...safe});
+      }catch{}
+    }
+    setSubmitError("");
+  };
+  const fieldSuggestions=(field,value)=><TransactionFieldSuggestions suggestions={suggestions} field={field} value={value} onApply={applySuggestion}/>;
 
   const {
     register,
@@ -394,37 +421,6 @@ const TransactionForm = ({
           {markdownMessage && <p className="mt-2 text-xs text-gray-500 dark:text-gray-300">{markdownMessage}</p>}
         </div>
 
-        <label
-          htmlFor="name"
-          className="text-sm font-medium text-gray-700 dark:text-white"
-        >
-          Nombre transacción
-        </label>
-
-        <input
-          className="w-full border border-gray-300 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:border-indigo-600 focus:ring-1 dark:bg-slate-800 dark:border-purple-600 dark:text-white"
-          value={name}
-          type="text"
-          id="name"
-          {...register("name", {
-            required: true,
-            validate: validTransactionName,
-            onChange: (e) => {
-              setName(e.target.value);
-              setSubmitError("");
-            },
-          })}
-          placeholder="Nombre de transacción"
-          aria-describedby="name-hint"
-          autoComplete="on"
-        />
-        <p id="name-hint" className="text-xs text-slate-500 dark:text-slate-300">Admite acentos, símbolos y emojis · hasta 200 caracteres.</p>
-        {errors.name && (
-          <p role="alert" className="text-red-500 text-sm">
-            El nombre no puede quedar vacío ni superar 200 caracteres.
-          </p>
-        )}
-
         <div className="flex flex-row items-center justify-between gap-2">
           <label
             htmlFor="category"
@@ -524,33 +520,45 @@ const TransactionForm = ({
               })}
           </optgroup>
         </select>
-        {!edit && !privacyHidden && categoryDefinition && !isSubmitting && (
-          <TransactionSuggestions key={user?.uid || 'guest'} uid={user?.uid}
-            category={category} currency={effectiveCurrency}
-            fields={['name', ...(!derivedFxAmount && !isCurrencyIncomeCategory ? ['amount'] : []),
-              ...(isFxCategory ? ['currencyQuantity'] : []), ...(derivedFxAmount ? ['currencyExchangeRate'] : []),
-              ...selectedExtraFields.map(field => field.id).filter(id => ['counterparty','paymentMethod'].includes(id))]}
-            values={{name, amount, currencyQuantity, currencyExchangeRate, ...customDetails}}
-            onApply={(field,value) => {
-              if (field === 'name' && !name) setName(value);
-              if (field === 'amount' && !amount && !derivedFxAmount && !isCurrencyIncomeCategory && parseTransactionNumber(value,2) > 0) setAmount(value);
-              if (field === 'currencyQuantity' && isFxCategory && !currencyQuantity && parseTransactionNumber(value,8) > 0) setCurrencyQuantity(value);
-              if (field === 'currencyExchangeRate' && derivedFxAmount && !currencyExchangeRate && parseTransactionNumber(value,10) > 0) setCurrencyExchangeRate(value);
-              if (['counterparty','paymentMethod'].includes(field) && selectedExtraFields.some(item=>item.id===field)) {
-                try {
-                  const safe = sanitizeTransactionCustomDetails({[field]:value},[field]);
-                  if (safe[field]) setCustomDetails(previous=>previous?.[field] ? previous : {...previous,...safe});
-                } catch { /* invalid candidate: keep the draft unchanged */ }
-              }
+        <TransactionSuggestions suggestions={suggestions} />
+        <label
+          htmlFor="name"
+          className="text-sm font-medium text-gray-700 dark:text-white"
+        >
+          Nombre transacción
+        </label>
+
+        <input
+          className="w-full border border-gray-300 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:border-indigo-600 focus:ring-1 dark:bg-slate-800 dark:border-purple-600 dark:text-white"
+          value={name}
+          type="text"
+          id="name"
+          {...register("name", {
+            required: true,
+            validate: validTransactionName,
+            onChange: (e) => {
+              setName(e.target.value);
               setSubmitError("");
-            }} />
+            },
+          })}
+          placeholder="Nombre de transacción"
+          aria-describedby="name-hint"
+          autoComplete="on"
+        />
+        {fieldSuggestions('name',name)}
+        <p id="name-hint" className="text-xs text-slate-500 dark:text-slate-300">Admite acentos, símbolos y emojis · hasta 200 caracteres.</p>
+        {errors.name && (
+          <p role="alert" className="text-red-500 text-sm">
+            El nombre no puede quedar vacío ni superar 200 caracteres.
+          </p>
         )}
+
         {selectedExtraFields.length > 0 && (
           <section aria-label='Datos adicionales de la categoría' className='mt-2 space-y-2 rounded-xl border border-purple-300/60 bg-purple-50/40 p-3 dark:border-purple-500/40 dark:bg-purple-500/5'>
             <h2 className='text-sm font-bold text-slate-800 dark:text-white'>Datos adicionales</h2>
             <p className='text-xs text-slate-600 dark:text-slate-300'>Opcionales · no modifican el importe ni los cálculos de esta transacción.</p>
             {selectedExtraFields.map((field) => (
-              <label key={field.id} className='block space-y-1 text-sm font-medium text-slate-700 dark:text-slate-200'>
+              <div key={field.id} className='space-y-1'><label className='block space-y-1 text-sm font-medium text-slate-700 dark:text-slate-200'>
                 <span>{field.label}</span>
                 {field.type === 'select' ? (
                   <select aria-label={field.label} value={customDetails?.[field.id] || ''}
@@ -567,6 +575,8 @@ const TransactionForm = ({
                     className='w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white' />
                 )}
               </label>
+              {['counterparty','paymentMethod'].includes(field.id)&&fieldSuggestions(field.id,customDetails?.[field.id])}
+              </div>
             ))}
           </section>
         )}
@@ -674,6 +684,7 @@ const TransactionForm = ({
                 </p>
               )}
             </label>
+            {fieldSuggestions('currencyQuantity',currencyQuantity)}
 
             <label
               htmlFor="currencyExchangeRate"
@@ -702,6 +713,7 @@ const TransactionForm = ({
                 </p>
               )}
             </label>
+            {fieldSuggestions('currencyExchangeRate',currencyExchangeRate)}
           </div>
         )}
 
@@ -740,6 +752,7 @@ const TransactionForm = ({
                 </p>
               )}
             </label>
+            {fieldSuggestions('currencyQuantity',currencyQuantity)}
 
             <label
               htmlFor="currencyExchangeRate"
@@ -773,6 +786,7 @@ const TransactionForm = ({
                 </p>
               )}
             </label>
+            {fieldSuggestions('currencyExchangeRate',currencyExchangeRate)}
           </div>
         )}
 
@@ -803,6 +817,7 @@ const TransactionForm = ({
                 <p className="text-red-500 text-sm">Ingrese un monto valido</p>
               )}
             </label>
+            {fieldSuggestions('currencyQuantity',currencyQuantity)}
           </>
         )}
 
@@ -860,6 +875,7 @@ const TransactionForm = ({
               />
             </div>
 
+            {!derivedFxAmount&&fieldSuggestions('amount',amount)}
             {errors.amount && (
               <p className="text-red-500 text-sm">
                 Ingrese un monto de transacción válido

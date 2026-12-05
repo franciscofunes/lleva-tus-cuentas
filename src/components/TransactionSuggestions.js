@@ -5,14 +5,16 @@ const labels = {name:'Nombre',amount:'Importe histórico',currencyQuantity:'Cant
 const paymentLabels = {transferencia:'Transferencia',debito:'Débito',credito:'Crédito',efectivo:'Efectivo',otro:'Otro'};
 const consentKey = uid => 'ltc:lita:suggestions:' + uid;
 const readConsent = uid => { try { return localStorage.getItem(consentKey(uid)) === 'yes'; } catch { return false; } };
-export default function TransactionSuggestions({ uid, category, currency, fields, values, onApply }) {
-  const [consent, setConsent] = useState(() => readConsent(uid));
+export function useTransactionSuggestions({ uid, category, currency, fields, enabled = true }) {
+  const [preference, setPreference] = useState(() => ({uid,consent:readConsent(uid)}));
+  const consent=preference.uid===uid?preference.consent:readConsent(uid);
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
   const fieldsKey = fields.join(',');
   const requestKey = JSON.stringify([uid,category,currency,fieldsKey,revision]);
+  const available=Boolean(enabled&&category&&uid&&fieldsKey);
   useEffect(() => {
-    if (!consent || !category || !uid || !fieldsKey) return;
+    if (!consent || !available) return;
     const controller = new AbortController();
     const deadline = setTimeout(() => {
       controller.abort();
@@ -27,30 +29,69 @@ export default function TransactionSuggestions({ uid, category, currency, fields
       } finally { clearTimeout(deadline); }
     }, 250);
     return () => { clearTimeout(timer); clearTimeout(deadline); controller.abort(); };
-  }, [consent,category,currency,uid,fieldsKey,requestKey]);
+  }, [available,consent,category,currency,uid,fieldsKey,requestKey]);
   const changeConsent = value => {
     try { localStorage.setItem(consentKey(uid),value?'yes':'no'); } catch { /* session only */ }
     setResult(null);
-    setConsent(value);
+    setPreference({uid,consent:value});
   };
-  if (!category || !uid) return null;
-  const current = result?.key === requestKey ? result : null;
+  const current = available&&consent&&result?.key === requestKey ? result : null;
   const options = current?.data?.suggestions || {};
-  return <section aria-label="Sugerencias de Lita" className="my-2 space-y-2 rounded-xl border border-purple-300/60 bg-purple-50/40 p-3 dark:border-purple-500/40 dark:bg-purple-500/5">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-sm font-bold text-slate-800 dark:text-white">✦ Lita · completar más rápido</h2>
-      <button type="button" onClick={()=>changeConsent(!consent)} className="rounded-lg px-2 py-1 text-xs font-bold text-purple-700 dark:text-purple-300">{consent?'Desactivar IA':'Activar sugerencias automáticas'}</button>
-    </div>
-    {!consent ? <p className="text-xs text-slate-600 dark:text-slate-300">Al activar, Lita consulta tu historial de esta categoría y envía valores resumidos a su proveedor de IA para ordenarlos. Vos elegís qué aplicar.</p> :
-      !current ? <p role="status" className="text-xs text-slate-600 dark:text-slate-300">Buscando sugerencias en tu historial…</p> :
-      current.error ? <div className="text-xs text-slate-600 dark:text-slate-300">No se pudieron cargar sugerencias. <button type="button" className="underline" onClick={()=>setRevision(r=>r+1)}>Reintentar</button></div> :
-      <><p className="text-xs text-slate-600 dark:text-slate-300">{Object.keys(options).length ? (current.data.source==='ai'?'Ordenadas por Lita.':'Basadas en tu historial.')+' Los importes y cotizaciones son anteriores; verificá el valor actual.':'Todavía no hay datos de esta categoría.'}</p>
-      {fields.filter(field=>Array.isArray(options[field]) && options[field].length && !String(values[field]??'').trim()).map(field=>
-        <div key={field} className="space-y-1">
-          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{labels[field]}</p>
-          <div className="flex flex-wrap gap-2">{options[field].slice(0,3).filter(item=>typeof item?.value==='string').map(item=>
-            <button key={item.value} type="button" onClick={()=>onApply(field,item.value)} className="max-w-full break-words rounded-lg border border-purple-300 px-2.5 py-2 text-left text-xs text-purple-800 hover:bg-purple-100 dark:border-purple-600 dark:text-purple-200 dark:hover:bg-purple-900/50">{field==='paymentMethod'?paymentLabels[item.value]||item.value:item.value}{item.count>1?' · '+item.count+' veces':''}</button>)}</div>
-        </div>)}
-      </>}
-  </section>;
+  return {available,consent,changeConsent,current,options,retry:()=>setRevision(r=>r+1)};
+}
+
+
+export function normalizeSuggestionValue(field,raw){
+ const precision=field==='amount'?2:field==='currencyQuantity'?8:field==='currencyExchangeRate'?10:null;
+ if(precision===null)return typeof raw==='string'&&raw.trim()&&raw.length<=200?raw:'';
+ if(typeof raw!=='number'&&typeof raw!=='string')return '';
+ const input=String(raw).trim();
+ if(input.length>64)return '';
+ const match=/^(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d{1,3}))?$/.exec(input);
+ if(!match)return '';
+ const exponent=Number(match[3]||0),integer=match[1],fraction=match[2]||'';
+ if(Math.abs(exponent)>30)return '';
+ const digits=integer+fraction,position=integer.length+exponent;
+ const expanded=position<=0?'0.'+'0'.repeat(-position)+digits:position>=digits.length?digits+'0'.repeat(position-digits.length):digits.slice(0,position)+'.'+digits.slice(position);
+ const [whole,decimal='']=expanded.split('.');
+ const normalizedWhole=whole.replace(/^0+(?=\d)/,''),normalizedDecimal=decimal.replace(/0+$/,'');
+ if(normalizedDecimal.length>precision)return '';
+ const value=normalizedWhole+(normalizedDecimal?'.'+normalizedDecimal:''),number=Number(value);
+ if(!Number.isFinite(number)||number<=0||number>=1e15||(field==='currencyExchangeRate'&&number<1))return '';
+ return value;
+}
+export default function TransactionSuggestions({suggestions}){
+ const {available,consent,changeConsent,current,options,retry}=suggestions;
+ if(!available)return null;
+ return <div aria-label="Sugerencias de Lita" className="min-w-0 space-y-1">
+   <div className="flex flex-wrap items-center justify-between gap-2">
+     <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">✦ Sugerencias de Lita</span>
+     <button type="button" onClick={()=>changeConsent(!consent)} className="rounded-md px-1 py-1 text-xs font-semibold text-purple-700 hover:underline dark:text-purple-300">{consent?'Desactivar IA':'Activar sugerencias automáticas'}</button>
+   </div>
+   {!consent?<p className="text-xs text-slate-500 dark:text-slate-400">Lita envía valores resumidos de tu historial de esta categoría a su proveedor de IA para ordenarlos.</p>:
+    !current?<p role="status" className="text-xs text-slate-500 dark:text-slate-400">Buscando sugerencias…</p>:
+    current.error?<p className="text-xs text-slate-500 dark:text-slate-400">No se pudieron cargar. <button type="button" className="underline" onClick={retry}>Reintentar</button></p>:
+    <p className="text-xs text-slate-500 dark:text-slate-400">{Object.keys(options).length?(current.data.source==='ai'?'Ordenadas por Lita · ':'Basadas en tu historial · ')+'Elegí una opción debajo de cada campo.':'Todavía no hay historial de esta categoría.'}</p>}
+ </div>;
+}
+export function TransactionFieldSuggestions({suggestions,field,value,onApply}){
+ if(!suggestions.available||!suggestions.consent||String(value??'').trim())return null;
+ const candidates=suggestions.options[field];
+ if(!Array.isArray(candidates))return null;
+ const options=new Map();
+ for(const item of candidates.slice(0,5)){
+   const normalized=normalizeSuggestionValue(field,item?.value);
+   if(!normalized)continue;
+   if(field==='paymentMethod'&&!Object.prototype.hasOwnProperty.call(paymentLabels,normalized))continue;
+   const count=Number.isSafeInteger(item.count)&&item.count>0?item.count:1;
+   options.set(normalized,(options.get(normalized)||0)+count);
+ }
+ if(!options.size)return null;
+ const numeric=['amount','currencyQuantity','currencyExchangeRate'].includes(field);
+ return <div role="group" aria-label={'Sugerencias de '+labels[field]} className="min-w-0 space-y-1">
+   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">✦ {numeric?'Valores anteriores · verificá el actual':'Sugerencias'}</p>
+   <div className="flex flex-wrap gap-1.5">
+     {[...options].slice(0,3).map(([candidate,count])=><button key={candidate} type="button" onClick={()=>onApply(field,candidate)} title={count>1?count+' veces en tu historial':'En tu historial'} className="min-h-[36px] max-w-full break-words rounded-lg border border-purple-300/70 bg-purple-50/30 px-2 py-1 text-left text-xs font-medium tabular-nums text-purple-800 hover:bg-purple-100 focus-visible:outline focus-visible:outline-purple-500 dark:border-purple-600/70 dark:bg-purple-500/5 dark:text-purple-200 dark:hover:bg-purple-900/40">{field==='paymentMethod'?paymentLabels[candidate]:candidate}{count>1?' · '+count+' veces':''}</button>)}
+   </div>
+ </div>;
 }

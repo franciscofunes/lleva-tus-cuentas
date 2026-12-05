@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { requestTransactionSuggestions } from '../services/litaTransactionSuggestionsService';
 import { storeDataAction } from '../actionCreators/databaseActions';
 import TransactionForm, { CREATE_CATEGORY_OPTION } from './TransactionForm';
 
@@ -355,4 +356,25 @@ test('card statement shows a clear error when the payment due date is missing',a
   fireEvent.click(screen.getByRole('button',{name:'Añadir'}));
   expect(await screen.findByText(/No se pudo guardar: Revisá/)).toHaveTextContent('vencimiento');
   expect(storeDataAction).not.toHaveBeenCalled();
+});
+
+test('FX suggestions appear after their own inputs and fill only the chosen field',async()=>{
+ requestTransactionSuggestions.mockClear();
+ localStorage.setItem('ltc:lita:suggestions:private-user','yes');
+ requestTransactionSuggestions.mockResolvedValue({source:'history',suggestions:{name:[{value:'Astropay',count:1}],currencyQuantity:[{value:'10',count:1}],currencyExchangeRate:[{value:'1e-7',count:2},{value:'1478.61',count:1}]}});
+ try{
+  render(<TransactionHarness initialCategory="Venta divisas" initialName="" initialAmount="" initialQuantity="" initialRate=""/>);
+  const name=await screen.findByRole('button',{name:'Astropay'});
+  const qty=screen.getByRole('button',{name:'10'});
+  const rate=screen.getByRole('button',{name:'1478.61'});
+  const nameInput=document.getElementById('name'),qtyInput=document.getElementById('currencyQuantity'),rateInput=document.getElementById('currencyExchangeRate');
+  expect(nameInput.compareDocumentPosition(name)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(qtyInput.compareDocumentPosition(qty)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(rateInput.compareDocumentPosition(rate)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/1e-7/})).not.toBeInTheDocument();
+  fireEvent.click(qty);expect(qtyInput).toHaveValue('10');expect(rateInput).toHaveValue('');
+  fireEvent.click(rate);expect(rateInput).toHaveValue('1478.61');
+  expect(nameInput).toHaveValue('');
+  expect(requestTransactionSuggestions).toHaveBeenCalledTimes(1);
+ }finally{localStorage.removeItem('ltc:lita:suggestions:private-user');}
 });
