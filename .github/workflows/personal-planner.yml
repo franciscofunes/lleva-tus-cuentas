@@ -1,0 +1,18 @@
+name: Personal planner checks
+on:
+  pull_request:
+    paths:
+      - 'src/pages/PersonalPlanner.js'
+      - 'src/services/personalPlannerService.js'
+      - 'src/utils/personalPlanner*'
+      - 'firestore.rules.personalPlanner'
+      - '.github/workflows/personal-planner.yml'
+jobs:
+  date-and-money:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/personal-planner.test.mjs
