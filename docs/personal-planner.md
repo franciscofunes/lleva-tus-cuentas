@@ -39,3 +39,6 @@ No new tracking issues.
 
 ### Task details and shopping lists
 All planner items support optional private notes (2000 characters). One-off tasks support up to 20 checklist entries with independent checks, 120 characters per entry; recurring tasks support notes only for now (occurrence-specific checklist needs a separate data model). Checklist edits preserve current check state for surviving IDs through a transaction; overall task completion remains independent. Search includes notes and checklist text. No notes or lists are sent to Lita. Publish updated plannerItems match before using the fields; old items remain compatible. Rules bound and validate entries but do not enforce unique IDs (client validation does). Emulator validation is still pending. No new issues.
+
+## Phase 6a: PWA push transport
+Lita #52 + LTC device settings and worker. Manual FCM test and revoke, optional per-device categories. Requires VAPID public key, Lita server-only service-account configuration, backend-only deny rules and authenticated device test. No scheduled notifications yet. Remaining: 6b automatic task/habit/due-date dispatch and quote delivery with dedupe and preferences; linked savings goals; quote favorites/history; authenticated mobile and Firestore emulator QA. No new issues.

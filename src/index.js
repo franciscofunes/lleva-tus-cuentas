@@ -24,6 +24,8 @@ import Portfolio from './pages/Portfolio';
 import PortfolioDetail from './pages/PortfolioDetail';
 import Banks from './pages/Banks';
 import PersonalPlanner from './pages/PersonalPlanner';
+import PushSettings from './pages/PushSettings';
+import PushForegroundBridge from './components/PushForegroundBridge';
 
 const store = createStore(rootReducer, applyMiddleware(thunk));
 
@@ -37,6 +39,7 @@ root.render(
 				<AuthSessionBootstrap>
 					<SessionLockProvider>
 					<App />
+					<PushForegroundBridge />
 					<AnimatedRoutes>
 						<Route exact path='/' element={<Home />} />
 						<Route path='/registrarse' element={<SignUp />} />
@@ -48,6 +51,7 @@ root.render(
 							<Route path='/portfolio/:positionId' element={<PortfolioDetail />} />
 							<Route path='/bancos' element={<Banks />} />
 							<Route path='/organizacion' element={<PersonalPlanner />} />
+							<Route path='/notificaciones' element={<PushSettings />} />
 						</Route>
 						<Route
 							path='/subscripcion'

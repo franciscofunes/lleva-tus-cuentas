@@ -7,7 +7,7 @@ import {
 	AiOutlineUser,
 } from 'react-icons/ai';
 import { MdOutlineExitToApp } from 'react-icons/md';
-import { FiCreditCard } from 'react-icons/fi';
+import { FiCreditCard, FiBell } from 'react-icons/fi';
 import { RiLockPasswordFill } from 'react-icons/ri';
 import { NavLink } from 'react-router-dom';
 import { useSessionLock } from './SessionLockContext';
@@ -141,6 +141,7 @@ const AvatarDropdown = ({ user, handleLogout }) => {
 							<AiOutlineUser className='text-lg' />
 						</NavLink>
 
+						<NavLink className={itemClass} role='menuitem' to='/notificaciones' onClick={closeDropdown}><span>Notificaciones e instalación</span><FiBell className='text-lg'/></NavLink>
 						{sessionLock&&<div className='space-y-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700'>
 						 <button type='button' role='menuitem' className='flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-semibold hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800' onClick={()=>setConfirmLock(true)}><span>Bloquear sesión</span><RiLockPasswordFill className='text-lg'/></button>
 						 {confirmLock&&<div className='space-y-2 px-2 text-xs text-slate-600 dark:text-slate-300'><p>Se cerrará la sesión. Los cambios sin guardar pueden perderse.</p><div className='flex flex-wrap gap-2'><button type='button' onClick={()=>{closeDropdown();sessionLock.lock();}} className='min-h-[44px] rounded-lg bg-purple-600 px-3 text-white font-semibold'>Confirmar bloqueo</button><button type='button' onClick={()=>setConfirmLock(false)} className='min-h-[44px] px-2'>Cancelar</button></div></div>}

@@ -1,7 +1,7 @@
 {
   "short_name": "LTC$",
   "name": "LTC$ — Lleva Tus Cuentas",
-  "description": "Finanzas personales: movimientos, bancos, tarjetas e inversiones.",
+  "description": "Finanzas personales, organización, hábitos y metas de ahorro.",
   "icons": [
     {
       "src": "favicon.svg",
@@ -26,5 +26,6 @@
   "scope": "/",
   "display": "standalone",
   "theme_color": "#0b1020",
-  "background_color": "#0b1020"
+  "background_color": "#0b1020",
+  "id": "/"
 }
