@@ -8,6 +8,7 @@ import { applyMiddleware, createStore } from 'redux';
 import thunk from 'redux-thunk';
 import App from './App';
 import AuthSessionBootstrap from './components/AuthSessionBootstrap';
+import SessionLockProvider from './components/SessionLockProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import './index.css';
 import Dashboard from './pages/Dashboard';
@@ -34,6 +35,7 @@ root.render(
 		<Router>
 			<Provider store={store}>
 				<AuthSessionBootstrap>
+					<SessionLockProvider>
 					<App />
 					<AnimatedRoutes>
 						<Route exact path='/' element={<Home />} />
@@ -72,6 +74,7 @@ root.render(
 							}
 						/>
 					</AnimatedRoutes>
+					</SessionLockProvider>
 				</AuthSessionBootstrap>
 			</Provider>
 		</Router>

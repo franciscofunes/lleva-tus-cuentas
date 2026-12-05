@@ -10,6 +10,7 @@ import { MdOutlineExitToApp } from 'react-icons/md';
 import { FiCreditCard } from 'react-icons/fi';
 import { RiLockPasswordFill } from 'react-icons/ri';
 import { NavLink } from 'react-router-dom';
+import { useSessionLock } from './SessionLockProvider';
 
 const itemClass = ({ isActive }) =>
 	[
@@ -21,10 +22,12 @@ const itemClass = ({ isActive }) =>
 
 const AvatarDropdown = ({ user, handleLogout }) => {
 	const [showDropdown, setShowDropdown] = useState(false);
+	const [confirmLock,setConfirmLock]=useState(false);
+	const sessionLock=useSessionLock();
 	const dropdownRef = useRef(null);
 	const prefersReducedMotion = useReducedMotion();
 
-	const closeDropdown = () => setShowDropdown(false);
+	const closeDropdown = () => {setShowDropdown(false);setConfirmLock(false);};
 
 	useEffect(() => {
 		const handleOutsideClick = (event) => {
@@ -138,6 +141,12 @@ const AvatarDropdown = ({ user, handleLogout }) => {
 							<AiOutlineUser className='text-lg' />
 						</NavLink>
 
+						{sessionLock&&<div className='space-y-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700'>
+						 <button type='button' role='menuitem' className='flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-semibold hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800' onClick={()=>setConfirmLock(true)}><span>Bloquear sesión</span><RiLockPasswordFill className='text-lg'/></button>
+						 {confirmLock&&<div className='space-y-2 px-2 text-xs text-slate-600 dark:text-slate-300'><p>Se cerrará la sesión. Los cambios sin guardar pueden perderse.</p><div className='flex flex-wrap gap-2'><button type='button' onClick={()=>{closeDropdown();sessionLock.lock();}} className='min-h-[44px] rounded-lg bg-purple-600 px-3 text-white font-semibold'>Confirmar bloqueo</button><button type='button' onClick={()=>setConfirmLock(false)} className='min-h-[44px] px-2'>Cancelar</button></div></div>}
+						 <label className='flex min-h-[44px] items-center gap-2 px-2 text-xs text-slate-600 dark:text-slate-300'><input type='checkbox' checked={sessionLock.enabled} onChange={e=>sessionLock.setAutoLock(e.target.checked)}/>Bloquear tras 15 min de inactividad</label>
+						 <p className='px-2 pb-1 text-xs text-slate-500 dark:text-slate-400'>Opcional en este navegador. Requiere volver a ingresar.</p>
+						</div>}
 						{canResetPassword && (
 							<NavLink
 								className={itemClass}
