@@ -97,3 +97,14 @@ export function checkTaskEntry(entries,id,done){
  if(!list.some(entry=>entry.id===id))throw Error('El elemento ya no existe.');
  return list.map(entry=>entry.id===id?{...entry,done}:entry);
 }
+
+// Explicit desired state makes retries idempotent; stale deleted/rescheduled
+// IDs do not consume one of the three slots.
+export function priorityChange(previous,id,activeIds,desired){
+ if(typeof desired!=='boolean'||!Array.isArray(activeIds)||!activeIds.includes(id))throw Error('La tarea no está programada para ese día.');
+ const old=[...new Set((Array.isArray(previous)?previous:[]).filter(value=>activeIds.includes(value)))];
+ if(!desired)return old.filter(value=>value!==id);
+ if(old.includes(id))return old;
+ if(old.length>=3)throw Error('Elegí hasta tres prioridades.');
+ return [...old,id];
+}

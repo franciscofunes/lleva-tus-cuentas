@@ -1,5 +1,5 @@
 import firebase from 'firebase/compat/app';
-import { goalLedgerChange, localDay, validPlannerDay, taskOccursOn, mergeTaskChecklist, checkTaskEntry } from '../utils/personalPlanner';
+import { goalLedgerChange, localDay, validPlannerDay, taskOccursOn, mergeTaskChecklist, checkTaskEntry, priorityChange } from '../utils/personalPlanner';
 import { auth, firestore } from '../shared/config/firebase/firebase.config';
 
 const userRef = uid => {
@@ -62,16 +62,16 @@ export const toggleRecurringTask = (uid,day,id) => {
    tx.set(ref,{recurringTaskIds:previous.includes(id)?previous.filter(value=>value!==id):[...previous,id]},{merge:true});
  });
 };
-export const togglePriority = (uid,day,id,activeIds) => {
- const ref=days(uid).doc(day);
+export const setPlannerPriority = (uid,day,id,activeIds,desired) => {
+ if(!validPlannerDay(day))throw Error('Fecha inválida.');
+ const ref=days(uid).doc(day),itemRef=items(uid).doc(id);
  return firestore.runTransaction(async tx=>{
-   const snapshot=await tx.get(ref);
-   const previous=snapshot.data()?.priorities||[];
-   // Old references from deleted/rescheduled series should not block new priorities.
-   const old=Array.isArray(activeIds)?previous.filter(value=>activeIds.includes(value)):previous;
-   if(Array.isArray(activeIds)&&!activeIds.includes(id))throw Error('La tarea no está programada para ese día.');
-   if(!old.includes(id)&&old.length>=3) throw Error('Elegí hasta tres prioridades.');
-   tx.set(ref,{priorities:old.includes(id)?old.filter(v=>v!==id):[...old,id]},{merge:true});
+   const [snapshot,itemSnapshot]=await Promise.all([tx.get(ref),tx.get(itemRef)]);
+   const item=itemSnapshot.data();
+   if(desired&&(!item||!taskOccursOn(item,day)))throw Error('La tarea no está programada para ese día.');
+   const next=priorityChange(snapshot.data()?.priorities,id,activeIds,desired);
+   tx.set(ref,{priorities:next},{merge:true});
+   return next;
  });
 };
 const mutateLedger = (uid,id,operation) => {
