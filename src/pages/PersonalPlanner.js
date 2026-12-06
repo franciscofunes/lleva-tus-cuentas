@@ -1,5 +1,4 @@
 import PlannerDailyQuote from '../components/PlannerDailyQuote';
-import QuickAccessCard from '../components/QuickAccessCard';
 import FinancialHeaderActions from '../components/FinancialHeaderActions';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
@@ -28,7 +27,8 @@ const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['hab
 const weekdays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 const kinds={task:'Tarea',recurringTask:'Tarea recurrente',event:'Evento',countdown:'Cuenta regresiva',habit:'Hábito',goal:'Meta de ahorro'};
 const currencyText=(cents,currency)=>new Intl.NumberFormat('es-AR',{style:'currency',currency}).format(cents/100);
-function Planner({uid}) {
+const creationLabels={task:'Nueva tarea',recurringTask:'Nueva tarea recurrente',event:'Nuevo evento',countdown:'Nueva cuenta regresiva',habit:'Nuevo hábito',goal:'Nueva meta'};
+function Planner({uid,firstName}) {
  const [today,setToday]=useState(localDay);
  useEffect(()=>{const timer=setInterval(()=>setToday(localDay()),60000);return ()=>clearInterval(timer);},[]);
  const [params]=useSearchParams();
@@ -76,6 +76,9 @@ function Planner({uid}) {
    if(kind==='goal'){const cents=parseCents(target);if(!cents)throw Error('Ingresá un objetivo válido.');Object.assign(item,editing?{targetCents:cents}:{currency,targetCents:cents,savedCents:0});}
    if(editing){delete item.type;await updatePlannerItem(uid,editing,item,original?.type);}else await createPlannerItem(uid,item);resetForm();
  });};
+ const formTitle=editing?'Editar '+kinds[kind].toLowerCase():creationLabels[kind];
+ const pageTitle=tab==='today'?(firstName?'Hola, '+firstName:'Tu día'):tabs.find(([id])=>id===tab)?.[1]||'Tu día';
+ const createLabel=creationLabels[tab==='habits'?'habit':tab==='goals'?'goal':'task'];
  const record=days[day]||{},priorities=activePriorityIds(items,day,record);
  const allTasks=tasksForDay(items,day,days),activeIds=allTasks.map(item=>item.id);
  const priorityOp=priorityOps[day],priorityPending=priorityOp?.status==='saving';
@@ -123,15 +126,21 @@ function Planner({uid}) {
  {due.map(item=><div key={item.id} className="border-t border-slate-200 py-2 text-sm dark:border-slate-700"><Link className="font-semibold text-purple-700 dark:text-purple-300" to="/transacciones" state={{transactionId:item.sourceId||item.id,openEditor:true}}>{item.title||'Vencimiento'}</Link><p className="text-xs">Vencimiento financiero · solo lectura</p></div>)}</section>;
  return <main id="personal-planner" className="relative min-h-screen max-w-full bg-slate-50 px-3 py-5 font-sans text-slate-900 dark:bg-gray-900 dark:text-slate-100 sm:px-5 lg:px-8">
  <div className="mx-auto w-full max-w-7xl">
- <QuickAccessCard eyebrow="Inicio" title="Mi organización" actionsClassName="min-w-0 sm:shrink-0">
-   <FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':'Agregar elemento'} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/>
- </QuickAccessCard>
- <div className="space-y-5">
- <nav aria-label="Secciones de organización" className={COLLAPSIBLE_SURFACE_STYLES.root+' p-2'}>
+ <header className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 px-1">
+   <div className="min-w-0 flex-1">
+     <time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>
+     <h1 className="mt-1 break-words text-2xl font-extrabold leading-tight sm:text-3xl">{pageTitle}</h1>
+   </div>
+   <div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/></div>
+ </header>
+ <div className="space-y-4 sm:space-y-5">
+ {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface} canRequest={ready&&daysReady}/>}
+
+ <nav aria-label="Secciones de tu agenda" className={COLLAPSIBLE_SURFACE_STYLES.root+' p-2'}>
  <div className="grid grid-cols-5 gap-1">{tabs.map(([id,label,Icon])=><button key={id} type="button" aria-pressed={tab===id} className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-2 text-xs font-semibold sm:flex-row sm:px-2 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(tab===id?'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900/60')} onClick={()=>{setTab(id);if(id==='today')selectDay(today);}}><Icon className="shrink-0" aria-hidden="true"/><span className="break-words">{label}</span></button>)}</div></nav>
- <section aria-label="Filtros de organización" className={surface+' flex flex-wrap items-center gap-2'}>
- <input aria-label="Buscar en organización" type="search" className={field+' flex-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar…"/>
- {tab==='today'?<time dateTime={day} className="text-sm font-semibold capitalize">{dateFromDay(day).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'short'})}</time>:tab!=='goals'&&<div className="flex min-w-0 flex-wrap items-center gap-2"><input aria-label="Fecha seleccionada" type="date" className={field+' w-auto flex-1'} value={day} onChange={e=>selectDay(e.target.value)}/><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>}
+ <section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
+ <input aria-label="Buscar en tu agenda" type="search" className={field+' flex-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar…"/>
+ {tab!=='today'&&tab!=='goals'&&<div className="flex min-w-0 flex-wrap items-center gap-2"><input aria-label="Fecha seleccionada" type="date" className={field+' w-auto flex-1'} value={day} onChange={e=>selectDay(e.target.value)}/><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>}
  </section>
  {query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
  {error&&<p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
@@ -141,8 +150,8 @@ function Planner({uid}) {
  <div className="min-w-0 space-y-5 lg:col-span-2">
  <section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Prioridades <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{priorities.length}/3</span></h2><InfoTooltip compact label="Cómo elegir prioridades" content="Elegí hasta tres tareas con el botón Priorizar." placement="bottom" isInteractive={false}/></div>{!priorities.length&&<p className={muted}>Sin prioridades.</p>}{priorities.map(id=>allTasks.find(i=>i.id===id)).filter(Boolean).map(i=><p className="mt-2 flex min-w-0 items-center gap-2 break-words text-sm" key={i.id}>{i.done?<FaCheck className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"/>:<FaRegCircle className="shrink-0 text-slate-400" aria-hidden="true"/>}<span className="min-w-0 break-words">{i.title}</span></p>)}</section>
  {taskList}</div>
- <div className="min-w-0 space-y-5"><PlannerDailyQuote uid={uid} className={surface}/>
- <section className={surface}><h2 className={heading}>Cuentas regresivas</h2>{!counts.length&&<p className={muted}>Sin fechas importantes.</p>}{counts.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div><p className="text-sm font-semibold">{i.title}</p><p className="text-xs">{dayDistance(today,i.date)>=0?dayDistance(today,i.date)+' días':'Fecha pasada'} · {i.date}</p></div>{deleteControl(i)}{details(i)}</div>)}</section>
+ <div className="min-w-0 space-y-5">
+ <section className={surface}><h2 className={heading}>Fechas importantes</h2>{!counts.length&&<p className={muted}>Sin fechas importantes.</p>}{counts.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div><p className="text-sm font-semibold">{i.title}</p><p className="text-xs">{dayDistance(today,i.date)>=0?dayDistance(today,i.date)+' días':'Fecha pasada'} · {i.date}</p></div>{deleteControl(i)}{details(i)}</div>)}</section>
  <section className={surface}><h2 className={heading}>Hábitos de hoy</h2>{!habits.some(i=>habitScheduled(i,today))&&<p className={muted}>No hay hábitos programados para hoy.</p>}{habits.filter(i=>habitScheduled(i,today)).map(i=><label key={i.id} className="flex min-h-11 items-center gap-2 py-2 text-sm"><input type="checkbox" checked={(days[today]?.habitIds||[]).includes(i.id)} disabled={busy||day!==today} onChange={()=>run(()=>toggleHabit(uid,today,i.id,(days[today]?.habitIds||[]).includes(i.id)))}/>{i.title}</label>)}{day!==today&&<button className={secondary} onClick={()=>selectDay(today)}>Volver a hoy</button>}</section>
  </div></div>}
  {tab==='calendar'&&<div className="grid min-w-0 items-start gap-5 lg:grid-cols-2"><section className={surface}><div className="flex items-center justify-between"><button type="button" className={secondary+' w-11 shrink-0'} aria-label="Mes anterior" onClick={()=>changeMonth(-1)}><FaChevronLeft aria-hidden="true"/></button><h2 className={heading+' capitalize'}>{dateFromDay(month+'-01').toLocaleDateString('es-AR',{month:'long',year:'numeric'})}</h2><button type="button" className={secondary+' w-11 shrink-0'} aria-label="Mes siguiente" onClick={()=>changeMonth(1)}><FaChevronRight aria-hidden="true"/></button></div>
@@ -155,8 +164,8 @@ function Planner({uid}) {
  </>}
  </div>
  </div>
- <GenericModal show={showForm} closeModal={closeForm} dialogLabel={editing?'Editar elemento':'Agregar elemento'} component={<div className="pb-2 text-slate-900 dark:text-white">
- <CollapsibleHeading eyebrow="Organización personal" title={editing?'Editar elemento':'Agregar elemento'} />
+ <GenericModal show={showForm} closeModal={closeForm} dialogLabel={formTitle} component={<div className="pb-2 text-slate-900 dark:text-white">
+ <CollapsibleHeading title={formTitle} />
  {error&&<p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
   <form onSubmit={add} className="mt-4 grid gap-4 sm:grid-cols-2">
  <label className="min-w-0 space-y-1 text-sm font-semibold">Tipo<select disabled={!!editing} className={field} value={kind} onChange={e=>{if(e.target.value!=='task'&&(checklist.length||checkText.trim())){setError('Quitá los elementos de la lista antes de cambiar el tipo.');return;}setError('');setKind(e.target.value);}}>{Object.entries(kinds).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
@@ -172,4 +181,4 @@ function Planner({uid}) {
  </div>}/>
  </main>;
 }
-export default function PersonalPlanner(){const uid=useSelector(s=>s.auth.user?.uid);return uid?<Planner key={uid} uid={uid}/>:null;}
+export default function PersonalPlanner(){const user=useSelector(s=>s.auth.user);const uid=user?.uid;const firstName=(user?.displayName||user?.providerData?.find(p=>p?.displayName)?.displayName||'').trim().split(/\s+/)[0];return uid?<Planner key={uid} uid={uid} firstName={firstName}/>:null;}
