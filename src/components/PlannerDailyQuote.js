@@ -80,7 +80,7 @@ export default function PlannerDailyQuote({uid,className,canRequest=true}){
    </a>
    <p className="mt-2 break-words text-sm font-semibold text-slate-800 dark:text-slate-100">{paraphrase?'Idea de ':'— '}{author} <span className="font-normal text-slate-600 dark:text-slate-300">· {category}</span></p>
    <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">{reference}{paraphrase?'':' · Traducción al español'}</p>
-   {favoriteError&&<p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">{favoriteError}</p>
+   {favoriteError&&<p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">{favoriteError}</p>}
    <span aria-live="polite" className="sr-only">{liked?'Frase guardada.':''}</span>
    <span aria-live="polite" className={copyStatus?'mt-1 block text-xs text-slate-600 dark:text-slate-300':'sr-only'}>{copyStatus}</span>
  </section>;
