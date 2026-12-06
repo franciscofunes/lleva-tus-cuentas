@@ -22,6 +22,7 @@ test('explicit consent, generation and model feedback, without automatic calls',
 test('history loads only on demand and no model call is required',async()=>{
  loadHabitChallengeHistory.mockResolvedValue([{...question,id:'a',day}]);view();
  expect(loadHabitChallengeHistory).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Más opciones'}));
  fireEvent.click(screen.getByRole('button',{name:'Historial'}));
  await screen.findByText(day+' · Pendiente');
  expect(requestHabitChallenge).not.toHaveBeenCalled();
