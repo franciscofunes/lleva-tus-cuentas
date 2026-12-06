@@ -30,9 +30,12 @@ test('existing AI choices are loaded and changed without a new storage schema',(
  localStorage.setItem('ltc:lita:suggestions:qa','yes');
  render(<MemoryRouter><UserPreferences/></MemoryRouter>);
  const suggestions=screen.getByRole('switch',{name:'Sugerencias de movimientos'}),quote=screen.getByRole('switch',{name:'Frase personalizada'});
- expect(suggestions).toBeChecked();expect(quote).not.toBeChecked();
+ expect(suggestions).toBeChecked();expect(quote).toBeChecked();
  fireEvent.click(suggestions);fireEvent.click(quote);
  expect(localStorage.getItem('ltc:lita:suggestions:qa')).toBe('no');
+ expect(localStorage.getItem('ltc:quote-personalize:qa')).toBe('no');
+ expect(quote).not.toBeChecked();
+ fireEvent.click(quote);
  expect(localStorage.getItem('ltc:quote-personalize:qa')).toBe('yes');
  expect(screen.getByRole('link',{name:/Frase por notificación/})).toHaveAttribute('href','/notificaciones#daily-quote');
 });

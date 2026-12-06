@@ -102,3 +102,14 @@ match /users/{uid}/plannerQuotes/{day} {
   allow update: if owner() && valid() && resource.data.state == 'pending' && request.resource.data.state == 'ready';
   allow delete: if false;
 }
+
+// Explicit quote likes; never exposes planner or financial data.
+match /users/{uid}/plannerQuotePreferences/{documentId} {
+  function owner() { return request.auth != null && request.auth.uid == uid; }
+  allow read: if owner() && documentId == 'favorites';
+  allow create, update: if owner() && documentId == 'favorites'
+    && request.resource.data.keys().hasAll(['ids'])
+    && request.resource.data.keys().hasOnly(['ids'])
+    && request.resource.data.ids is list && request.resource.data.ids.size() <= 100;
+  allow delete: if owner() && documentId == 'favorites';
+}
