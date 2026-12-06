@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import {render,screen,fireEvent,within,waitFor} from '@testing-library/react';
+import {act,render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
 import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority} from '../services/personalPlannerService';
@@ -17,7 +17,7 @@ beforeEach(()=>{
  subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({});return ()=>{};});
- createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);setPlannerPriority.mockResolvedValue(['recurring']);
+ createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);setPlannerPriority.mockReset();setPlannerPriority.mockResolvedValue(undefined);
 });
 beforeAll(()=>{window.matchMedia=window.matchMedia||(()=>({matches:false,addListener:jest.fn(),removeListener:jest.fn()}));});
 test('shared hero and primary action replace the always-visible form; creation uses modal',async()=>{
@@ -144,16 +144,19 @@ function priorityFixture(){
  watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'recurring',type:'recurringTask',date:day,title:'Ser feliz',weekdays:[1,2,3,4,5,6,7]}]);return ()=>{};});
  return day;
 }
-test('recurring task priority is saved, displayed and removed on acknowledged transaction',async()=>{
- const day=priorityFixture();setPlannerPriority.mockResolvedValueOnce(['recurring']).mockResolvedValueOnce([]);
+test('recurring task priority follows the live day listener after acknowledged writes',async()=>{
+ const day=priorityFixture();let publish;
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{publish=next;next({});return ()=>{};});
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
  expect(await screen.findByText('Prioridad guardada.')).toBeInTheDocument();
- expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'recurring',['recurring'],true);
+ expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'recurring',['recurring'],true,[]);
+ act(()=>publish({[day]:{priorities:['recurring'],habitIds:['h']}}));
  expect(screen.getByRole('heading',{name:/Prioridades 1\/3/})).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Quitar prioridad'}));
  await screen.findByText('Prioridad quitada.');
- expect(setPlannerPriority).toHaveBeenLastCalledWith('qa',day,'recurring',['recurring'],false);
+ expect(setPlannerPriority).toHaveBeenLastCalledWith('qa',day,'recurring',['recurring'],false,['recurring']);
+ act(()=>publish({[day]:{priorities:[],habitIds:['h']}}));
  expect(screen.getByRole('heading',{name:/Prioridades 0\/3/})).toBeInTheDocument();
 });
 test('pending or failed priority does not disable Add and provides inline recovery',async()=>{
@@ -252,4 +255,13 @@ test('month calendar uses one accessible icon per activity category and preserve
  fireEvent.change(screen.getByRole('searchbox',{name:'Buscar en tu agenda'}),{target:{value:'Reunión'}});
  expect(screen.getByRole('button',{name:/12 de diciembre de 2026: 1 evento, 1 vencimiento financiero$/}).querySelectorAll('svg')).toHaveLength(2);
  expect(screen.getByRole('button',{name:/19 de diciembre de 2026: Sin tareas, eventos ni vencimientos/}).querySelectorAll('svg')).toHaveLength(0);
+});
+
+test('quota failure is distinct from a rule denial and does not claim a priority was saved',async()=>{
+ priorityFixture();setPlannerPriority.mockRejectedValueOnce({code:'resource-exhausted'});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('429');
+ expect(screen.getByRole('heading',{name:/Prioridades 0\/3/})).toBeInTheDocument();
+ expect(screen.queryByText('Prioridad guardada.')).not.toBeInTheDocument();
 });
