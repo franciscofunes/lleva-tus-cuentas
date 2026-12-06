@@ -8,6 +8,7 @@ import {
 	LITA_CHAT_LOCALHOST,
 	LITA_CHAT_VERCEL_URL,
 } from '../shared/constants/urls.const';
+import { querySavingsGoals } from '../services/savingsGoalsService';
 import { queryLitaHistoricalTransactions } from '../services/litaHistoricalAnalysis';
 import { queryLitaSpendingForecast } from '../services/litaSpendingForecastService';
 import {
@@ -41,6 +42,8 @@ const LitaAssistantPanel = ({
 	privacyHidden = false,
 }) => {
 	const iframeRef = useRef(null);
+	const goalsPrivacyRef = useRef({privacyHidden,section});
+	goalsPrivacyRef.current={privacyHidden,section};
 	const panelRef = useRef(null);
 	const expandButtonRef = useRef(null);
 	const closeButtonRef = useRef(null);
@@ -287,7 +290,10 @@ const LitaAssistantPanel = ({
 					response.payload.reason = 'Abrí LITA desde Transacciones, con los importes visibles, para proyectar gastos.';
 				} else {
 					try {
-						const result = await queryLitaSpendingForecast(user.uid, context?.historicalCategories || context?.categories || []);
+						const result = event.data.payload?.scope === 'savings-goals'
+							? await querySavingsGoals(user.uid)
+							: await queryLitaSpendingForecast(user.uid, context?.historicalCategories || context?.categories || []);
+						if(goalsPrivacyRef.current.privacyHidden || goalsPrivacyRef.current.section!=='transactions') return;
 						response.payload = { requestId, success: true, result };
 					} catch (error) {
 						response.payload.reason = error?.message || 'No se pudo calcular la proyección.';
