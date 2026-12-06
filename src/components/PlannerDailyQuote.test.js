@@ -9,32 +9,35 @@ import {quoteCatalog} from '../utils/quoteCatalog';
 jest.mock('../services/litaDailyQuoteService',()=>({requestDailyQuote:jest.fn()}));
 jest.mock('../services/quoteFavoritesService',()=>({watchQuoteFavorites:jest.fn(),setQuoteFavorite:jest.fn()}));
 beforeEach(()=>{
- localStorage.clear();jest.clearAllMocks();
+ localStorage.clear();jest.resetAllMocks();
+ requestDailyQuote.mockImplementation(()=>new Promise(()=>{}));
  watchQuoteFavorites.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  setQuoteFavorite.mockImplementation(async(uid,id,liked)=>liked?[id]:[]);
 });
-test('real quote card renders fallback without calling AI before consent',()=>{
+test('quote personalization defaults on without showing any settings in the card',async()=>{
  render(<PlannerDailyQuote uid="qa" className="surface"/>);
  expect(screen.getByText('Frase del día')).toBeInTheDocument();
- expect(screen.getByRole('checkbox',{name:'Personalizar con Lita'})).not.toBeChecked();
- expect(requestDailyQuote).not.toHaveBeenCalled();
+ expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+ await waitFor(()=>expect(requestDailyQuote).toHaveBeenCalledTimes(1));
 });
 
 test('central quote preference activates and cancels the existing request',async()=>{
- requestDailyQuote.mockImplementation(()=>new Promise(()=>{}));
+ localStorage.setItem('ltc:quote-personalize:qa','no');
  render(<PlannerDailyQuote uid="qa" className="surface"/>);
+ expect(requestDailyQuote).not.toHaveBeenCalled();
  act(()=>{writeLitaPreference('qa','quote',true);});
  await waitFor(()=>expect(requestDailyQuote).toHaveBeenCalledTimes(1));
  act(()=>{writeLitaPreference('qa','quote',false);});
  expect(requestDailyQuote.mock.calls[0][0].signal.aborted).toBe(true);
- expect(screen.getByRole('checkbox',{name:'Personalizar con Lita'})).not.toBeChecked();
+ expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
 
 test('local inspiration remains visible while agenda is loading without calling Lita',()=>{
  localStorage.setItem('ltc:quote-personalize:qa','yes');requestDailyQuote.mockClear();
  render(<PlannerDailyQuote uid="qa" className="surface" canRequest={false}/>);
  expect(screen.getByRole('heading',{name:'Frase del día'})).toBeInTheDocument();
- expect(screen.getByText('Inspiración de LTC')).toBeInTheDocument();
+ expect(screen.getByRole('link',{name:/Buscar en Google/})).toBeInTheDocument();
+ expect(screen.queryByText(/Inspiración de LTC|Por ahora, una frase de LTC|Preparando tu frase|Selección de Lita/)).not.toBeInTheDocument();
  expect(requestDailyQuote).not.toHaveBeenCalled();
 });
 
