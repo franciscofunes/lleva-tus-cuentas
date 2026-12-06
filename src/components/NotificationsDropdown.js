@@ -20,9 +20,8 @@ import { getPaymentDataAction } from '../actionCreators/databaseActions';
 import { subscribeBankBudgets } from '../services/bankBudgetService';
 import { cardMonthManualSpending, budgetStatus, statementMonthlyHistory, historicalPeakStatus } from '../utils/cardSpendingInsights';
 import {
-	backfillExpenseNotifications,
+	reconcileExpenseNotifications,
 	markNotificationRead,
-	pruneExpiredNotifications,
 	setNotificationPaymentState,
 	subscribeNotifications,
 } from '../services/notificationService';
@@ -447,12 +446,6 @@ const NotificationDropdown = () => {
 
 		setNotificationsLoading(true);
 		setNotificationsError(false);
-		Promise.resolve()
-			.then(() => pruneExpiredNotifications(user.uid))
-			.then(() => backfillExpenseNotifications(user.uid, categories || []))
-			.catch((error) => {
-				console.warn('Could not reconcile transaction reminders', error);
-			});
 
 		return subscribeNotifications(
 			user.uid,
@@ -466,7 +459,12 @@ const NotificationDropdown = () => {
 				setNotificationsLoading(false);
 			}
 		);
-	}, [categories, user?.uid]);
+	}, [user?.uid]);
+
+	useEffect(() => {
+		if (!user?.uid || !Array.isArray(categories)) return;
+		reconcileExpenseNotifications(user.uid,categories).catch(error=>console.warn('Could not reconcile transaction reminders',error?.code||'unavailable'));
+	}, [categories,user?.uid]);
 
 	useEffect(() => {
 		if (!selectedNotificationId) return;

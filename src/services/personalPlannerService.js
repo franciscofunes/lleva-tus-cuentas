@@ -11,11 +11,14 @@ const days = uid => userRef(uid).collection('plannerDays');
 export const watchPlannerItems = (uid,next,fail) => items(uid).orderBy('createdAt','desc').limit(300).onSnapshot(s=>next(s.docs.map(d=>({...d.data(),id:d.id}))),fail);
 export const watchPlannerDays = (uid,start,end,next,fail) => days(uid).where(firebase.firestore.FieldPath.documentId(),'>=',start).where(firebase.firestore.FieldPath.documentId(),'<=',end).onSnapshot(s=>next(Object.fromEntries(s.docs.map(d=>[d.id,d.data()]))),fail);
 export const createPlannerItem = (uid,item) => items(uid).add({...item,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-export const updatePlannerItem = (uid,id,patch) => {
+export const updatePlannerItem = (uid,id,patch,knownType) => {
  const ref=items(uid).doc(id);
  const hasDate=Object.prototype.hasOwnProperty.call(patch,'date'),hasChecklist=Object.prototype.hasOwnProperty.call(patch,'checklist');
  if(!hasDate&&!hasChecklist)return ref.update(patch);
  if(hasDate&&!validPlannerDay(patch.date))throw Error('Fecha inválida.');
+ // Non-task item types are immutable under planner rules; they have no
+ // single-occurrence priority cleanup or checklist to merge.
+ if(!hasChecklist&&['habit','recurringTask','event','countdown','goal'].includes(knownType))return ref.update(patch);
  return firestore.runTransaction(async tx=>{
    const snapshot=await tx.get(ref), item=snapshot.data();
    if(!item)throw Error('El elemento ya no existe.');
@@ -69,8 +72,9 @@ export const setPlannerPriority = (uid,day,id,activeIds,desired) => {
    const [snapshot,itemSnapshot]=await Promise.all([tx.get(ref),tx.get(itemRef)]);
    const item=itemSnapshot.data();
    if(desired&&(!item||!taskOccursOn(item,day)))throw Error('La tarea no está programada para ese día.');
-   const next=priorityChange(snapshot.data()?.priorities,id,activeIds,desired);
-   tx.set(ref,{priorities:next},{merge:true});
+   const before=snapshot.data()?.priorities||[];
+   const next=priorityChange(before,id,activeIds,desired);
+   if(JSON.stringify(before)!==JSON.stringify(next))tx.set(ref,{priorities:next},{merge:true});
    return next;
  });
 };

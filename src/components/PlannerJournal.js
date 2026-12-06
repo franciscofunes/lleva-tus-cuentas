@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {FiCheck} from 'react-icons/fi';
 import InfoTooltip from './InfoTooltip';
+import {isFirestoreQuotaError,quotaMessage} from '../utils/firestoreQuota';
 import {savePlannerJournal} from '../services/personalPlannerService';
 
 const normalize=value=>({
@@ -10,6 +11,7 @@ const normalize=value=>({
 });
 const equal=(a,b)=>JSON.stringify(normalize(a))===JSON.stringify(normalize(b));
 function saveError(error){
+ if(isFirestoreQuotaError(error))return quotaMessage;
  if(error?.code==='permission-denied')return 'Firestore rechazó el guardado. Revisá los permisos del diario.';
  if(error?.code==='unavailable'||error?.code==='deadline-exceeded')return 'No se pudo conectar. Reintentá cuando tengas conexión.';
  return 'No se pudo guardar. Tus cambios siguen en el formulario; reintentá.';
