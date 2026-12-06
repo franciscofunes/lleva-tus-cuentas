@@ -14,6 +14,7 @@ jest.mock('../services/litaChatService', () => ({
 jest.mock('../services/litaHistoricalAnalysis', () => ({
 	queryLitaHistoricalTransactions: jest.fn(),
 }));
+jest.mock('../services/savingsGoalsService', () => ({querySavingsGoals: jest.fn()}));
 jest.mock('../services/litaSpendingForecastService', () => ({
 	queryLitaSpendingForecast: jest.fn(),
 }));
@@ -277,6 +278,33 @@ describe('LITA iframe integration', () => {
 			}));
 		});
 		expect(queryLitaSpendingForecast).not.toHaveBeenCalled();
+	});
+
+	test('savings goals use the owner-scoped service and return only its verified result', async () => {
+		const {querySavingsGoals}=require('../services/savingsGoalsService');
+		querySavingsGoals.mockClear();
+		const result={scope:'savings-goals',month:'2026-12',goals:[{currency:'USD',currentCents:280000,targetCents:400000}]};
+		querySavingsGoals.mockResolvedValueOnce(result);
+		render(<LitaAssistantPanel isOpen setIsOpen={jest.fn()} section='transactions' />);
+		const iframe=screen.getByTitle('Lita Assistant');
+		const post=jest.spyOn(iframe.contentWindow,'postMessage');
+		const send=(sender,requestId)=>window.dispatchEvent(new MessageEvent('message',{origin:sender,source:iframe.contentWindow,data:{type:'lita:forecast:request',payload:{requestId,scope:'savings-goals'}}}));
+		await act(async()=>{send('https://untrusted.invalid','wrong-goals');});
+		expect(querySavingsGoals).not.toHaveBeenCalled();
+		await act(async()=>{send(origin,'goals123');});
+		expect(querySavingsGoals).toHaveBeenCalledTimes(1);
+		expect(querySavingsGoals).toHaveBeenCalledWith('test-user');
+		expect(post).toHaveBeenCalledWith({type:'lita:forecast:result',payload:{requestId:'goals123',success:true,result}},origin);
+	});
+	test('hidden amounts block savings goal reads', async () => {
+		const {querySavingsGoals}=require('../services/savingsGoalsService');
+		querySavingsGoals.mockClear();
+		render(<LitaAssistantPanel isOpen setIsOpen={jest.fn()} section='transactions' privacyHidden />);
+		const iframe=screen.getByTitle('Lita Assistant');
+		const post=jest.spyOn(iframe.contentWindow,'postMessage');
+		await act(async()=>{window.dispatchEvent(new MessageEvent('message',{origin,source:iframe.contentWindow,data:{type:'lita:forecast:request',payload:{requestId:'hidden-goals',scope:'savings-goals'}}}));});
+		expect(querySavingsGoals).not.toHaveBeenCalled();
+		expect(post).toHaveBeenCalledWith(expect.objectContaining({type:'lita:forecast:result',payload:expect.objectContaining({requestId:'hidden-goals',success:false})}),origin);
 	});
 
 	test('privacy mode blocks forecast reads before querying Firestore', async () => {

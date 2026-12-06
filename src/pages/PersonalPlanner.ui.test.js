@@ -4,12 +4,16 @@ import {render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
 import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority} from '../services/personalPlannerService';
+import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
+jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
 jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn()}));
 beforeEach(()=>{
+ queryMonthlyGoalFlow.mockReset();
+ localStorage.clear();
  subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({});return ()=>{};});
@@ -178,4 +182,26 @@ test('daily inspiration comes before planner tabs and priorities, without duplic
  expect(screen.queryByRole('heading',{name:'Frase del día'})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Mi día'}));
  expect(screen.getByRole('heading',{name:'Frase del día'})).toBeInTheDocument();
+});
+
+
+test('automatic savings goals load month-to-date progress from the service, not the contribution ledger',async()=>{
+ const today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'monthly',type:'goal',title:'Ahorro mensual',date:'2099-01-01',currency:'USD',goalMode:'monthlyFlow',targetCents:400000,savedCents:0}]);return ()=>{};});
+ queryMonthlyGoalFlow.mockResolvedValue({month:day.slice(0,7),status:'ready',byCurrency:{USD:280000,ARS:null}});
+ render(<MemoryRouter initialEntries={['/organizacion?tab=goals']}><PersonalPlanner/></MemoryRouter>);
+ const progress=await screen.findByRole('progressbar',{name:'Progreso de Ahorro mensual'});
+ expect(progress).toHaveAttribute('aria-valuenow','70');
+ expect(queryMonthlyGoalFlow).toHaveBeenCalledWith('qa',day);
+ expect(screen.queryByRole('button',{name:'Registrar aporte'})).not.toBeInTheDocument();
+ expect(screen.getByRole('link',{name:'Ver movimientos'})).toHaveAttribute('href','/transacciones');
+ fireEvent.click(screen.getByRole('button',{name:'Ocultar importes'}));
+ expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+});
+test('manual savings goal preserves the contribution form without querying transactions',async()=>{
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'manual',type:'goal',title:'Vacaciones',date:'2099-01-01',currency:'USD',targetCents:100000,savedCents:25000}]);return ()=>{};});
+ render(<MemoryRouter initialEntries={['/organizacion?tab=goals']}><PersonalPlanner/></MemoryRouter>);
+ expect(await screen.findByRole('progressbar',{name:'Progreso de Vacaciones'})).toHaveAttribute('aria-valuenow','25');
+ expect(screen.getByRole('button',{name:'Registrar aporte'})).toBeInTheDocument();
+ expect(queryMonthlyGoalFlow).not.toHaveBeenCalled();
 });

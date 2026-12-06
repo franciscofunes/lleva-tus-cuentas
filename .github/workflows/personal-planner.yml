@@ -46,6 +46,9 @@ on:
       - 'src/utils/firestoreQuota*'
       - 'src/utils/reminderReconciliation*'
       - 'src/utils/personalPlanner*'
+      - 'src/utils/savingsGoals*'
+      - 'src/services/savingsGoalsService*'
+      - 'src/components/SavingsGoalsSummary*'
       - 'firestore.rules.personalPlanner'
       - '.github/workflows/personal-planner.yml'
 jobs:
@@ -71,7 +74,7 @@ jobs:
         run: |
           node -e "const {JSDOM}=require('jsdom'); const dom=new JSDOM('<p>ready</p>'); if(dom.window.document.querySelector('p').textContent!=='ready') process.exit(1); dom.window.close(); require('esbuild').transformSync('const ok = true')"
       - run: npm run prepare:browser-ai
-      - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js src/components/HomeEntry.test.js src/pages/PushSettings.test.js src/pages/UserPreferences.test.js src/components/FinancialPageLayout.test.js src/pages/ForgotPassword.test.js src/components/NavbarPopovers.test.js src/components/SessionLockProvider.test.js src/utils/sessionLock.test.js src/components/PlannerDailyQuote.test.js src/components/BrandAssets.test.js src/components/ModuleNavigation.test.js src/components/TransactionSuggestions.test.js src/utils/ocrPreferences.test.js src/utils/firestoreQuota.test.js src/utils/reminderReconciliation.test.js
+      - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/utils/savingsGoals.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js src/components/HomeEntry.test.js src/pages/PushSettings.test.js src/pages/UserPreferences.test.js src/components/FinancialPageLayout.test.js src/pages/ForgotPassword.test.js src/components/NavbarPopovers.test.js src/components/SessionLockProvider.test.js src/utils/sessionLock.test.js src/components/PlannerDailyQuote.test.js src/components/BrandAssets.test.js src/components/ModuleNavigation.test.js src/components/TransactionSuggestions.test.js src/utils/ocrPreferences.test.js src/utils/firestoreQuota.test.js src/utils/reminderReconciliation.test.js
         env:
           CI: 'true'
       - name: Restore all optional browser dependencies for production build

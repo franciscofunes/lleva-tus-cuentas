@@ -82,6 +82,7 @@ const mutateLedger = (uid,id,operation) => {
  const ref=items(uid).doc(id);
  return firestore.runTransaction(async tx=>{
    const snapshot=await tx.get(ref);
+   if(snapshot.data()?.goalMode==='monthlyFlow')throw Error('Esta meta se calcula desde Transacciones.');
    tx.update(ref,goalLedgerChange(snapshot.data(),operation));
  });
 };

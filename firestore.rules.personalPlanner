@@ -49,7 +49,9 @@ match /users/{uid}/plannerItems/{itemId} {
         || (d.type in ['event','countdown'] && d.keys().hasOnly(['type','title','date','createdAt','time','remind','notes']))
         || (d.type == 'habit' && d.keys().hasOnly(['type','title','date','createdAt','weekdays','time','remind','notes'])
           && d.weekdays is list && d.weekdays.size() >= 1 && d.weekdays.size() <= 7 && d.weekdays.hasOnly([1,2,3,4,5,6,7]))
-        || (d.type == 'goal' && d.keys().hasOnly(['type','title','date','createdAt','currency','targetCents','savedCents','ledger','notes'])
+        || (d.type == 'goal' && d.keys().hasOnly(['type','title','date','createdAt','currency','targetCents','savedCents','ledger','notes','goalMode'])
+          && (!('goalMode' in d) || d.goalMode in ['manual','monthlyFlow'])
+          && (!('goalMode' in d) || d.goalMode != 'monthlyFlow' || (d.savedCents == 0 && (!('ledger' in d) || d.ledger.size() == 0)))
           && d.currency in ['ARS','USD'] && d.targetCents is int && d.targetCents > 0 && d.targetCents <= 100000000000
           && d.savedCents is int && d.savedCents >= 0 && d.savedCents <= 100000000000 && (!('ledger' in d) || (d.ledger is list && d.ledger.size() <= 100)))
       );
