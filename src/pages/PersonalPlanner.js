@@ -127,13 +127,12 @@ function Planner({uid,firstName}) {
    setPriorityOps(old=>({...old,[date]:{status:'saving',id:item.id,desired}}));
    const timer=setTimeout(()=>setPriorityOps(old=>old[date]?.status==='saving'?{...old,[date]:{...old[date],slow:true}}:old),8000);
    try{
-     const next=await setPlannerPriority(uid,date,item.id,activeIds,desired);
-     // The transaction is acknowledged by Firestore, not merely optimistic.
-     // Update only the relevant field; live snapshots remain authoritative.
-     setDays(old=>({...old,[date]:{...old[date],priorities:next}}));
+     await setPlannerPriority(uid,date,item.id,activeIds,desired,record.priorities||[]);
+     // The existing listener owns the array; never overwrite concurrent changes
+     // with the snapshot captured when the button was pressed.
      setPriorityOps(old=>({...old,[date]:{status:'saved',id:item.id,desired}}));
    }catch(e){
-     const message=isFirestoreQuotaError(e)?plannerErrorMessage(e):e?.code==='permission-denied'?'Firestore rechazó el cambio de prioridad. Revisá los permisos de la agenda.':e?.code==='unavailable'||e?.code==='deadline-exceeded'?'No se pudo conectar. Reintentá cuando tengas conexión.':e?.message||'No se pudo guardar la prioridad.';
+     const message=isFirestoreQuotaError(e)?plannerErrorMessage(e):e?.code==='permission-denied'?'Firestore rechazó el cambio de prioridad. Puede haber tres prioridades guardadas o una regla incompatible. Revisá el listado y los permisos.':e?.code==='unavailable'||e?.code==='deadline-exceeded'?'No se pudo conectar. Reintentá cuando tengas conexión.':e?.message||'No se pudo guardar la prioridad.';
      setPriorityOps(old=>({...old,[date]:{status:'error',id:item.id,desired,message}}));
    }finally{clearTimeout(timer);priorityLocks.current.delete(date);}
  };

@@ -65,18 +65,31 @@ export const toggleRecurringTask = (uid,day,id) => {
    tx.set(ref,{recurringTaskIds:previous.includes(id)?previous.filter(value=>value!==id):[...previous,id]},{merge:true});
  });
 };
-export const setPlannerPriority = (uid,day,id,activeIds,desired) => {
+export const setPlannerPriority = async (uid,day,id,activeIds,desired,observedPriorities=[]) => {
  if(!validPlannerDay(day))throw Error('Fecha inválida.');
- const ref=days(uid).doc(day),itemRef=items(uid).doc(id);
- return firestore.runTransaction(async tx=>{
-   const [snapshot,itemSnapshot]=await Promise.all([tx.get(ref),tx.get(itemRef)]);
-   const item=itemSnapshot.data();
-   if(desired&&(!item||!taskOccursOn(item,day)))throw Error('La tarea no está programada para ese día.');
-   const before=snapshot.data()?.priorities||[];
-   const next=priorityChange(before,id,activeIds,desired);
-   if(JSON.stringify(before)!==JSON.stringify(next))tx.set(ref,{priorities:next},{merge:true});
-   return next;
- });
+ // The current authenticated listener already supplied the eligible tasks.
+ // Rules enforce the final array size, even when two clients add concurrently.
+ const observed=Array.isArray(observedPriorities)?observedPriorities:[];
+ priorityChange(observed,id,activeIds,desired);
+ const ref=days(uid).doc(day),value=firebase.firestore.FieldValue;
+ // Only a full array containing known stale references needs a read/modify/write.
+ // Preserve IDs added by other clients since the observed snapshot.
+ const stale=new Set(observed.filter(value=>!activeIds.includes(value)));
+ if(desired&&!observed.includes(id)&&observed.length>=3&&stale.size){
+   await firestore.runTransaction(async tx=>{
+     const snapshot=await tx.get(ref);
+     const current=snapshot.data()?.priorities||[];
+     const next=[...new Set(current.filter(value=>!stale.has(value)))];
+     if(!next.includes(id)){
+       if(next.length>=3)throw Error('Elegí hasta tres prioridades.');
+       next.push(id);
+     }
+     if(JSON.stringify(current)!==JSON.stringify(next))tx.set(ref,{priorities:next},{merge:true});
+   });
+   return;
+ }
+ if(desired===observed.includes(id))return;
+ await ref.set({priorities:desired?value.arrayUnion(id):value.arrayRemove(id)},{merge:true});
 };
 const mutateLedger = (uid,id,operation) => {
  const ref=items(uid).doc(id);
