@@ -33,7 +33,7 @@ test('shared hero and primary action replace the always-visible form; creation u
 });
 test('goals and habits open the appropriate form without changing navigation',async()=>{
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Metas'}));
+ openPlannerSection('Metas');
  expect(screen.getByRole('heading',{name:'Metas de ahorro'})).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Nueva meta'}));
  const dialog=await screen.findByRole('dialog',{name:'Nueva meta'});
@@ -48,7 +48,7 @@ test('closing the modal preserves the draft across section navigation',async()=>
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Borrador'}});
  fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar',exact:true}));
  await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
- fireEvent.click(screen.getByRole('button',{name:'Hábitos'}));
+ openPlannerSection('Hábitos');
  fireEvent.click(screen.getByRole('button',{name:'Continuar borrador'}));
  dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  expect(within(dialog).getByLabelText('Título')).toHaveValue('Borrador');
@@ -97,7 +97,7 @@ test('today shows compact filters; date picker is available in agenda and today 
 
 test('journal saves all fields and acknowledges only a successful write',async()=>{
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ openPlannerSection('Diario');
  expect(screen.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
  fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Leer'}});
  fireEvent.click(screen.getByText('Gratitud',{exact:false}).closest('summary'));
@@ -113,13 +113,13 @@ test('journal saves all fields and acknowledges only a successful write',async()
 test('journal write failure is visible beside the save button and draft survives switching tabs',async()=>{
  savePlannerJournal.mockRejectedValueOnce({code:'permission-denied'});
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ openPlannerSection('Diario');
  fireEvent.change(screen.getByLabelText('Notas del día'),{target:{value:'No perder'}});
  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
  expect(await screen.findByRole('alert')).toHaveTextContent('Firestore rechazó');
  expect(screen.getByLabelText('Notas del día')).toHaveValue('No perder');
  fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
- fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ openPlannerSection('Diario');
  expect(screen.getByLabelText('Notas del día')).toHaveValue('No perder');
  fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
  await screen.findByText('Guardado',{exact:true});
@@ -128,14 +128,14 @@ test('pending journal shows confirmation wait, blocks duplicate writes, and does
  let complete;
  savePlannerJournal.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ openPlannerSection('Diario');
  fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Caminar'}});
  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
  expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
  expect(screen.getByText(/Esperando confirmación de Firestore/)).toBeInTheDocument();
  expect(screen.queryByText('Guardado',{exact:true})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
- fireEvent.click(screen.getByRole('button',{name:'Diario'}));
+ openPlannerSection('Diario');
  expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
  expect(savePlannerJournal).toHaveBeenCalledTimes(1);
  complete();await screen.findByText('Guardado',{exact:true});
@@ -301,7 +301,7 @@ test('journal navigation crosses months, shows saved entries and retains separat
 
 test('Ideas has its own view without date or task controls',()=>{
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Ideas'}));
+ openPlannerSection('Ideas');
  expect(screen.getByRole('region',{name:'Mis ideas'})).toBeVisible();
  expect(screen.queryByRole('button',{name:'Nueva tarea'})).not.toBeInTheDocument();
  expect(screen.queryByLabelText('Buscar en tu agenda')).not.toBeInTheDocument();
@@ -329,3 +329,9 @@ test('reminder view supports deep links and completes an existing task without a
  await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','call',{done:true},'task'));
  expect(screen.getByRole('link',{name:'Configurar avisos'})).toHaveAttribute('href','/notificaciones');
 });
+
+function openPlannerSection(name){
+ const direct=screen.queryByRole('button',{name,exact:true});
+ if(!direct)fireEvent.click(screen.getByRole('button',{name:/Más secciones/}));
+ fireEvent.click(screen.getByRole('button',{name,exact:true}));
+}

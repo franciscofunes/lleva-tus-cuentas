@@ -3,6 +3,7 @@ import { queryMonthlyGoalFlow } from '../services/savingsGoalsService';
 import PlannerDailyQuote from '../components/PlannerDailyQuote';
 import PlannerIdeas from '../components/PlannerIdeas';
 import PlannerReminders from '../components/PlannerReminders';
+import PlannerNavigation from '../components/PlannerNavigation';
 import FinancialHeaderActions from '../components/FinancialHeaderActions';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
@@ -180,8 +181,7 @@ function Planner({uid,firstName}) {
  <div className="space-y-4 sm:space-y-5">
  {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface} canRequest={ready&&daysReady}/>}
 
- <nav aria-label="Secciones de tu agenda" className={COLLAPSIBLE_SURFACE_STYLES.root+' p-2'}>
- <div className="grid grid-cols-12 gap-1 lg:grid-cols-7">{tabs.map(([id,label,Icon],index)=><button key={id} type="button" aria-pressed={tab===id} className={(index<4?'col-span-3':'col-span-4')+' lg:col-span-1 flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-2 text-xs font-semibold sm:flex-row sm:px-2 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(tab===id?'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900/60')} onClick={()=>{setTab(id);if(id==='today')selectDay(today);}}><Icon className="shrink-0" aria-hidden="true"/><span className="break-words">{label}</span></button>)}</div></nav>
+ <PlannerNavigation destinations={tabs} active={tab} onSelect={id=>{setTab(id);if(id==='today')selectDay(today);}}/>
  {['ideas','reminders'].includes(tab)?null:tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
  <input aria-label="Buscar en tu agenda" type="search" className={field+' flex-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar…"/>
  {tab!=='today'&&tab!=='goals'&&<div className="flex min-w-0 flex-wrap items-center gap-2"><input aria-label="Fecha seleccionada" type="date" className={field+' w-auto flex-1'} value={day} onChange={e=>selectDay(e.target.value)}/><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>}
