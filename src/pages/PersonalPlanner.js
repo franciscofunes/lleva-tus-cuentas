@@ -5,7 +5,7 @@ import FinancialHeaderActions from '../components/FinancialHeaderActions';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
 import InfoTooltip from '../components/InfoTooltip';
-import PlannerJournal,{usePlannerJournal} from '../components/PlannerJournal';
+import PlannerJournal,{JournalDates,usePlannerJournal} from '../components/PlannerJournal';
 import {plannerErrorMessage,isFirestoreQuotaError} from '../utils/firestoreQuota';
 import {COLLAPSIBLE_SURFACE_STYLES,COLLAPSIBLE_HEADER_STYLES,CollapsibleHeading,FINANCIAL_RECORD_DISCLOSURE_STYLES} from '../components/CollapsibleHeading';
 import React, {useEffect,useRef,useState} from 'react';
@@ -68,7 +68,7 @@ function Planner({uid,firstName}) {
  const [params]=useSearchParams();
  const requestedDay=params.get('day'),requestedTab=params.get('tab');
  const initialDay=validPlannerDay(requestedDay)?requestedDay:today;
- const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(['habits','goals'].includes(requestedTab)?requestedTab:'today');
+ const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(['habits','goals','journal'].includes(requestedTab)?requestedTab:'today');
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
  const [goalMode,setGoalMode]=useState('manual'),[goalFlow,setGoalFlow]=useState(null),[goalFlowStatus,setGoalFlowStatus]=useState('idle'),[flowRefresh,setFlowRefresh]=useState(0);
@@ -81,13 +81,13 @@ function Planner({uid,firstName}) {
  const [showForm,setShowForm]=useState(false),[draftActive,setDraftActive]=useState(false);
  const [notes,setNotes]=useState(''),[checklist,setChecklist]=useState([]),[checkText,setCheckText]=useState('');
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
- useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(requestedTab==='habits'?'habits':'calendar');}else if(['habits','goals'].includes(requestedTab))setTab(requestedTab);},[requestedDay,requestedTab]);
+ useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(['habits','journal'].includes(requestedTab)?requestedTab:'calendar');}else if(['habits','goals','journal'].includes(requestedTab))setTab(requestedTab);},[requestedDay,requestedTab]);
  useEffect(()=>subscribeNotifications(uid,value=>{setFinance(value);setFinanceError(false);},()=>{setFinance([]);setFinanceError(true);}),[uid]);
  const calendar=monthDays(month),week=weekDays(day),start=[calendar[0],week[0],day].sort()[0],end=[calendar[calendar.length-1],week[6],day].sort().pop();
  useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},e=>{setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
  useEffect(()=>{setDaysReady(false);return watchPlannerDays(uid,start,end,value=>{setDays(value);setDaysReady(true);},e=>{setDaysReady(false);setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar el historial de la agenda.');});},[uid,start,end]);
  const run=async action=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(plannerErrorMessage(e));}finally{setBusy(false);}};
- const selectDay=value=>{if(!value)return;setDay(value);setMonth(value.slice(0,7));if(!draftActive)setDate(value);};
+ const selectDay=value=>{if(!validPlannerDay(value))return;setDay(value);setMonth(value.slice(0,7));if(!draftActive)setDate(value);};
  const changeMonth=offset=>{const d=dateFromDay(month+'-01');d.setMonth(d.getMonth()+offset);selectDay(localDay(d));};
  const resetForm=()=>{setError('');setShowForm(false);setDraftActive(false);setEditing(null);setTitle('');setNotes('');setChecklist([]);setCheckText('');setTarget('');setGoalMode('manual');setTime('');setRemind(false);setDate(day);setScheduled([1,2,3,4,5,6,7]);};
  const editItem=item=>{
@@ -115,7 +115,7 @@ function Planner({uid,firstName}) {
    if(editing){delete item.type;await updatePlannerItem(uid,editing,item,original?.type);}else await createPlannerItem(uid,item);resetForm();
  });};
  const formTitle=editing?'Editar '+kinds[kind].toLowerCase():creationLabels[kind];
- const pageTitle=tab==='today'?(firstName?'Hola, '+firstName:'Tu día'):tabs.find(([id])=>id===tab)?.[1]||'Tu día';
+ const pageTitle=tab==='journal'?'Mi diario':tab==='today'?(firstName?'Hola, '+firstName:'Tu día'):tabs.find(([id])=>id===tab)?.[1]||'Tu día';
  const createLabel=creationLabels[tab==='habits'?'habit':tab==='goals'?'goal':'task'];
  const record=days[day]||{},priorities=activePriorityIds(items,day,record);
  const allTasks=tasksForDay(items,day,days),activeIds=allTasks.map(item=>item.id);
@@ -165,21 +165,21 @@ function Planner({uid,firstName}) {
  <div className="mx-auto w-full max-w-7xl">
  <header className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 px-1">
    <div className="min-w-0 flex-1">
-     <time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>
+     {tab!=='journal'&&<time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>}
      <h1 className="mt-1 break-words text-2xl font-extrabold leading-tight sm:text-3xl">{pageTitle}</h1>
    </div>
-   <div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/></div>
+   {(tab!=='journal'||draftActive)&&<div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/></div>}
  </header>
  <div className="space-y-4 sm:space-y-5">
  {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface} canRequest={ready&&daysReady}/>}
 
  <nav aria-label="Secciones de tu agenda" className={COLLAPSIBLE_SURFACE_STYLES.root+' p-2'}>
  <div className="grid grid-cols-5 gap-1">{tabs.map(([id,label,Icon])=><button key={id} type="button" aria-pressed={tab===id} className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-2 text-xs font-semibold sm:flex-row sm:px-2 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(tab===id?'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900/60')} onClick={()=>{setTab(id);if(id==='today')selectDay(today);}}><Icon className="shrink-0" aria-hidden="true"/><span className="break-words">{label}</span></button>)}</div></nav>
- <section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
+ {tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
  <input aria-label="Buscar en tu agenda" type="search" className={field+' flex-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar…"/>
  {tab!=='today'&&tab!=='goals'&&<div className="flex min-w-0 flex-wrap items-center gap-2"><input aria-label="Fecha seleccionada" type="date" className={field+' w-auto flex-1'} value={day} onChange={e=>selectDay(e.target.value)}/><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>}
- </section>
- {query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
+ </section>}
+ {tab!=='journal'&&query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
  {error&&<p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
  {!ready||!daysReady?<PageDataSkeleton variant="organization"/>:<>
@@ -195,7 +195,7 @@ function Planner({uid,firstName}) {
  <div className="mt-3 grid grid-cols-7 gap-1">{weekdays.map(w=><span key={w} className="text-center text-xs">{w}</span>)}{Array.from({length:(dateFromDay(calendar[0]).getDay()+6)%7},(_,i)=><span key={'empty'+i}/>)}{calendar.map(d=><CalendarDay key={d} date={d} selected={d===day} today={today} items={visible} finance={finance} onSelect={selectDay}/>)}</div><CalendarLegend/></section>{taskList}</div>}
  {tab==='habits'&&<section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Seguimiento de hábitos</h2><InfoTooltip compact label="Cómo se calcula el progreso" content="Los porcentajes cuentan solo días programados hasta hoy." placement="bottom" isInteractive={false}/></div>
  {!habits.length&&<p className="mt-3 text-sm">Creá tu primer hábito.</p>}{habits.map(i=>{const stats=habitStats(i,calendar,days,today);return <div key={i.id} className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{i.title}</strong>{deleteControl(i)}</div>{details(i)}<div className="my-2 grid grid-cols-7 gap-1">{week.map((d,j)=>{const active=habitScheduled(i,d)&&d<=today,done=(days[d]?.habitIds||[]).includes(i.id);return <button key={d} type="button" disabled={!active||busy} aria-label={i.title+' '+d} aria-pressed={done} onClick={()=>run(()=>toggleHabit(uid,d,i.id,done))} className={dayControl+' '+(done?'bg-emerald-600 text-white':availableDay)}>{weekdays[j]}{done?<FaCheck aria-hidden="true"/>:<FaRegCircle aria-hidden="true"/>}</button>;})}</div><p className="text-xs">{habitStats(i,week,days,today).done}/{habitStats(i,week,days,today).scheduled} esta semana · {stats.done}/{stats.scheduled} este mes · {stats.percent}%</p><progress className="w-full accent-violet-600" value={stats.percent} max={100}/><div className="grid grid-cols-7 gap-1 mt-2">{calendar.map(d=><span key={d} title={d} className={'rounded p-1 text-center text-xs '+((days[d]?.habitIds||[]).includes(i.id)?'bg-emerald-600 text-white':habitScheduled(i,d)&&d<=today?'border border-slate-400':'opacity-30')}>{Number(d.slice(-2))}</span>)}</div></div>;})}</section>}
- {tab==='journal'&&<PlannerJournal journal={journal} surface={surface} heading={heading} field={field} primary={primary}/>}
+ {tab==='journal'&&<PlannerJournal journal={journal} day={day} days={days} onSelect={selectDay} surface={surface} field={field} primary={primary}/>}
  {tab==='goals'&&<section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Metas de ahorro</h2><InfoTooltip compact label="Cómo funcionan los aportes" content="Las metas mensuales usan el flujo registrado del mes. Los aportes manuales son independientes. Ninguna meta modifica saldos ni crea transacciones." placement="bottom" isInteractive={false}/></div><div className="mt-2 flex flex-wrap items-center justify-between gap-2"><Link to="/transacciones" className={secondary}>Ver transacciones</Link><button type="button" className={secondary} onClick={()=>setHideGoalValues(v=>!v)}>{hideGoalValues?'Mostrar importes':'Ocultar importes'}</button></div>{!goals.length&&<p className={muted}>Creá una meta mensual o registrá aportes para un objetivo.</p>}
  {goals.map(i=>{const progress=savingsGoalProgress(i,goalFlow,today);const automatic=progress.automatic;const amount=progress.currentCents;const visibleAmount=hideGoalValues?'••••••':amount===null?(automatic&&goalFlowStatus==='loading'&&!progress.expired?'Cargando…':'Sin datos'):goalMoney(amount,i.currency);return <article key={i.id} className={COLLAPSIBLE_SURFACE_STYLES.nested+' mt-3 min-w-0 space-y-3 p-3 sm:p-4'}><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 flex-1"><p className="break-words text-sm font-bold">{i.title}</p><p className={muted}>{automatic?'Automática · '+dateFromDay(today).toLocaleDateString('es-AR',{month:'long',year:'numeric'}):'Aportes manuales'}</p></div>{deleteControl(i)}</div>
  <div><p className="break-words text-2xl font-extrabold tabular-nums">{visibleAmount}</p><p className={muted}>de {hideGoalValues?'••••••':currencyText(i.targetCents,i.currency)}{automatic?' por mes':''}</p></div>
