@@ -54,14 +54,26 @@ jobs:
           node-version: '24'
           cache: npm
       - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs
-      - name: Install locked browser dependencies without native GPU downloads
+      # Match the passing Card statement import checks: optional native
+      # canvas must be absent for Jest/jsdom, but jsPDF needs optional browser
+      # packages for webpack. Never run ONNX native GPU lifecycle scripts.
+      - name: Install locked dependencies for Jest
         run: npm ci --omit=optional --ignore-scripts --no-audit --no-fund
-      - name: Install matching esbuild binary
+      - name: Install esbuild Linux binary required by OCR pretest
         run: |
           ESBUILD_VERSION=$(node -p "require('esbuild/package.json').version")
           npm install --no-save --no-package-lock --omit=optional --ignore-scripts --no-audit --no-fund "@esbuild/linux-x64@$ESBUILD_VERSION"
+      - name: Verify test environment
+        run: |
+          node -e "const {JSDOM}=require('jsdom'); const dom=new JSDOM('<p>ready</p>'); if(dom.window.document.querySelector('p').textContent!=='ready') process.exit(1); dom.window.close(); require('esbuild').transformSync('const ok = true')"
       - run: npm run prepare:browser-ai
       - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js src/components/HomeEntry.test.js src/pages/PushSettings.test.js src/pages/UserPreferences.test.js src/components/FinancialPageLayout.test.js src/pages/ForgotPassword.test.js src/components/NavbarPopovers.test.js src/components/SessionLockProvider.test.js src/utils/sessionLock.test.js src/components/PlannerDailyQuote.test.js src/components/BrandAssets.test.js src/components/ModuleNavigation.test.js src/components/TransactionSuggestions.test.js src/utils/ocrPreferences.test.js
         env:
           CI: 'true'
-      - run: npm run build
+      - name: Restore all optional browser dependencies for production build
+        run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
+      - name: Verify browser build dependencies
+        run: |
+          node -e "for (const name of ['dompurify','html2canvas','canvg']) require.resolve(name); require('esbuild').transformSync('const ok = true')"
+      - name: Compile LTC
+        run: npm run build
