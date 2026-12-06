@@ -3,22 +3,23 @@ import '@testing-library/jest-dom';
 import {act,render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
-import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem} from '../services/personalPlannerService';
+import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem,toggleHabit} from '../services/personalPlannerService';
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
+jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),loadHabitChallengeHistory:jest.fn()}));
 jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/>);
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
 jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
-jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn()}));
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn(),toggleHabit:jest.fn()}));
 beforeEach(()=>{
  queryMonthlyGoalFlow.mockReset();
  localStorage.clear();
  subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({});return ()=>{};});
- updatePlannerItem.mockResolvedValue(undefined);createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);setPlannerPriority.mockReset();setPlannerPriority.mockResolvedValue(undefined);
+ toggleHabit.mockResolvedValue(undefined);updatePlannerItem.mockResolvedValue(undefined);createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);setPlannerPriority.mockReset();setPlannerPriority.mockResolvedValue(undefined);
 });
 beforeAll(()=>{window.matchMedia=window.matchMedia||(()=>({matches:false,addListener:jest.fn(),removeListener:jest.fn()}));});
 test('shared hero and primary action replace the always-visible form; creation uses modal',async()=>{
@@ -335,3 +336,15 @@ function openPlannerSection(name){
  if(!direct)fireEvent.click(screen.getByRole('button',{name:/Más secciones/}));
  fireEvent.click(screen.getByRole('button',{name,exact:true}));
 }
+
+test('habit completion saves before offering an optional challenge',async()=>{
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'learn',type:'habit',title:'Aprender algo nuevo',date:'2020-01-01',weekdays:[1,2,3,4,5,6,7]}]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('checkbox',{name:'Aprender algo nuevo'}));
+ const dialog=await screen.findByRole('dialog',{name:'Desafío de hábito'});
+ expect(toggleHabit).toHaveBeenCalledWith('qa',expect.any(String),'learn',false);
+ expect(within(dialog).getByText('Hábito completado')).toBeInTheDocument();
+ expect(within(dialog).getByRole('button',{name:'Abrir desafío'})).toBeDisabled();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Ahora no'}));
+ await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Desafío de hábito'})).not.toBeInTheDocument());
+});
