@@ -1,6 +1,7 @@
 import { monthlyGoal, savingsGoalProgress, goalMoney } from '../utils/savingsGoals';
 import { queryMonthlyGoalFlow } from '../services/savingsGoalsService';
 import PlannerDailyQuote from '../components/PlannerDailyQuote';
+import PlannerIdeas from '../components/PlannerIdeas';
 import FinancialHeaderActions from '../components/FinancialHeaderActions';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
@@ -12,7 +13,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {useSelector} from 'react-redux';
 import {useSearchParams,Link} from 'react-router-dom';
 import {subscribeNotifications} from '../services/notificationService';
-import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle,FaListUl,FaWallet} from 'react-icons/fa';
+import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle,FaListUl,FaWallet,FaRegLightbulb} from 'react-icons/fa';
 import {localDay,dateFromDay,monthDays,weekDays,dayDistance,habitScheduled,habitStats,parseCents,validPlannerDay,matchesPlannerSearch,plannerFinancialDue,tasksForDay,taskOccursOn,activePriorityIds,normalizeTaskChecklist,MAX_TASK_CHECKLIST} from '../utils/personalPlanner';
 import {watchPlannerItems,watchPlannerDays,createPlannerItem,updatePlannerItem,deletePlannerItem,toggleHabit,setPlannerPriority,toggleRecurringTask,addGoalContribution,undoGoalContribution,setTaskChecklistEntry} from '../services/personalPlannerService';
 
@@ -25,7 +26,7 @@ const secondary='inline-flex min-h-11 min-w-0 items-center justify-center gap-2 
 const dayControl='flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-30';
 const selectedDay='bg-violet-600 text-white';
 const availableDay='border border-slate-200 bg-slate-50 text-slate-700 hover:border-violet-400 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200';
-const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['habits','Hábitos',FaCheckCircle],['journal','Diario',FaBook],['goals','Metas',FaPiggyBank]];
+const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['habits','Hábitos',FaCheckCircle],['journal','Diario',FaBook],['goals','Metas',FaPiggyBank],['ideas','Ideas',FaRegLightbulb]];
 const weekdays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 // A fixed marker per category, not per record, keeps busy days as compact as empty ones.
 const calendarMarkers=[
@@ -68,7 +69,9 @@ function Planner({uid,firstName}) {
  const [params]=useSearchParams();
  const requestedDay=params.get('day'),requestedTab=params.get('tab');
  const initialDay=validPlannerDay(requestedDay)?requestedDay:today;
- const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(['habits','goals','journal'].includes(requestedTab)?requestedTab:'today');
+ const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(['habits','goals','journal','ideas'].includes(requestedTab)?requestedTab:'today');
+ const [ideasVisited,setIdeasVisited]=useState(requestedTab==='ideas');
+ useEffect(()=>{if(tab==='ideas')setIdeasVisited(true);},[tab]);
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
  const [goalMode,setGoalMode]=useState('manual'),[goalFlow,setGoalFlow]=useState(null),[goalFlowStatus,setGoalFlowStatus]=useState('idle'),[flowRefresh,setFlowRefresh]=useState(0);
@@ -81,7 +84,7 @@ function Planner({uid,firstName}) {
  const [showForm,setShowForm]=useState(false),[draftActive,setDraftActive]=useState(false);
  const [notes,setNotes]=useState(''),[checklist,setChecklist]=useState([]),[checkText,setCheckText]=useState('');
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
- useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(['habits','journal'].includes(requestedTab)?requestedTab:'calendar');}else if(['habits','goals','journal'].includes(requestedTab))setTab(requestedTab);},[requestedDay,requestedTab]);
+ useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(['habits','journal','ideas'].includes(requestedTab)?requestedTab:'calendar');}else if(['habits','goals','journal','ideas'].includes(requestedTab))setTab(requestedTab);},[requestedDay,requestedTab]);
  useEffect(()=>subscribeNotifications(uid,value=>{setFinance(value);setFinanceError(false);},()=>{setFinance([]);setFinanceError(true);}),[uid]);
  const calendar=monthDays(month),week=weekDays(day),start=[calendar[0],week[0],day].sort()[0],end=[calendar[calendar.length-1],week[6],day].sort().pop();
  useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},e=>{setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
@@ -165,24 +168,25 @@ function Planner({uid,firstName}) {
  <div className="mx-auto w-full max-w-7xl">
  <header className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 px-1">
    <div className="min-w-0 flex-1">
-     {tab!=='journal'&&<time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>}
+     {!['journal','ideas'].includes(tab)&&<time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>}
      <h1 className="mt-1 break-words text-2xl font-extrabold leading-tight sm:text-3xl">{pageTitle}</h1>
    </div>
-   {(tab!=='journal'||draftActive)&&<div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/></div>}
+   {(!['journal','ideas'].includes(tab)||draftActive)&&<div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/></div>}
  </header>
  <div className="space-y-4 sm:space-y-5">
  {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface} canRequest={ready&&daysReady}/>}
 
  <nav aria-label="Secciones de tu agenda" className={COLLAPSIBLE_SURFACE_STYLES.root+' p-2'}>
- <div className="grid grid-cols-5 gap-1">{tabs.map(([id,label,Icon])=><button key={id} type="button" aria-pressed={tab===id} className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-2 text-xs font-semibold sm:flex-row sm:px-2 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(tab===id?'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900/60')} onClick={()=>{setTab(id);if(id==='today')selectDay(today);}}><Icon className="shrink-0" aria-hidden="true"/><span className="break-words">{label}</span></button>)}</div></nav>
- {tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
+ <div className="grid grid-cols-3 gap-1 min-[380px]:grid-cols-6">{tabs.map(([id,label,Icon])=><button key={id} type="button" aria-pressed={tab===id} className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-2 text-xs font-semibold sm:flex-row sm:px-2 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(tab===id?'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900/60')} onClick={()=>{setTab(id);if(id==='today')selectDay(today);}}><Icon className="shrink-0" aria-hidden="true"/><span className="break-words">{label}</span></button>)}</div></nav>
+ {tab==='ideas'?null:tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
  <input aria-label="Buscar en tu agenda" type="search" className={field+' flex-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar…"/>
  {tab!=='today'&&tab!=='goals'&&<div className="flex min-w-0 flex-wrap items-center gap-2"><input aria-label="Fecha seleccionada" type="date" className={field+' w-auto flex-1'} value={day} onChange={e=>selectDay(e.target.value)}/><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>}
  </section>}
- {tab!=='journal'&&query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
+ {!['journal','ideas'].includes(tab)&&query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
  {error&&<p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
- {!ready||!daysReady?<PageDataSkeleton variant="organization"/>:<>
+ {(ideasVisited||tab==='ideas')&&<div hidden={tab!=='ideas'}><PlannerIdeas uid={uid} surface={surface} field={field} primary={primary}/></div>}
+ {tab==='ideas'?null:!ready||!daysReady?<PageDataSkeleton variant="organization"/>:<>
  {tab==='today'&&<div className="grid min-w-0 items-start gap-5 lg:grid-cols-3">
  <div className="min-w-0 space-y-5 lg:col-span-2">
  <section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Prioridades <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{priorities.length}/3</span></h2><InfoTooltip compact label="Cómo elegir prioridades" content="Elegí hasta tres tareas con el botón Priorizar." placement="bottom" isInteractive={false}/></div>{!priorities.length&&<p className={muted}>Sin prioridades.</p>}{priorities.map(id=>allTasks.find(i=>i.id===id)).filter(Boolean).map(i=><p className="mt-2 flex min-w-0 items-center gap-2 break-words text-sm" key={i.id}>{i.done?<FaCheck className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"/>:<FaRegCircle className="shrink-0 text-slate-400" aria-hidden="true"/>}<span className="min-w-0 break-words">{i.title}</span></p>)}</section>

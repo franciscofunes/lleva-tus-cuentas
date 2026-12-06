@@ -1,0 +1,36 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import PlannerIdeas from './PlannerIdeas';
+import {loadIdeas,saveIdea} from '../services/plannerIdeasService';
+jest.mock('../services/plannerIdeasService',()=>({loadIdeas:jest.fn(),saveIdea:jest.fn(),removeIdea:jest.fn()}));
+beforeEach(()=>{loadIdeas.mockResolvedValue({ideas:[],cursor:null,more:false});saveIdea.mockImplementation(async(uid,id,data)=>({...data,id:'a'}));});
+test('capture reel context, prepare editable prompt, and save only on explicit request',async()=>{
+ render(<PlannerIdeas uid="qa" surface="" field="" primary=""/>);
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Nueva idea'})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:'Nueva idea'}));
+ fireEvent.change(screen.getByLabelText('Título'),{target:{value:'Proyecto'}});
+ fireEvent.change(screen.getByLabelText('Mi idea'),{target:{value:'Implementar una app'}});
+ fireEvent.click(screen.getByRole('button',{name:'Contexto y referencias'}));
+ fireEvent.change(screen.getByLabelText('Subtítulos / transcripción'),{target:{value:'Contexto del reel'}});
+ fireEvent.change(screen.getByLabelText('Destino'),{target:{value:'claude-code'}});
+ fireEvent.click(screen.getByRole('button',{name:'Preparar prompt'}));
+ expect(screen.getByLabelText('Prompt editable').value).toContain('> Contexto del reel');
+ expect(saveIdea).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Guardar idea'}));
+ await screen.findByText('Idea guardada.');
+ expect(saveIdea).toHaveBeenCalledWith('qa',null,expect.objectContaining({title:'Proyecto',target:'claude-code',transcript:'Contexto del reel'}));
+ fireEvent.click(screen.getByRole('button',{name:'Mis ideas'}));
+ expect(screen.getByRole('button',{name:/Proyecto/})).toBeInTheDocument();
+});
+test('failed save preserves draft and permission feedback',async()=>{
+ saveIdea.mockRejectedValueOnce({code:'permission-denied'});
+ render(<PlannerIdeas uid="qa" surface="" field="" primary=""/>);
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Nueva idea'})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:'Nueva idea'}));
+ fireEvent.change(screen.getByLabelText('Título'),{target:{value:'Proyecto'}});
+ fireEvent.change(screen.getByLabelText('Mi idea'),{target:{value:'No perder'}});
+ fireEvent.click(screen.getByRole('button',{name:'Guardar idea'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('plannerIdeas');
+ expect(screen.getByLabelText('Mi idea')).toHaveValue('No perder');
+});

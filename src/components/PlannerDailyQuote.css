@@ -1,0 +1,8 @@
+/* Subtle ink-like word reveal: full text and layout are available immediately. */
+@media (prefers-reduced-motion: no-preference) {
+  .ltc-quote-word { animation: ltc-quote-ink-in 320ms ease-out both; animation-delay: var(--ink-delay, 0ms); }
+  @keyframes ltc-quote-ink-in {
+    from { opacity: .82; }
+    to { opacity: 1; }
+  }
+}

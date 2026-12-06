@@ -7,6 +7,7 @@ import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEnt
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
+jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/>);
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
 jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
@@ -296,4 +297,12 @@ test('journal navigation crosses months, shows saved entries and retains separat
  fireEvent.click(screen.getByRole('button',{name:'Hoy',exact:true}));
  const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
  expect(picker).toHaveValue(today);
+});
+
+test('Ideas has its own view without date or task controls',()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Ideas'}));
+ expect(screen.getByRole('region',{name:'Mis ideas'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Nueva tarea'})).not.toBeInTheDocument();
+ expect(screen.queryByLabelText('Buscar en tu agenda')).not.toBeInTheDocument();
 });
