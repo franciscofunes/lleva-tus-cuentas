@@ -49,8 +49,8 @@ function CalendarDay({date,selected,today,items,finance,onSelect}){
  const label=dateFromDay(date).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+': '+summary;
  return <button type="button" aria-label={label} title={label} aria-pressed={selected} aria-current={date===today?'date':undefined} className={dayControl+' '+(selected?selectedDay:availableDay)} onClick={()=>onSelect(date)}>
    <span aria-hidden="true">{Number(date.slice(-2))}</span>
-   <span aria-hidden="true" className="flex h-3 min-w-0 items-center justify-center gap-0.5">
-     {calendarMarkers.filter(marker=>present[marker.key]>0).map(({key,Icon,color})=><Icon key={key} className={'h-3 w-3 shrink-0 '+(selected?'text-white':color)}/>)}
+   <span aria-hidden="true" className="flex h-3 min-w-0 items-center justify-center gap-px sm:gap-0.5">
+     {calendarMarkers.filter(marker=>present[marker.key]>0).map(({key,Icon,color})=><Icon key={key} className={'h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3 '+(selected?'text-white':color)}/>)}
    </span>
  </button>;
 }
