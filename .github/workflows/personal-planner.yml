@@ -39,6 +39,8 @@ on:
       - 'src/components/BrandAssets.test.js'
       - 'src/services/litaDailyQuoteService.js'
       - 'src/utils/plannerDailyQuote.js'
+      - 'src/utils/quoteCatalog.js'
+      - 'src/services/quoteFavoritesService.js'
       - 'tests/planner-daily-quote.test.mjs'
       - 'src/services/personalPlannerService.js'
       - 'src/services/notificationService.js'
