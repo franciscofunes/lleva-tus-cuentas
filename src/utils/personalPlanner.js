@@ -108,3 +108,14 @@ export function priorityChange(previous,id,activeIds,desired){
  if(old.length>=3)throw Error('Elegí hasta tres prioridades.');
  return [...old,id];
 }
+
+// Classic reminders reuse one-off tasks with an enabled alert.
+export function classicReminderGroups(items,today){
+ const result={overdue:[],today:[],upcoming:[],done:[]};
+ for(const item of items){
+  if(item.type!=='task'||item.remind!==true||!validPlannerDay(item.date))continue;
+  result[item.done?'done':item.date<today?'overdue':item.date===today?'today':'upcoming'].push(item);
+ }
+ for(const group of Object.values(result))group.sort((a,b)=>(a.date+(a.time||'09:00')).localeCompare(b.date+(b.time||'09:00'))||String(a.id).localeCompare(String(b.id)));
+ result.done.reverse();return result;
+}

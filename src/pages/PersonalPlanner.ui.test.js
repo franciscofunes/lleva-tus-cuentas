@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import {act,render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
-import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority} from '../services/personalPlannerService';
+import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem} from '../services/personalPlannerService';
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
@@ -11,14 +11,14 @@ jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
 jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
-jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn()}));
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn()}));
 beforeEach(()=>{
  queryMonthlyGoalFlow.mockReset();
  localStorage.clear();
  subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({});return ()=>{};});
- createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);setPlannerPriority.mockReset();setPlannerPriority.mockResolvedValue(undefined);
+ updatePlannerItem.mockResolvedValue(undefined);createPlannerItem.mockResolvedValue(undefined);setTaskChecklistEntry.mockResolvedValue(undefined);savePlannerJournal.mockResolvedValue(undefined);setPlannerPriority.mockReset();setPlannerPriority.mockResolvedValue(undefined);
 });
 beforeAll(()=>{window.matchMedia=window.matchMedia||(()=>({matches:false,addListener:jest.fn(),removeListener:jest.fn()}));});
 test('shared hero and primary action replace the always-visible form; creation uses modal',async()=>{
@@ -305,4 +305,27 @@ test('Ideas has its own view without date or task controls',()=>{
  expect(screen.getByRole('region',{name:'Mis ideas'})).toBeVisible();
  expect(screen.queryByRole('button',{name:'Nueva tarea'})).not.toBeInTheDocument();
  expect(screen.queryByLabelText('Buscar en tu agenda')).not.toBeInTheDocument();
+});
+
+test('classic reminder saves as a normal task with alert enabled and selected time',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Recordatorios',exact:true}));
+ expect(screen.getByRole('region',{name:'Mis recordatorios'})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Nuevo recordatorio'}));
+ const dialog=await screen.findByRole('dialog',{name:'Nuevo recordatorio'});
+ expect(within(dialog).queryByLabelText('Tipo')).not.toBeInTheDocument();
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Llamar al mecánico'}});
+ fireEvent.change(within(dialog).getByLabelText('Fecha'),{target:{value:'2027-01-12'}});
+ fireEvent.change(within(dialog).getByLabelText('Hora del aviso'),{target:{value:'10:30'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Guardar recordatorio'}));
+ await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({type:'task',title:'Llamar al mecánico',date:'2027-01-12',time:'10:30',remind:true,done:false})));
+});
+test('reminder view supports deep links and completes an existing task without a second collection',async()=>{
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'call',type:'task',title:'Llamar',date:'2020-01-01',time:'09:00',remind:true,done:false},{id:'ordinary',type:'task',title:'Sin aviso',date:'2020-01-01',done:false}]);return ()=>{};});
+ render(<MemoryRouter initialEntries={['/organizacion?tab=reminders&day=2020-01-01']}><PersonalPlanner/></MemoryRouter>);
+ expect(screen.getByRole('heading',{name:/Vencidos/})).toBeInTheDocument();
+ expect(screen.queryByText('Sin aviso')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('checkbox',{name:/Llamar/}));
+ await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','call',{done:true},'task'));
+ expect(screen.getByRole('link',{name:'Configurar avisos'})).toHaveAttribute('href','/notificaciones');
 });

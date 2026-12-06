@@ -85,3 +85,10 @@ test('priority desired state supports idempotent retry, stale cleanup and three-
  assert.throws(()=>priorityChange(['a','b','c'],'r',['r','a','b','c'],true));
  assert.throws(()=>priorityChange([],'r',['a'],true));
 });
+
+import {classicReminderGroups} from '../src/utils/personalPlanner.js';
+test('classic reminder groups distinguish overdue, today, future and completed without duplicating ordinary tasks',()=>{
+ const task=(id,date,done=false)=>({id,type:'task',date,done,remind:true});
+ const groups=classicReminderGroups([task('a','2026-12-05'),task('b','2026-12-06'),task('c','2026-12-07'),task('d','2026-12-05',true),{...task('e','2026-12-06'),remind:false},{...task('f','2026-12-06'),type:'habit'}],'2026-12-06');
+ assert.deepEqual(Object.values(groups).map(group=>group.map(item=>item.id)),[['a'],['b'],['c'],['d']]);
+});
