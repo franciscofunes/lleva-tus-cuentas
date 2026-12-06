@@ -92,3 +92,6 @@ Recordatorios (`/organizacion?tab=reminders`) is a dedicated view of existing on
 
 ## Compact secondary navigation
 Replace the seven-item two-row planner grid with a quiet single row on narrow screens: Mi día, Agenda, Recordatorios and Más. The inline disclosure exposes Hábitos, Diario, Metas and Ideas; it closes on selection, outside pointer or Escape (focus returns to trigger on selection/Escape). The selected overflow view is indicated by the page heading, trigger styling and accessible name. Desktop (1024px+) shows all seven. No horizontal swipe, new routes, queries, rules or dependencies. Existing tab state/drafts preserved. Unit tests cover both breakpoints, deep-link selection, disclosure and focus; authenticated mobile E2E asserts sizes, height, access and no overflow at 320/360/390/430px. Actual rendered geometry not yet verified.
+
+### Navigation icon consistency
+Keep the original section icons visible on mobile, stacked above labels in the same single row with 44px minimum targets, compact spacing and no overflow; desktop keeps inline icon/text. More uses its existing chevron above the label. Existing disclosure behavior unchanged. Tests assert icon presence, accessibility and visibility across existing mobile widths. No data changes.
