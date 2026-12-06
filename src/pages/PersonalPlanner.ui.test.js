@@ -99,6 +99,7 @@ test('journal saves all fields and acknowledges only a successful write',async()
  fireEvent.click(screen.getByRole('button',{name:'Diario'}));
  expect(screen.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
  fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Leer'}});
+ fireEvent.click(screen.getByText('Gratitud',{exact:false}).closest('summary'));
  fireEvent.change(screen.getByLabelText('Gratitud 1'),{target:{value:'Salud'}});
  fireEvent.change(screen.getByLabelText('Notas del día'),{target:{value:'Una nota privada'}});
  const save=screen.getByRole('button',{name:'Guardar',exact:true});
@@ -264,4 +265,35 @@ test('quota failure is distinct from a rule denial and does not claim a priority
  expect(await screen.findByRole('alert')).toHaveTextContent('429');
  expect(screen.getByRole('heading',{name:/Prioridades 0\/3/})).toBeInTheDocument();
  expect(screen.queryByText('Prioridad guardada.')).not.toBeInTheDocument();
+});
+
+test('journal navigation crosses months, shows saved entries and retains separate drafts without writes',async()=>{
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({
+  ...(start<='2026-11-30'&&end>='2026-11-30'?{'2026-11-30':{journal:{intention:'',gratitude:['','',''],entry:'Noviembre'}}}:{}),
+  ...(start<='2026-12-02'&&end>='2026-12-02'?{'2026-12-02':{journal:{intention:'',gratitude:['','',''],entry:'Diciembre'}}}:{})
+ });return ()=>{};});
+ render(<MemoryRouter initialEntries={['/organizacion?tab=journal&day=2026-12-01']}><PersonalPlanner/></MemoryRouter>);
+ expect(screen.getByRole('heading',{name:'Mi diario'})).toBeInTheDocument();
+ expect(screen.queryByRole('searchbox',{name:'Buscar en tu agenda'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Nueva tarea'})).not.toBeInTheDocument();
+ const picker=screen.getByLabelText('Fecha del diario');
+ expect(picker).toHaveValue('2026-12-01');
+ fireEvent.change(screen.getByLabelText('Notas del día'),{target:{value:'Mi borrador'}});
+ fireEvent.click(screen.getByRole('button',{name:'Día anterior'}));
+ expect(picker).toHaveValue('2026-11-30');
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('Noviembre');
+ fireEvent.click(screen.getByRole('button',{name:'Día siguiente'}));
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('Mi borrador');
+ fireEvent.click(screen.getByRole('button',{name:/Abrir entrada del .*2 de diciembre de 2026/}));
+ expect(picker).toHaveValue('2026-12-02');
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('Diciembre');
+ fireEvent.change(picker,{target:{value:'2026-12-01'}});
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('Mi borrador');
+ expect(savePlannerJournal).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
+ await screen.findByText('Guardado',{exact:true});
+ expect(savePlannerJournal).toHaveBeenCalledWith('qa','2026-12-01',expect.objectContaining({entry:'Mi borrador'}));
+ fireEvent.click(screen.getByRole('button',{name:'Hoy',exact:true}));
+ const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ expect(picker).toHaveValue(today);
 });
