@@ -127,7 +127,7 @@ match /users/{uid}/plannerIdeas/{ideaId} {
       && (d.sourceUrl == '' || d.sourceUrl.matches('^https://[^ ]+$'))
       && d.transcript is string && d.transcript.size() <= 12000
       && d.target in ['general','chatgpt','claude-code','codex']
-      && d.prompt is string && d.prompt.size() <= 26000
+      && d.prompt is string && d.prompt.size() <= 48000
       && d.createdAt is timestamp && d.updatedAt == request.time;
   }
   allow read, delete: if owner();

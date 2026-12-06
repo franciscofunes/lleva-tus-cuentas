@@ -9,3 +9,9 @@ test('validates title, idea, URL and limits without requiring a source',()=>{
  expect(()=>normalizeIdea({...emptyIdea(),title:'A',idea:'B',transcript:'x'.repeat(12001)})).toThrow('límite');
  expect(()=>normalizeIdea(emptyIdea())).toThrow('título');
 });
+
+test('maximum valid transcript and idea still fit the saved prompt budget',()=>{
+ const data={...emptyIdea(),title:'T'.repeat(120),idea:'I'.repeat(6000),transcript:'x'+'\n'.repeat(11998)+'x'};
+ const prompt=buildIdeaPrompt(data);
+ expect(()=>normalizeIdea({...data,prompt})).not.toThrow();
+});

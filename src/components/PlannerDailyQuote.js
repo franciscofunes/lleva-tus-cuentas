@@ -77,7 +77,7 @@ export default function PlannerDailyQuote({uid,className,canRequest=true}){
      </div>
    </div>
    <a href={quoteSearchUrl(text,author,reference)} target="_blank" rel="noopener noreferrer" aria-label={'Buscar en Google: '+text+' — '+author+' (abre otra pestaña)'} className="group block rounded-lg break-words font-serif text-xl font-medium italic leading-relaxed text-slate-900 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-slate-100 dark:hover:text-violet-300 sm:text-2xl">
-     <span key={entry.id} className="ltc-quote-ink">{paraphrase?text:'“'+text+'”'}</span> <FaExternalLinkAlt className="ml-1 inline h-3 w-3 align-baseline text-violet-700 dark:text-violet-300" aria-hidden="true"/>
+     <span key={entry.id} className="ltc-quote-ink">{(paraphrase?text:'“'+text+'”').split(/(\s+)/).map((part,i)=>/^\s+$/.test(part)?part:<span key={i} className="ltc-quote-word" style={{'--ink-delay':Math.min(i*24,480)+'ms'}}>{part}</span>)}</span> <FaExternalLinkAlt className="ml-1 inline h-3 w-3 align-baseline text-violet-700 dark:text-violet-300" aria-hidden="true"/>
    </a>
    <p className="mt-2 break-words text-sm font-semibold text-slate-800 dark:text-slate-100">{paraphrase?'Idea de ':'— '}{author} <span className="font-normal text-slate-600 dark:text-slate-300">· {category}</span></p>
    <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">{reference}{paraphrase?'':' · Traducción al español'}</p>

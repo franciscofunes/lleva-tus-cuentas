@@ -1,5 +1,5 @@
 export const IDEA_TARGETS=['general','chatgpt','claude-code','codex'];
-export const IDEA_LIMITS={title:120,idea:6000,sourceUrl:2000,transcript:12000,prompt:26000};
+export const IDEA_LIMITS={title:120,idea:6000,sourceUrl:2000,transcript:12000,prompt:48000};
 export const emptyIdea=()=>({title:'',idea:'',sourceUrl:'',transcript:'',target:'general',prompt:''});
 export function normalizeIdea(raw){
  const out=emptyIdea();
