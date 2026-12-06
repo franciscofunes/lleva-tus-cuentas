@@ -1,11 +1,12 @@
 import React,{useEffect,useState} from 'react';
 import {dailyQuoteDay,localDailyQuote} from '../utils/plannerDailyQuote';
 import {requestDailyQuote} from '../services/litaDailyQuoteService';
-import {CollapsibleHeading,FINANCIAL_RECORD_DISCLOSURE_STYLES} from './CollapsibleHeading';
+import {FaQuoteLeft,FaRegCopy} from 'react-icons/fa';
+import {FINANCIAL_RECORD_DISCLOSURE_STYLES} from './CollapsibleHeading';
 import InfoTooltip from './InfoTooltip';
 import useLitaPreference from '../shared/hooks/useLitaPreference';
 
-export default function PlannerDailyQuote({uid,className}){
+export default function PlannerDailyQuote({uid,className,canRequest=true}){
  const [day,setDay]=useState(dailyQuoteDay);
  const [enabled,setEnabled]=useLitaPreference(uid,'quote');
  const [result,setResult]=useState(null),[loading,setLoading]=useState(false),[unavailable,setUnavailable]=useState(false);
@@ -18,7 +19,7 @@ export default function PlannerDailyQuote({uid,className}){
  },[]);
  useEffect(()=>{
    setResult(null);setUnavailable(false);setCopyStatus('');
-   if(!enabled){setLoading(false);return undefined;}
+   if(!enabled||!canRequest){setLoading(false);return undefined;}
    const controller=new AbortController();
    let active=true,poll,deadline;
    const load=async(attempt=0)=>{
@@ -37,8 +38,8 @@ export default function PlannerDailyQuote({uid,className}){
    deadline=setTimeout(()=>{controller.abort();if(active){setUnavailable(true);setLoading(false);}},28000);
    load();
    return ()=>{active=false;clearTimeout(poll);clearTimeout(deadline);controller.abort();};
- },[uid,day,enabled]);
- const quote=enabled&&result?.day===day?result:null;
+ },[uid,day,enabled,canRequest]);
+ const quote=enabled&&canRequest&&result?.day===day?result:null;
  const text=quote?.text||localDailyQuote(day,uid);
  const toggle=e=>{
    const value=e.target.checked;
@@ -48,19 +49,18 @@ export default function PlannerDailyQuote({uid,className}){
    try{await navigator.clipboard.writeText(text);setCopyStatus('Copiada.');}
    catch{setCopyStatus('No se pudo copiar.');}
  };
- return <section className={className}>
-   <div className="flex flex-wrap items-center justify-between gap-2">
-     <CollapsibleHeading title="Frase del día"/>
-     {quote?.source==='ai'&&<span className="text-xs text-purple-600 dark:text-purple-300">Por Lita</span>}
+ return <section className={className} aria-labelledby="daily-inspiration-heading">
+   <div className="flex min-w-0 items-center justify-between gap-2">
+     <h2 id="daily-inspiration-heading" className="flex min-w-0 items-center gap-2 text-sm font-semibold text-violet-700 dark:text-violet-300"><FaQuoteLeft className="shrink-0 text-xs" aria-hidden="true"/>Frase del día</h2>
+     <button type="button" aria-label="Copiar frase" title="Copiar frase" onClick={copy} className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' shrink-0 justify-center'}><FaRegCopy aria-hidden="true"/><span className="text-xs">Copiar</span></button>
    </div>
-   <p className="mt-3 break-words text-lg font-semibold leading-relaxed text-slate-900 dark:text-white">{text}</p>
-   <p className="mt-2 text-xs text-slate-500 dark:text-slate-300">{quote?.source==='ai'?'Inspiración personalizada': 'Inspiración de LTC'} · {day}</p>
-   <div className="mt-3 flex flex-wrap items-center gap-3">
-     <button type="button" onClick={copy} className={FINANCIAL_RECORD_DISCLOSURE_STYLES}>Copiar frase</button>
-     <span aria-live="polite" className="text-xs">{copyStatus}</span>
+   <p className="break-words text-lg font-semibold leading-relaxed text-slate-900 dark:text-slate-100 sm:text-xl">{text}</p>
+   <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+     <p className="text-xs text-slate-500 dark:text-slate-400">{quote?.source==='ai'?'Personalizada por Lita':'Inspiración de LTC'}</p>
+     <div className="flex min-w-0 items-center gap-1"><label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 shrink-0 accent-violet-600" checked={enabled} onChange={toggle}/>Personalizar con Lita</label><InfoTooltip compact label="Privacidad de la personalización" content="Lita recibe cantidades de hábitos, tareas y metas, no nombres, diario ni saldos. Esta opción personaliza la frase al abrir LTC. Para personalizar avisos con LTC cerrado, activalo en Preferencias → Notificaciones. Desactivar no borra frases guardadas." placement="bottom" isInteractive={false}/></div>
    </div>
-   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-slate-200 pt-2 dark:border-slate-700"><label className="flex min-h-[44px] flex-1 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={enabled} onChange={toggle}/>Personalizar con Lita</label><InfoTooltip compact label="Privacidad de la personalización" content="Lita recibe cantidades de hábitos, tareas y metas, no nombres, diario ni saldos. Esta opción personaliza la frase al abrir LTC. Para personalizar avisos con LTC cerrado, activalo en Preferencias → Notificaciones. Desactivar no borra frases guardadas." placement="top" isInteractive={false}/></div>{!enabled&&<p className="text-xs text-slate-500 dark:text-slate-400">Usa conteos de tu actividad para generar la frase.</p>}
-   {enabled&&loading&&<p role="status" className="mt-2 text-xs">Buscando tu inspiración de hoy…</p>}
-   {enabled&&!loading&&(unavailable||quote?.pending)&&<p className="mt-2 text-xs text-slate-500 dark:text-slate-300">La frase personalizada no está disponible ahora; podés seguir con la inspiración local.</p>}
+   <span aria-live="polite" className="text-xs">{copyStatus}</span>
+   {enabled&&canRequest&&loading&&<p role="status" className="text-xs text-slate-500 dark:text-slate-400">Preparando tu frase…</p>}
+   {enabled&&canRequest&&!loading&&(unavailable||quote?.pending)&&<p className="text-xs text-slate-500 dark:text-slate-400">Por ahora, una frase de LTC.</p>}
  </section>;
 }
