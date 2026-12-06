@@ -9,6 +9,25 @@ for(const width of [320,360,390,430]){
   const quote=page.getByRole('heading',{name:'Frase del día'}),tabs=page.getByRole('navigation',{name:'Secciones de tu agenda'});
   await expect(quote).toBeVisible();await expect(tabs).toBeVisible();
   expect((await quote.boundingBox()).y).toBeLessThan((await tabs.boundingBox()).y);
+  const more=tabs.getByRole('button',{name:'Más secciones'});
+  await expect(more).toBeVisible();
+  await expect(tabs.getByRole('button')).toHaveCount(4);
+  const initial=await tabs.boundingBox();
+  expect(initial.height).toBeLessThanOrEqual(60);
+  for(const button of await tabs.getByRole('button').all()){
+   const rect=await button.boundingBox();
+   expect(rect.height).toBeGreaterThanOrEqual(44);expect(rect.width).toBeGreaterThanOrEqual(44);
+   expect(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  for(const name of ['Hábitos','Diario','Metas','Ideas']){
+   await tabs.getByRole('button',{name:/Más secciones/}).click();
+   await tabs.getByRole('button',{name,exact:true}).click();
+   await expect(tabs.getByRole('button',{name:'Más secciones, actual: '+name})).toHaveAttribute('aria-expanded','false');
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  }
+  await tabs.getByRole('button',{name:'Recordatorios',exact:true}).click();
+  await expect(tabs.getByRole('button',{name:'Recordatorios',exact:true})).toHaveAttribute('aria-pressed','true');
+  await tabs.getByRole('button',{name:'Mi día',exact:true}).click();
   for(const link of await dock.getByRole('link').all()){
    const rect=await link.boundingBox();expect(rect.width).toBeGreaterThanOrEqual(44);expect(rect.height).toBeGreaterThanOrEqual(44);
    expect(await link.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
@@ -27,5 +46,8 @@ for(const width of [320,360,390,430]){
 test('desktop retains top navigation and no mobile dock',async({page})=>{
  await page.setViewportSize({width:1440,height:900});await page.goto('/organizacion');
  await expect(page.locator('.ltc-mobile-nav')).toBeHidden();
+ const tabs=page.getByRole('navigation',{name:'Secciones de tu agenda'});
+ await expect(tabs.getByRole('button')).toHaveCount(7);
+ await expect(tabs.getByRole('button',{name:/Más secciones/})).toHaveCount(0);
  await expect(page.getByRole('navigation',{name:'Módulos de LTC'}).getByRole('link',{name:'Inicio'})).toBeVisible();
 });
