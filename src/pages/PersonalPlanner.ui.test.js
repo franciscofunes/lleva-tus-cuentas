@@ -205,3 +205,51 @@ test('manual savings goal preserves the contribution form without querying trans
  expect(screen.getByRole('button',{name:'Registrar aporte'})).toBeInTheDocument();
  expect(queryMonthlyGoalFlow).not.toHaveBeenCalled();
 });
+
+test('month calendar uses one accessible icon per activity category and preserves selected-day details',()=>{
+ const day='2026-12-12';
+ watchPlannerItems.mockImplementation((uid,next)=>{next([
+  {id:'task',type:'task',date:day,title:'Comprar pan',done:true},
+  {id:'rec',type:'recurringTask',date:day,title:'Caminar',weekdays:[6]},
+  {id:'event',type:'event',date:day,title:'Reunión'},
+  {id:'count',type:'countdown',date:day,title:'Vacaciones'},
+  {id:'habit',type:'habit',date:'2026-12-13',title:'Leer',weekdays:[7]},
+ ]);return ()=>{};});
+ subscribeNotifications.mockImplementation((uid,next)=>{next([
+  {id:'due',sourceType:'expense',dueDate:day,title:'Pagar internet',status:'pending'},
+  {id:'paid',sourceType:'expense',dueDate:day,title:'Pagado',status:'paid'},
+  {id:'dismissed',sourceType:'expense',dueDate:'2026-12-13',status:'dismissed'},
+  {id:'due-only',sourceType:'expense',dueDate:'2026-12-14',title:'Pagar luz',status:'pending'},
+ ]);return ()=>{};});
+ render(<MemoryRouter initialEntries={['/organizacion?day='+day]}><PersonalPlanner/></MemoryRouter>);
+ const legend=screen.getByRole('group',{name:'Referencias del calendario'});
+ expect(within(legend).getByText('Tareas')).toBeInTheDocument();
+ expect(within(legend).getByText('Eventos y fechas')).toBeInTheDocument();
+ expect(within(legend).getByText('Vencimientos')).toBeInTheDocument();
+ const busyDay=screen.getByRole('button',{name:/12 de diciembre de 2026: 2 tareas, 1 evento, 1 fecha importante, 1 vencimiento financiero/});
+ expect(busyDay).toHaveAttribute('aria-pressed','true');
+ expect(busyDay).toHaveTextContent(/^12$/);
+ expect(busyDay.querySelectorAll('svg')).toHaveLength(3);
+ Array.from(busyDay.querySelectorAll('svg')).forEach(icon=>expect(icon).toHaveClass('text-white'));
+ expect(screen.getByText('Comprar pan')).toBeInTheDocument();
+ expect(screen.getByText(/Reunión · Evento/)).toBeInTheDocument();
+ expect(screen.getByRole('link',{name:'Pagar internet'})).toBeInTheDocument();
+ const emptyDay=screen.getByRole('button',{name:/13 de diciembre de 2026: Sin tareas, eventos ni vencimientos/});
+ expect(emptyDay).toHaveTextContent(/^13$/);
+ expect(emptyDay.querySelectorAll('svg')).toHaveLength(0);
+ fireEvent.click(emptyDay);
+ expect(emptyDay).toHaveAttribute('aria-pressed','true');
+ expect(busyDay).toHaveAttribute('aria-pressed','false');
+ expect(busyDay.querySelector('svg.text-sky-700')).toHaveClass('dark:text-sky-300');
+ expect(busyDay.querySelector('svg.text-violet-700')).toHaveClass('dark:text-violet-300');
+ expect(busyDay.querySelector('svg.text-amber-700')).toHaveClass('dark:text-amber-300');
+ const recurringDay=screen.getByRole('button',{name:/19 de diciembre de 2026: 1 tarea$/});
+ expect(recurringDay.querySelectorAll('svg')).toHaveLength(1);
+ const dueDay=screen.getByRole('button',{name:/14 de diciembre de 2026: 1 vencimiento financiero$/});
+ fireEvent.click(dueDay);
+ expect(screen.getByRole('link',{name:'Pagar luz'})).toBeInTheDocument();
+ expect(screen.queryByText('No hay tareas ni eventos para este día.')).not.toBeInTheDocument();
+ fireEvent.change(screen.getByRole('searchbox',{name:'Buscar en tu agenda'}),{target:{value:'Reunión'}});
+ expect(screen.getByRole('button',{name:/12 de diciembre de 2026: 1 evento, 1 vencimiento financiero$/}).querySelectorAll('svg')).toHaveLength(2);
+ expect(screen.getByRole('button',{name:/19 de diciembre de 2026: Sin tareas, eventos ni vencimientos/}).querySelectorAll('svg')).toHaveLength(0);
+});
