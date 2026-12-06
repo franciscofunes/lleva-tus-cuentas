@@ -1,4 +1,5 @@
-import { firestore } from '../shared/config/firebase/firebase.config';
+import {reconcileOnce} from '../utils/reminderReconciliation';
+import { firestore,auth } from '../shared/config/firebase/firebase.config';
 import { getNotificationSettings, resolveTransactionDueDate } from '../utils/transactionDueDates';
 import { isExpiredReminder } from '../utils/notificationLifecycle';
 
@@ -172,3 +173,12 @@ export const setNotificationPaymentState = async (
 
 	await batch.commit();
 };
+
+// Legacy reconciliation is maintenance, not required for every navbar render.
+// New/edited expenses already maintain their notification on the write path.
+export const reconcileExpenseNotifications = (uid,categories) => reconcileOnce(uid,async()=>{
+ if(auth.currentUser?.uid!==uid)throw Error('Sesión inválida.');
+ await pruneExpiredNotifications(uid);
+ if(auth.currentUser?.uid!==uid)throw Error('Sesión inválida.');
+ await backfillExpenseNotifications(uid,categories);
+});

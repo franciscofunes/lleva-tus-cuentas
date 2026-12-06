@@ -5,6 +5,7 @@ import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
 import InfoTooltip from '../components/InfoTooltip';
 import PlannerJournal,{usePlannerJournal} from '../components/PlannerJournal';
+import {plannerErrorMessage,isFirestoreQuotaError} from '../utils/firestoreQuota';
 import {COLLAPSIBLE_SURFACE_STYLES,COLLAPSIBLE_HEADER_STYLES,CollapsibleHeading,FINANCIAL_RECORD_DISCLOSURE_STYLES} from '../components/CollapsibleHeading';
 import React, {useEffect,useRef,useState} from 'react';
 import {useSelector} from 'react-redux';
@@ -45,9 +46,9 @@ function Planner({uid}) {
  useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(requestedTab==='habits'?'habits':'calendar');}else if(requestedTab==='habits')setTab('habits');},[requestedDay,requestedTab]);
  useEffect(()=>subscribeNotifications(uid,value=>{setFinance(value);setFinanceError(false);},()=>{setFinance([]);setFinanceError(true);}),[uid]);
  const calendar=monthDays(month),week=weekDays(day),start=[calendar[0],week[0],day].sort()[0],end=[calendar[calendar.length-1],week[6],day].sort().pop();
- useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},()=>{setError('No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
- useEffect(()=>{setDaysReady(false);return watchPlannerDays(uid,start,end,value=>{setDays(value);setDaysReady(true);},()=>{setDaysReady(false);setError('No se pudo cargar el historial de la agenda.');});},[uid,start,end]);
- const run=async action=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(e?.message||'No se pudo guardar.');}finally{setBusy(false);}};
+ useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},e=>{setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
+ useEffect(()=>{setDaysReady(false);return watchPlannerDays(uid,start,end,value=>{setDays(value);setDaysReady(true);},e=>{setDaysReady(false);setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar el historial de la agenda.');});},[uid,start,end]);
+ const run=async action=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(plannerErrorMessage(e));}finally{setBusy(false);}};
  const selectDay=value=>{if(!value)return;setDay(value);setMonth(value.slice(0,7));if(!draftActive)setDate(value);};
  const changeMonth=offset=>{const d=dateFromDay(month+'-01');d.setMonth(d.getMonth()+offset);selectDay(localDay(d));};
  const resetForm=()=>{setError('');setShowForm(false);setDraftActive(false);setEditing(null);setTitle('');setNotes('');setChecklist([]);setCheckText('');setTarget('');setTime('');setRemind(false);setDate(day);setScheduled([1,2,3,4,5,6,7]);};
@@ -73,7 +74,7 @@ function Planner({uid}) {
    if(['task','recurringTask','event','countdown','habit'].includes(kind)){if(time||editing)item.time=time;if(remind||editing)item.remind=remind;}
    if(kind==='habit'||kind==='recurringTask'){if(!scheduled.length)throw Error('Elegí al menos un día.');item.weekdays=scheduled;}
    if(kind==='goal'){const cents=parseCents(target);if(!cents)throw Error('Ingresá un objetivo válido.');Object.assign(item,editing?{targetCents:cents}:{currency,targetCents:cents,savedCents:0});}
-   if(editing){delete item.type;await updatePlannerItem(uid,editing,item);}else await createPlannerItem(uid,item);resetForm();
+   if(editing){delete item.type;await updatePlannerItem(uid,editing,item,original?.type);}else await createPlannerItem(uid,item);resetForm();
  });};
  const record=days[day]||{},priorities=activePriorityIds(items,day,record);
  const allTasks=tasksForDay(items,day,days),activeIds=allTasks.map(item=>item.id);
@@ -91,7 +92,7 @@ function Planner({uid}) {
      setDays(old=>({...old,[date]:{...old[date],priorities:next}}));
      setPriorityOps(old=>({...old,[date]:{status:'saved',id:item.id,desired}}));
    }catch(e){
-     const message=e?.code==='permission-denied'?'Firestore rechazó el cambio de prioridad. Revisá los permisos de la agenda.':e?.code==='unavailable'||e?.code==='deadline-exceeded'?'No se pudo conectar. Reintentá cuando tengas conexión.':e?.message||'No se pudo guardar la prioridad.';
+     const message=isFirestoreQuotaError(e)?plannerErrorMessage(e):e?.code==='permission-denied'?'Firestore rechazó el cambio de prioridad. Revisá los permisos de la agenda.':e?.code==='unavailable'||e?.code==='deadline-exceeded'?'No se pudo conectar. Reintentá cuando tengas conexión.':e?.message||'No se pudo guardar la prioridad.';
      setPriorityOps(old=>({...old,[date]:{status:'error',id:item.id,desired,message}}));
    }finally{clearTimeout(timer);priorityLocks.current.delete(date);}
  };

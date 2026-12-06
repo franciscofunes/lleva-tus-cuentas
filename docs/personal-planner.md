@@ -71,3 +71,6 @@ Priority changes use an independent per-day operation and explicit desired-state
 
 ## Public-only footer
 Signed-in modules and account/payment routes have no marketing footer on either desktop or mobile. The mobile module dock and its existing safe-area padding remain unchanged. Landing, sign-in, registration and guest password recovery retain their minimal footer; signed-in password recovery omits it. Planner CI also covers shared layout and recovery and checks the settings link including its accessible supporting description.
+
+## Spark quota hotfix
+Direct updates for known immutable non-task types avoid unnecessary transactions; task rescheduling/checklists and priority transactions retain concurrency protections. No-op priority writes skipped. Friendly quota errors preserve drafts; no new automatic write retries. Notification maintenance is throttled per user/browser to once per 24h after success, 15m after failure within the current JS session; category updates no longer restart the notification listener. New and edited expense notifications remain immediate. This does not increase Firebase quota, and actual project usage requires console verification. No schema or rule changes.
