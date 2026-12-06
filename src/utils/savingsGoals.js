@@ -22,7 +22,7 @@ export function buildMonthlyGoalFlow(rows, categories, today = localDay()) {
 export function savingsGoalProgress(goal, flow, today = localDay()) {
   const automatic = monthlyGoal(goal);
   const expired = automatic && goal.date < today;
-  const value = automatic ? (expired || flow?.status !== 'ready' ? null : flow.byCurrency?.[goal.currency] ?? null) : goal.savedCents;
+  const value = automatic ? (expired || flow?.status !== 'ready' || flow.month !== today.slice(0,7) ? null : flow.byCurrency?.[goal.currency] ?? null) : goal.savedCents;
   const currentCents = Number.isSafeInteger(value) ? value : null;
   const targetCents = goal.targetCents;
   const percent = currentCents === null || !(targetCents > 0) ? null : Math.max(0,Math.round(currentCents/targetCents*100));
