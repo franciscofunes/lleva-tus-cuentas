@@ -12,7 +12,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {useSelector} from 'react-redux';
 import {useSearchParams,Link} from 'react-router-dom';
 import {subscribeNotifications} from '../services/notificationService';
-import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle} from 'react-icons/fa';
+import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle,FaListUl,FaWallet} from 'react-icons/fa';
 import {localDay,dateFromDay,monthDays,weekDays,dayDistance,habitScheduled,habitStats,parseCents,validPlannerDay,matchesPlannerSearch,plannerFinancialDue,tasksForDay,taskOccursOn,activePriorityIds,normalizeTaskChecklist,MAX_TASK_CHECKLIST} from '../utils/personalPlanner';
 import {watchPlannerItems,watchPlannerDays,createPlannerItem,updatePlannerItem,deletePlannerItem,toggleHabit,setPlannerPriority,toggleRecurringTask,addGoalContribution,undoGoalContribution,setTaskChecklistEntry} from '../services/personalPlannerService';
 
@@ -27,6 +27,38 @@ const selectedDay='bg-violet-600 text-white';
 const availableDay='border border-slate-200 bg-slate-50 text-slate-700 hover:border-violet-400 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200';
 const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['habits','Hábitos',FaCheckCircle],['journal','Diario',FaBook],['goals','Metas',FaPiggyBank]];
 const weekdays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+// A fixed marker per category, not per record, keeps busy days as compact as empty ones.
+const calendarMarkers=[
+ {key:'tasks',label:'Tareas',Icon:FaListUl,color:'text-sky-700 dark:text-sky-300'},
+ {key:'events',label:'Eventos y fechas',Icon:FaCalendarAlt,color:'text-violet-700 dark:text-violet-300'},
+ {key:'due',label:'Vencimientos',Icon:FaWallet,color:'text-amber-700 dark:text-amber-300'},
+];
+const calendarQuantity=(count,singular,plural)=>count?count+' '+(count===1?singular:plural):'';
+function CalendarDay({date,selected,today,items,finance,onSelect}){
+ const tasks=items.filter(item=>taskOccursOn(item,date)).length;
+ const events=items.filter(item=>item.date===date&&item.type==='event').length;
+ const countdowns=items.filter(item=>item.date===date&&item.type==='countdown').length;
+ const due=plannerFinancialDue(finance,date).length;
+ const present={tasks,events:events+countdowns,due};
+ const summary=[
+   calendarQuantity(tasks,'tarea','tareas'),
+   calendarQuantity(events,'evento','eventos'),
+   calendarQuantity(countdowns,'fecha importante','fechas importantes'),
+   calendarQuantity(due,'vencimiento financiero','vencimientos financieros'),
+ ].filter(Boolean).join(', ')||'Sin tareas, eventos ni vencimientos';
+ const label=dateFromDay(date).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+': '+summary;
+ return <button type="button" aria-label={label} title={label} aria-pressed={selected} aria-current={date===today?'date':undefined} className={dayControl+' '+(selected?selectedDay:availableDay)} onClick={()=>onSelect(date)}>
+   <span aria-hidden="true">{Number(date.slice(-2))}</span>
+   <span aria-hidden="true" className="flex h-3 min-w-0 items-center justify-center gap-0.5">
+     {calendarMarkers.filter(marker=>present[marker.key]>0).map(({key,Icon,color})=><Icon key={key} className={'h-3 w-3 shrink-0 '+(selected?'text-white':color)}/>)}
+   </span>
+ </button>;
+}
+function CalendarLegend(){
+ return <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300" role="group" aria-label="Referencias del calendario">
+   {calendarMarkers.map(({key,label,Icon,color})=><span key={key} className="inline-flex items-center gap-1"><Icon aria-hidden="true" className={'h-3 w-3 shrink-0 '+color}/>{label}</span>)}
+ </div>;
+}
 const kinds={task:'Tarea',recurringTask:'Tarea recurrente',event:'Evento',countdown:'Cuenta regresiva',habit:'Hábito',goal:'Meta de ahorro'};
 const currencyText=(cents,currency)=>new Intl.NumberFormat('es-AR',{style:'currency',currency}).format(cents/100);
 const creationLabels={task:'Nueva tarea',recurringTask:'Nueva tarea recurrente',event:'Nuevo evento',countdown:'Nueva cuenta regresiva',habit:'Nuevo hábito',goal:'Nueva meta'};
@@ -123,7 +155,7 @@ function Planner({uid,firstName}) {
  {priorityPending&&<p role="status" className="mt-2 text-xs text-slate-500 dark:text-slate-300">{priorityOp.slow?'Esperando a Firestore. Revisá tu conexión; las demás acciones siguen disponibles.':'Guardando prioridad…'}</p>}
  {priorityOp?.status==='error'&&<p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{priorityOp.message}</p>}
  {priorityOp?.status==='saved'&&<p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{priorityOp.desired?'Prioridad guardada.':'Prioridad quitada.'}</p>}
- {!tasks.length&&!events.length&&<p className="text-sm text-slate-500 dark:text-slate-300">No hay tareas ni eventos para este día.</p>}
+ {!tasks.length&&!events.length&&!due.length&&<p className="text-sm text-slate-500 dark:text-slate-300">No hay tareas ni eventos para este día.</p>}
  {tasks.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3 dark:border-slate-700">
  <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm"><input type="checkbox" checked={item.done} disabled={busy||(item.type==='recurringTask'&&day>today)} onChange={()=>run(()=>item.type==='recurringTask'?toggleRecurringTask(uid,day,item.id):updatePlannerItem(uid,item.id,{done:!item.done}))}/><span className={item.done?'line-through break-words':'break-words'}>{item.title}{item.type==='recurringTask'?' · Recurrente':''}{item.time?' · '+item.time:''}</span></label>
  <div className="flex max-w-full flex-wrap gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} aria-pressed={priorities.includes(item.id)} disabled={priorityPending||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>changePriority(item,!priorities.includes(item.id))}>{priorityPending&&priorityOp.id===item.id?'Guardando…':priorities.includes(item.id)?'Quitar prioridad':'Priorizar'}</button>{deleteControl(item)}</div>{details(item)}</div>)}
@@ -161,7 +193,7 @@ function Planner({uid,firstName}) {
  <section className={surface}><h2 className={heading}>Hábitos de hoy</h2>{!habits.some(i=>habitScheduled(i,today))&&<p className={muted}>No hay hábitos programados para hoy.</p>}{habits.filter(i=>habitScheduled(i,today)).map(i=><label key={i.id} className="flex min-h-11 items-center gap-2 py-2 text-sm"><input type="checkbox" checked={(days[today]?.habitIds||[]).includes(i.id)} disabled={busy||day!==today} onChange={()=>run(()=>toggleHabit(uid,today,i.id,(days[today]?.habitIds||[]).includes(i.id)))}/>{i.title}</label>)}{day!==today&&<button className={secondary} onClick={()=>selectDay(today)}>Volver a hoy</button>}</section>
  </div></div>}
  {tab==='calendar'&&<div className="grid min-w-0 items-start gap-5 lg:grid-cols-2"><section className={surface}><div className="flex items-center justify-between"><button type="button" className={secondary+' w-11 shrink-0'} aria-label="Mes anterior" onClick={()=>changeMonth(-1)}><FaChevronLeft aria-hidden="true"/></button><h2 className={heading+' capitalize'}>{dateFromDay(month+'-01').toLocaleDateString('es-AR',{month:'long',year:'numeric'})}</h2><button type="button" className={secondary+' w-11 shrink-0'} aria-label="Mes siguiente" onClick={()=>changeMonth(1)}><FaChevronRight aria-hidden="true"/></button></div>
- <div className="mt-3 grid grid-cols-7 gap-1">{weekdays.map(w=><span key={w} className="text-center text-xs">{w}</span>)}{Array.from({length:(dateFromDay(calendar[0]).getDay()+6)%7},(_,i)=><span key={'empty'+i}/>)}{calendar.map(d=><button key={d} type="button" aria-pressed={d===day} className={dayControl+' '+(d===day?selectedDay:availableDay)} onClick={()=>selectDay(d)}>{Number(d.slice(-2))}<span className="block text-xs">{(visible.filter(i=>taskOccursOn(i,d)||(i.date===d&&['event','countdown'].includes(i.type))).length+plannerFinancialDue(finance,d).length)||'·'}</span></button>)}</div></section>{taskList}</div>}
+ <div className="mt-3 grid grid-cols-7 gap-1">{weekdays.map(w=><span key={w} className="text-center text-xs">{w}</span>)}{Array.from({length:(dateFromDay(calendar[0]).getDay()+6)%7},(_,i)=><span key={'empty'+i}/>)}{calendar.map(d=><CalendarDay key={d} date={d} selected={d===day} today={today} items={visible} finance={finance} onSelect={selectDay}/>)}</div><CalendarLegend/></section>{taskList}</div>}
  {tab==='habits'&&<section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Seguimiento de hábitos</h2><InfoTooltip compact label="Cómo se calcula el progreso" content="Los porcentajes cuentan solo días programados hasta hoy." placement="bottom" isInteractive={false}/></div>
  {!habits.length&&<p className="mt-3 text-sm">Creá tu primer hábito.</p>}{habits.map(i=>{const stats=habitStats(i,calendar,days,today);return <div key={i.id} className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{i.title}</strong>{deleteControl(i)}</div>{details(i)}<div className="my-2 grid grid-cols-7 gap-1">{week.map((d,j)=>{const active=habitScheduled(i,d)&&d<=today,done=(days[d]?.habitIds||[]).includes(i.id);return <button key={d} type="button" disabled={!active||busy} aria-label={i.title+' '+d} aria-pressed={done} onClick={()=>run(()=>toggleHabit(uid,d,i.id,done))} className={dayControl+' '+(done?'bg-emerald-600 text-white':availableDay)}>{weekdays[j]}{done?<FaCheck aria-hidden="true"/>:<FaRegCircle aria-hidden="true"/>}</button>;})}</div><p className="text-xs">{habitStats(i,week,days,today).done}/{habitStats(i,week,days,today).scheduled} esta semana · {stats.done}/{stats.scheduled} este mes · {stats.percent}%</p><progress className="w-full accent-violet-600" value={stats.percent} max={100}/><div className="grid grid-cols-7 gap-1 mt-2">{calendar.map(d=><span key={d} title={d} className={'rounded p-1 text-center text-xs '+((days[d]?.habitIds||[]).includes(i.id)?'bg-emerald-600 text-white':habitScheduled(i,d)&&d<=today?'border border-slate-400':'opacity-30')}>{Number(d.slice(-2))}</span>)}</div></div>;})}</section>}
  {tab==='journal'&&<PlannerJournal journal={journal} surface={surface} heading={heading} field={field} primary={primary}/>}
