@@ -7,7 +7,23 @@ jest.mock('../shared/config/firebase/firebase.config',()=>({
  firestore:{collection:jest.fn(()=>({doc:jest.fn(()=>({collection:jest.fn(()=>({doc:(...args)=>mockDoc(...args)}))}))})),runTransaction:jest.fn()}
 }));
 const day='2026-12-05',ids=['a','b','c','d'];
-beforeEach(()=>{jest.clearAllMocks();auth.currentUser={uid:'qa'};mockSet.mockResolvedValue(undefined);});
+// CRA enables resetMocks; recreate every mock implementation for each test.
+beforeEach(()=>{
+ jest.resetAllMocks();
+ auth.currentUser={uid:'qa'};
+ mockSet.mockResolvedValue(undefined);
+ mockDoc.mockReturnValue({set:mockSet});
+ firestore.collection.mockImplementation(name=>{
+  if(name!=='users')throw Error('Unexpected root collection: '+name);
+  return {doc:uid=>{
+   if(uid!=='qa')throw Error('Unexpected owner');
+   return {collection:name=>{
+    if(name!=='plannerDays')throw Error('Unexpected collection: '+name);
+    return {doc:mockDoc};
+   }};
+  }};
+ });
+});
 test('normal priority add writes only a merged atomic array transform without transaction or item lookup',async()=>{
  await setPlannerPriority('qa',day,'a',ids,true,[]);
  expect(firestore.collection).toHaveBeenCalledWith('users');
