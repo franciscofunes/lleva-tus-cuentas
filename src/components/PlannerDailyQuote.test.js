@@ -22,3 +22,11 @@ test('central quote preference activates and cancels the existing request',async
  expect(requestDailyQuote.mock.calls[0][0].signal.aborted).toBe(true);
  expect(screen.getByRole('checkbox',{name:'Personalizar con Lita'})).not.toBeChecked();
 });
+
+test('local inspiration remains visible while agenda is loading without calling Lita',()=>{
+ localStorage.setItem('ltc:quote-personalize:qa','yes');requestDailyQuote.mockClear();
+ render(<PlannerDailyQuote uid="qa" className="surface" canRequest={false}/>);
+ expect(screen.getByRole('heading',{name:'Frase del día'})).toBeInTheDocument();
+ expect(screen.getByText('Inspiración de LTC')).toBeInTheDocument();
+ expect(requestDailyQuote).not.toHaveBeenCalled();
+});
