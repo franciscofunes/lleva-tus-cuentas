@@ -54,12 +54,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs
-      - name: Install locked browser dependencies without native GPU downloads
-        run: npm ci --omit=optional --ignore-scripts --no-audit --no-fund
-      - name: Install matching esbuild binary
+      # jsPDF and esbuild need their locked optional browser/platform packages.
+      # Skip lifecycle scripts (including ONNX's native GPU download), not optional packages.
+      - name: Install locked dependencies without native install scripts
+        run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
+      - name: Verify browser build dependencies
         run: |
-          ESBUILD_VERSION=$(node -p "require('esbuild/package.json').version")
-          npm install --no-save --no-package-lock --omit=optional --ignore-scripts --no-audit --no-fund "@esbuild/linux-x64@$ESBUILD_VERSION"
+          node -e "for (const name of ['dompurify','html2canvas','canvg']) require.resolve(name); require('esbuild').transformSync('const ok = true')"
       - run: npm run prepare:browser-ai
       - run: npx react-scripts test --watchAll=false --runInBand src/pages/PersonalPlanner.ui.test.js src/components/FinancialHeaderActions.test.js src/components/PageDataSkeleton.test.js src/components/HomeEntry.test.js src/pages/PushSettings.test.js src/pages/UserPreferences.test.js src/components/FinancialPageLayout.test.js src/pages/ForgotPassword.test.js src/components/NavbarPopovers.test.js src/components/SessionLockProvider.test.js src/utils/sessionLock.test.js src/components/PlannerDailyQuote.test.js src/components/BrandAssets.test.js src/components/ModuleNavigation.test.js src/components/TransactionSuggestions.test.js src/utils/ocrPreferences.test.js
         env:
