@@ -2,6 +2,7 @@ import { monthlyGoal, savingsGoalProgress, goalMoney } from '../utils/savingsGoa
 import { queryMonthlyGoalFlow } from '../services/savingsGoalsService';
 import PlannerDailyQuote from '../components/PlannerDailyQuote';
 import PlannerIdeas from '../components/PlannerIdeas';
+import PlannerReminders from '../components/PlannerReminders';
 import FinancialHeaderActions from '../components/FinancialHeaderActions';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
@@ -13,8 +14,8 @@ import React, {useEffect,useRef,useState} from 'react';
 import {useSelector} from 'react-redux';
 import {useSearchParams,Link} from 'react-router-dom';
 import {subscribeNotifications} from '../services/notificationService';
-import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle,FaListUl,FaWallet,FaRegLightbulb} from 'react-icons/fa';
-import {localDay,dateFromDay,monthDays,weekDays,dayDistance,habitScheduled,habitStats,parseCents,validPlannerDay,matchesPlannerSearch,plannerFinancialDue,tasksForDay,taskOccursOn,activePriorityIds,normalizeTaskChecklist,MAX_TASK_CHECKLIST} from '../utils/personalPlanner';
+import {FaCalendarAlt,FaCheckCircle,FaPiggyBank,FaBook,FaStar,FaChevronLeft,FaChevronRight,FaCheck,FaRegCircle,FaListUl,FaWallet,FaRegLightbulb,FaRegBell} from 'react-icons/fa';
+import {localDay,localClock,shiftDay,validPlannerTime,dateFromDay,monthDays,weekDays,dayDistance,habitScheduled,habitStats,parseCents,validPlannerDay,matchesPlannerSearch,plannerFinancialDue,tasksForDay,taskOccursOn,activePriorityIds,normalizeTaskChecklist,MAX_TASK_CHECKLIST} from '../utils/personalPlanner';
 import {watchPlannerItems,watchPlannerDays,createPlannerItem,updatePlannerItem,deletePlannerItem,toggleHabit,setPlannerPriority,toggleRecurringTask,addGoalContribution,undoGoalContribution,setTaskChecklistEntry} from '../services/personalPlannerService';
 
 const surface=COLLAPSIBLE_SURFACE_STYLES.root+' p-4 sm:p-5';
@@ -26,7 +27,7 @@ const secondary='inline-flex min-h-11 min-w-0 items-center justify-center gap-2 
 const dayControl='flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-30';
 const selectedDay='bg-violet-600 text-white';
 const availableDay='border border-slate-200 bg-slate-50 text-slate-700 hover:border-violet-400 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200';
-const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['habits','Hábitos',FaCheckCircle],['journal','Diario',FaBook],['goals','Metas',FaPiggyBank],['ideas','Ideas',FaRegLightbulb]];
+const tabs=[['today','Mi día',FaStar],['calendar','Agenda',FaCalendarAlt],['habits','Hábitos',FaCheckCircle],['journal','Diario',FaBook],['goals','Metas',FaPiggyBank],['ideas','Ideas',FaRegLightbulb],['reminders','Recordatorios',FaRegBell]];
 const weekdays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 // A fixed marker per category, not per record, keeps busy days as compact as empty ones.
 const calendarMarkers=[
@@ -69,7 +70,7 @@ function Planner({uid,firstName}) {
  const [params]=useSearchParams();
  const requestedDay=params.get('day'),requestedTab=params.get('tab');
  const initialDay=validPlannerDay(requestedDay)?requestedDay:today;
- const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(['habits','goals','journal','ideas'].includes(requestedTab)?requestedTab:'today');
+ const [day,setDay]=useState(initialDay),[month,setMonth]=useState(initialDay.slice(0,7)),[tab,setTab]=useState(['habits','goals','journal','ideas','reminders'].includes(requestedTab)?requestedTab:'today');
  const [ideasVisited,setIdeasVisited]=useState(requestedTab==='ideas');
  useEffect(()=>{if(tab==='ideas')setIdeasVisited(true);},[tab]);
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
@@ -82,9 +83,10 @@ function Planner({uid,firstName}) {
  const [priorityOps,setPriorityOps]=useState({});
  const priorityLocks=useRef(new Set());
  const [showForm,setShowForm]=useState(false),[draftActive,setDraftActive]=useState(false);
+ const [reminderForm,setReminderForm]=useState(false);
  const [notes,setNotes]=useState(''),[checklist,setChecklist]=useState([]),[checkText,setCheckText]=useState('');
  const [editing,setEditing]=useState(null),[time,setTime]=useState(''),[remind,setRemind]=useState(false),[query,setQuery]=useState(''),[finance,setFinance]=useState([]),[financeError,setFinanceError]=useState(false),[confirmUndo,setConfirmUndo]=useState('');
- useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(['habits','journal','ideas'].includes(requestedTab)?requestedTab:'calendar');}else if(['habits','goals','journal','ideas'].includes(requestedTab))setTab(requestedTab);},[requestedDay,requestedTab]);
+ useEffect(()=>{if(validPlannerDay(requestedDay)){setDay(requestedDay);setMonth(requestedDay.slice(0,7));setTab(['habits','journal','ideas','reminders'].includes(requestedTab)?requestedTab:'calendar');}else if(['habits','goals','journal','ideas','reminders'].includes(requestedTab))setTab(requestedTab);},[requestedDay,requestedTab]);
  useEffect(()=>subscribeNotifications(uid,value=>{setFinance(value);setFinanceError(false);},()=>{setFinance([]);setFinanceError(true);}),[uid]);
  const calendar=monthDays(month),week=weekDays(day),start=[calendar[0],week[0],day].sort()[0],end=[calendar[calendar.length-1],week[6],day].sort().pop();
  useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},e=>{setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
@@ -92,17 +94,19 @@ function Planner({uid,firstName}) {
  const run=async action=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(plannerErrorMessage(e));}finally{setBusy(false);}};
  const selectDay=value=>{if(!validPlannerDay(value))return;setDay(value);setMonth(value.slice(0,7));if(!draftActive)setDate(value);};
  const changeMonth=offset=>{const d=dateFromDay(month+'-01');d.setMonth(d.getMonth()+offset);selectDay(localDay(d));};
- const resetForm=()=>{setError('');setShowForm(false);setDraftActive(false);setEditing(null);setTitle('');setNotes('');setChecklist([]);setCheckText('');setTarget('');setGoalMode('manual');setTime('');setRemind(false);setDate(day);setScheduled([1,2,3,4,5,6,7]);};
+ const resetForm=()=>{setReminderForm(false);setError('');setShowForm(false);setDraftActive(false);setEditing(null);setTitle('');setNotes('');setChecklist([]);setCheckText('');setTarget('');setGoalMode('manual');setTime('');setRemind(false);setDate(day);setScheduled([1,2,3,4,5,6,7]);};
  const editItem=item=>{
    if(draftActive){setShowForm(true);if(editing!==item.id)setError('Terminá o descartá el borrador antes de editar otro elemento.');return false;}
-   setError('');setDraftActive(true);setShowForm(true);setEditing(item.id);setKind(item.type);setTitle(item.title);setNotes(item.notes||'');setChecklist(Array.isArray(item.checklist)?item.checklist:[]);setCheckText('');setDate(item.date);setTime(item.time||'');setRemind(!!item.remind);setScheduled(item.weekdays||[1,2,3,4,5,6,7]);setCurrency(item.currency||'ARS');setGoalMode(monthlyGoal(item)?'monthlyFlow':'manual');setTarget(item.targetCents?String(item.targetCents/100):'');setTab(item.type==='goal'?'goals':item.type==='habit'?'habits':'calendar');return true;
+   const isReminder=tab==='reminders'&&item.type==='task'&&item.remind===true;
+   setReminderForm(isReminder);setError('');setDraftActive(true);setShowForm(true);setEditing(item.id);setKind(item.type);setTitle(item.title);setNotes(item.notes||'');setChecklist(Array.isArray(item.checklist)?item.checklist:[]);setCheckText('');setDate(item.date);setTime(item.time||(isReminder?'09:00':''));setRemind(!!item.remind);setScheduled(item.weekdays||[1,2,3,4,5,6,7]);setCurrency(item.currency||'ARS');setGoalMode(monthlyGoal(item)?'monthlyFlow':'manual');setTarget(item.targetCents?String(item.targetCents/100):'');setTab(isReminder?'reminders':item.type==='goal'?'goals':item.type==='habit'?'habits':'calendar');return true;
  };
- const openForm=()=>{if(!draftActive){setKind(tab==='habits'?'habit':tab==='goals'?'goal':'task');setDate(day);setError('');setDraftActive(true);}setShowForm(true);};
+ const openForm=()=>{if(!draftActive){const classic=tab==='reminders';setReminderForm(classic);setKind(tab==='habits'?'habit':tab==='goals'?'goal':'task');setDate(classic?(localClock()<'09:00'?today:shiftDay(today,1)):day);if(classic){setTime('09:00');setRemind(true);}setError('');setDraftActive(true);}setShowForm(true);};
  const closeForm=()=>{if(!busy)setShowForm(false);};
  const newCheckEntry=text=>({id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14),text,done:false});
  const appendCheck=()=>{const text=checkText.trim();if(!text)return;if(checklist.length>=MAX_TASK_CHECKLIST){setError('Máximo 20 elementos en la lista.');return;}setChecklist(old=>[...old,newCheckEntry(text)]);setCheckText('');};
  const add=e=>{e.preventDefault();run(async()=>{
    const clean=title.trim();if(!clean||!validPlannerDay(date)||(!editing&&items.length>=300))throw Error('Ingresá un título y una fecha; máximo 300 elementos.');
+   if(reminderForm&&!validPlannerTime(time))throw Error('Elegí una hora válida para el recordatorio.');
    const item={type:kind,title:clean,date};
    const original=editing?items.find(i=>i.id===editing):null;
    const detail=notes.trim();if(detail.length>2000)throw Error('Las notas admiten hasta 2000 caracteres.');
@@ -112,14 +116,14 @@ function Planner({uid,firstName}) {
      if(entries.length||Array.isArray(original?.checklist))item.checklist=normalizeTaskChecklist(entries);
    }else if(checklist.length||checkText.trim())throw Error('Las listas se guardan en tareas individuales. Cambiá el tipo o quitá los elementos.');
    if(kind==='task'&&!editing)item.done=false;
-   if(['task','recurringTask','event','countdown','habit'].includes(kind)){if(time||editing)item.time=time;if(remind||editing)item.remind=remind;}
+   if(['task','recurringTask','event','countdown','habit'].includes(kind)){if(time||editing)item.time=time;if(remind||editing||reminderForm)item.remind=reminderForm?true:remind;}
    if(kind==='habit'||kind==='recurringTask'){if(!scheduled.length)throw Error('Elegí al menos un día.');item.weekdays=scheduled;}
    if(kind==='goal'){const cents=parseCents(target);if(!cents)throw Error('Ingresá un objetivo válido.');if(goalMode==='monthlyFlow'&&(original?.savedCents>0||original?.ledger?.length))throw Error('Revertí los aportes antes de cambiar a seguimiento automático.');Object.assign(item,editing?{targetCents:cents,...(goalMode==='monthlyFlow'||original?.goalMode?{goalMode}: {})}:{currency,targetCents:cents,savedCents:0,...(goalMode==='monthlyFlow'?{goalMode}: {})});}
    if(editing){delete item.type;await updatePlannerItem(uid,editing,item,original?.type);}else await createPlannerItem(uid,item);resetForm();
  });};
- const formTitle=editing?'Editar '+kinds[kind].toLowerCase():creationLabels[kind];
+ const formTitle=reminderForm?(editing?'Editar recordatorio':'Nuevo recordatorio'):editing?'Editar '+kinds[kind].toLowerCase():creationLabels[kind];
  const pageTitle=tab==='journal'?'Mi diario':tab==='today'?(firstName?'Hola, '+firstName:'Tu día'):tabs.find(([id])=>id===tab)?.[1]||'Tu día';
- const createLabel=creationLabels[tab==='habits'?'habit':tab==='goals'?'goal':'task'];
+ const createLabel=tab==='reminders'?'Nuevo recordatorio':creationLabels[tab==='habits'?'habit':tab==='goals'?'goal':'task'];
  const record=days[day]||{},priorities=activePriorityIds(items,day,record);
  const allTasks=tasksForDay(items,day,days),activeIds=allTasks.map(item=>item.id);
  const priorityOp=priorityOps[day],priorityPending=priorityOp?.status==='saving';
@@ -168,25 +172,26 @@ function Planner({uid,firstName}) {
  <div className="mx-auto w-full max-w-7xl">
  <header className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 px-1">
    <div className="min-w-0 flex-1">
-     {!['journal','ideas'].includes(tab)&&<time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>}
+     {!['journal','ideas','reminders'].includes(tab)&&<time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>}
      <h1 className="mt-1 break-words text-2xl font-extrabold leading-tight sm:text-3xl">{pageTitle}</h1>
    </div>
-   {(!['journal','ideas'].includes(tab)||draftActive)&&<div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||!daysReady||busy}/></div>}
+   {(!['journal','ideas'].includes(tab)||draftActive)&&<div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||(tab!=='reminders'&&!daysReady)||busy}/></div>}
  </header>
  <div className="space-y-4 sm:space-y-5">
  {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface} canRequest={ready&&daysReady}/>}
 
  <nav aria-label="Secciones de tu agenda" className={COLLAPSIBLE_SURFACE_STYLES.root+' p-2'}>
- <div className="grid grid-cols-3 gap-1 min-[380px]:grid-cols-6">{tabs.map(([id,label,Icon])=><button key={id} type="button" aria-pressed={tab===id} className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-2 text-xs font-semibold sm:flex-row sm:px-2 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(tab===id?'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900/60')} onClick={()=>{setTab(id);if(id==='today')selectDay(today);}}><Icon className="shrink-0" aria-hidden="true"/><span className="break-words">{label}</span></button>)}</div></nav>
- {tab==='ideas'?null:tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
+ <div className="grid grid-cols-12 gap-1 lg:grid-cols-7">{tabs.map(([id,label,Icon],index)=><button key={id} type="button" aria-pressed={tab===id} className={(index<4?'col-span-3':'col-span-4')+' lg:col-span-1 flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-0.5 py-2 text-xs font-semibold sm:flex-row sm:px-2 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 '+(tab===id?'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200':'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900/60')} onClick={()=>{setTab(id);if(id==='today')selectDay(today);}}><Icon className="shrink-0" aria-hidden="true"/><span className="break-words">{label}</span></button>)}</div></nav>
+ {['ideas','reminders'].includes(tab)?null:tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
  <input aria-label="Buscar en tu agenda" type="search" className={field+' flex-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar…"/>
  {tab!=='today'&&tab!=='goals'&&<div className="flex min-w-0 flex-wrap items-center gap-2"><input aria-label="Fecha seleccionada" type="date" className={field+' w-auto flex-1'} value={day} onChange={e=>selectDay(e.target.value)}/><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>}
  </section>}
- {!['journal','ideas'].includes(tab)&&query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
+ {!['journal','ideas','reminders'].includes(tab)&&query&&<section className={surface}><h2 className="font-bold">Resultados · {visible.length}</h2>{visible.slice(0,30).map(item=><button key={item.id} type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' w-full break-words text-left'} onClick={()=>{if(editItem(item)){setQuery('');selectDay(item.date);setDate(item.date);}}}>{item.title} · {kinds[item.type]} · {item.date}</button>)}</section>}
  {error&&<p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
  {(ideasVisited||tab==='ideas')&&<div hidden={tab!=='ideas'}><PlannerIdeas uid={uid} surface={surface} field={field} primary={primary}/></div>}
- {tab==='ideas'?null:!ready||!daysReady?<PageDataSkeleton variant="organization"/>:<>
+ {tab==='reminders'&&ready&&<PlannerReminders items={items} today={today} surface={surface} busy={busy} onToggle={item=>run(()=>updatePlannerItem(uid,item.id,{done:!item.done},'task'))} actions={deleteControl} details={details}/>}
+ {tab==='ideas'||(tab==='reminders'&&ready)?null:!ready||!daysReady?<PageDataSkeleton variant="organization"/>:<>
  {tab==='today'&&<div className="grid min-w-0 items-start gap-5 lg:grid-cols-3">
  <div className="min-w-0 space-y-5 lg:col-span-2">
  <section className={surface}><div className="flex items-center justify-between gap-2"><h2 className={heading}>Prioridades <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{priorities.length}/3</span></h2><InfoTooltip compact label="Cómo elegir prioridades" content="Elegí hasta tres tareas con el botón Priorizar." placement="bottom" isInteractive={false}/></div>{!priorities.length&&<p className={muted}>Sin prioridades.</p>}{priorities.map(id=>allTasks.find(i=>i.id===id)).filter(Boolean).map(i=><p className="mt-2 flex min-w-0 items-center gap-2 break-words text-sm" key={i.id}>{i.done?<FaCheck className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"/>:<FaRegCircle className="shrink-0 text-slate-400" aria-hidden="true"/>}<span className="min-w-0 break-words">{i.title}</span></p>)}</section>
@@ -213,15 +218,15 @@ function Planner({uid,firstName}) {
  <CollapsibleHeading title={formTitle} />
  {error&&<p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
   <form onSubmit={add} className="mt-4 grid gap-4 sm:grid-cols-2">
- <label className="min-w-0 space-y-1 text-sm font-semibold">Tipo<select disabled={!!editing} className={field} value={kind} onChange={e=>{if(e.target.value!=='task'&&(checklist.length||checkText.trim())){setError('Quitá los elementos de la lista antes de cambiar el tipo.');return;}setError('');setKind(e.target.value);}}>{Object.entries(kinds).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+ {!reminderForm&&<label className="min-w-0 space-y-1 text-sm font-semibold">Tipo<select disabled={!!editing} className={field} value={kind} onChange={e=>{if(e.target.value!=='task'&&(checklist.length||checkText.trim())){setError('Quitá los elementos de la lista antes de cambiar el tipo.');return;}setError('');setKind(e.target.value);}}>{Object.entries(kinds).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>}
  <label className="min-w-0 space-y-1 text-sm font-semibold">Título<input required maxLength={120} className={field} value={title} onChange={e=>setTitle(e.target.value)}/></label>
- <label className="min-w-0 space-y-1 text-sm font-semibold sm:col-span-2">Descripción / notas <span className="font-normal text-slate-500 dark:text-slate-400">(opcional)</span><textarea rows={3} maxLength={2000} className={field+' resize-y'} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Detalles de la tarea…"/></label>
- {kind==='task'&&<fieldset className="min-w-0 space-y-2 sm:col-span-2"><legend className="text-sm font-bold">Lista <span className="font-normal text-slate-500 dark:text-slate-400">{checklist.length}/{MAX_TASK_CHECKLIST}</span></legend>{checklist.map((entry,index)=><div key={entry.id} className="flex min-w-0 items-center gap-2"><input className={field+' flex-1'} aria-label={'Elemento '+(index+1)} maxLength={120} value={entry.text} onChange={e=>setChecklist(old=>old.map(value=>value.id===entry.id?{...value,text:e.target.value}:value))}/><button type="button" aria-label={'Quitar elemento '+(index+1)} className={secondary+' shrink-0'} onClick={()=>setChecklist(old=>old.filter(value=>value.id!==entry.id))}>Quitar</button></div>)}{checklist.length<MAX_TASK_CHECKLIST&&<div className="flex min-w-0 gap-2"><input className={field+' flex-1'} aria-label="Nuevo elemento de lista" placeholder="Ej. Leche" maxLength={120} value={checkText} onChange={e=>setCheckText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();appendCheck();}}}/><button type="button" className={secondary+' shrink-0'} disabled={!checkText.trim()} onClick={appendCheck}>Agregar</button></div>}</fieldset>}
+ <label className="min-w-0 space-y-1 text-sm font-semibold sm:col-span-2">Descripción / notas <span className="font-normal text-slate-500 dark:text-slate-400">(opcional)</span><textarea rows={3} maxLength={2000} className={field+' resize-y'} value={notes} onChange={e=>setNotes(e.target.value)} placeholder={reminderForm?"¿Qué necesitás recordar?":"Detalles de la tarea…"}/></label>
+ {kind==='task'&&(!reminderForm||checklist.length>0)&&<fieldset className="min-w-0 space-y-2 sm:col-span-2"><legend className="text-sm font-bold">Lista <span className="font-normal text-slate-500 dark:text-slate-400">{checklist.length}/{MAX_TASK_CHECKLIST}</span></legend>{checklist.map((entry,index)=><div key={entry.id} className="flex min-w-0 items-center gap-2"><input className={field+' flex-1'} aria-label={'Elemento '+(index+1)} maxLength={120} value={entry.text} onChange={e=>setChecklist(old=>old.map(value=>value.id===entry.id?{...value,text:e.target.value}:value))}/><button type="button" aria-label={'Quitar elemento '+(index+1)} className={secondary+' shrink-0'} onClick={()=>setChecklist(old=>old.filter(value=>value.id!==entry.id))}>Quitar</button></div>)}{checklist.length<MAX_TASK_CHECKLIST&&<div className="flex min-w-0 gap-2"><input className={field+' flex-1'} aria-label="Nuevo elemento de lista" placeholder="Ej. Leche" maxLength={120} value={checkText} onChange={e=>setCheckText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();appendCheck();}}}/><button type="button" className={secondary+' shrink-0'} disabled={!checkText.trim()} onClick={appendCheck}>Agregar</button></div>}</fieldset>}
  <label className="min-w-0 space-y-1 text-sm font-semibold">{(kind==='habit'||kind==='recurringTask')?'Fecha de inicio':kind==='goal'?(goalMode==='monthlyFlow'?'Vigente hasta':'Fecha objetivo'):'Fecha'}<input required type="date" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
- {['task','recurringTask','event','countdown','habit'].includes(kind)&&<><label className="min-w-0 space-y-1 text-sm font-semibold">Hora (opcional)<input type="time" className={field} value={time} onChange={e=>setTime(e.target.value)}/></label><div className="flex items-center gap-2 sm:col-span-2"><label className="flex min-h-11 flex-1 items-center gap-2 text-sm"><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)}/>Recordatorio</label><InfoTooltip compact label="Cuándo se envía el recordatorio" content={kind==='habit'?'Aviso en LTC los días programados, a partir de la hora elegida.':'Aviso en LTC el día anterior y el mismo día.'} placement="top" isInteractive={false}/></div></>}
+ {['task','recurringTask','event','countdown','habit'].includes(kind)&&<><label className="min-w-0 space-y-1 text-sm font-semibold">{reminderForm?'Hora del aviso':'Hora (opcional)'}<input required={reminderForm} type="time" className={field} value={time} onChange={e=>setTime(e.target.value)}/></label>{reminderForm?<div className="flex min-h-11 items-center gap-2 text-sm text-slate-600 dark:text-slate-300 sm:col-span-2"><FaRegBell aria-hidden="true"/> Aviso activado <InfoTooltip compact label="Cuándo se envía el recordatorio" content="Aparece en la campanita el día anterior y el mismo día. El push depende de la configuración del dispositivo y del despacho del servidor; puede demorarse." placement="top" isInteractive={false}/></div>:<div className="flex items-center gap-2 sm:col-span-2"><label className="flex min-h-11 flex-1 items-center gap-2 text-sm"><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)}/>Recordatorio</label><InfoTooltip compact label="Cuándo se envía el recordatorio" content={kind==='habit'?'Aviso en LTC los días programados, a partir de la hora elegida.':'Aviso en LTC el día anterior y el mismo día.'} placement="top" isInteractive={false}/></div>}</>}
  {(kind==='habit'||kind==='recurringTask')&&<fieldset className="min-w-0 sm:col-span-2"><legend className="min-w-0 space-y-1 text-sm font-semibold">Días programados</legend>{editing&&<InfoTooltip compact label="Editar programación" content="Cambiar los días recalcula el calendario sin borrar las marcas anteriores." placement="top" isInteractive={false}/>}<div className="flex flex-wrap gap-2">{weekdays.map((label,i)=><button key={label} type="button" aria-pressed={scheduled.includes(i+1)} className={dayControl+' min-w-11 '+(scheduled.includes(i+1)?selectedDay:availableDay)} onClick={()=>setScheduled(old=>old.includes(i+1)?old.filter(v=>v!==i+1):[...old,i+1])}>{label}</button>)}</div></fieldset>}
  {kind==='goal'&&<><label className="min-w-0 space-y-1 text-sm font-semibold sm:col-span-2">Seguimiento<select className={field} value={goalMode} disabled={!!editing&&items.some(i=>i.id===editing&&(i.savedCents>0||i.ledger?.length))} onChange={e=>setGoalMode(e.target.value)}><option value="manual">Aportes manuales</option><option value="monthlyFlow">Automático desde Transacciones (mensual)</option></select><span className="block text-xs font-normal text-slate-600 dark:text-slate-300">{goalMode==='monthlyFlow'?'Usa el flujo de la moneda elegida desde el inicio del mes. No mueve dinero ni crea aportes.':'Registrá aportes para un objetivo puntual.'}</span></label><label className="min-w-0 space-y-1 text-sm font-semibold">Moneda<select disabled={!!editing} className={field} value={currency} onChange={e=>setCurrency(e.target.value)}><option>ARS</option><option>USD</option></select></label><label className="min-w-0 space-y-1 text-sm font-semibold">Monto objetivo<input required inputMode="decimal" className={field} value={target} onChange={e=>setTarget(e.target.value)}/></label></>}
- <div className="flex flex-wrap justify-end gap-2 sm:col-span-2"><button type="button" disabled={busy} className={secondary} onClick={resetForm}>Descartar borrador</button><button className={primary} disabled={busy}>{editing?'Guardar cambios':'Agregar '+kinds[kind].toLowerCase()}</button></div>
+ <div className="flex flex-wrap justify-end gap-2 sm:col-span-2"><button type="button" disabled={busy} className={secondary} onClick={resetForm}>Descartar borrador</button><button className={primary} disabled={busy}>{editing?'Guardar cambios':reminderForm?'Guardar recordatorio':'Agregar '+kinds[kind].toLowerCase()}</button></div>
  </form>
  </div>}/>
  </main>;

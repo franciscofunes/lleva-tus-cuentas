@@ -37,6 +37,7 @@ on:
       - 'src/components/PageDataSkeleton.js'
       - 'src/components/PlannerDailyQuote*'
       - 'src/components/PlannerIdeas*'
+      - 'src/components/PlannerReminders.js'
       - 'src/services/plannerIdeasService.js'
       - 'src/utils/plannerIdeas*'
       - 'firestore.rules.ideas'
