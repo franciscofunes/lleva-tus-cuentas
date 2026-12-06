@@ -1,0 +1,9 @@
+/* Ink-like reveal without character-by-character DOM changes or layout shift. */
+.ltc-quote-ink { display: inline; }
+@media (prefers-reduced-motion: no-preference) {
+  .ltc-quote-ink { animation: ltc-quote-ink-in 650ms ease-out both; }
+  @keyframes ltc-quote-ink-in {
+    from { opacity: .65; filter: blur(.65px); }
+    to { opacity: 1; filter: blur(0); }
+  }
+}
