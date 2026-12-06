@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import '@testing-library/jest-dom';
 import {fireEvent,render,screen,within} from '@testing-library/react';
 import PlannerNavigation from './PlannerNavigation';
-const Icon=()=>null;
+const Icon=props=><svg {...props}/>;
 const destinations=[['today','Mi día',Icon],['calendar','Agenda',Icon],['habits','Hábitos',Icon],['journal','Diario',Icon],['goals','Metas',Icon],['ideas','Ideas',Icon],['reminders','Recordatorios',Icon]];
 function Harness({initial='today'}){const [active,setActive]=useState(initial);return <><PlannerNavigation destinations={destinations} active={active} onSelect={setActive}/><button>Fuera</button></>;}
 const match=matches=>({matches,addEventListener:jest.fn(),removeEventListener:jest.fn()});
@@ -31,4 +31,17 @@ test('desktop displays all seven destinations without a More trigger',()=>{
  const nav=screen.getByRole('navigation',{name:'Secciones de tu agenda'});
  expect(within(nav).getAllByRole('button')).toHaveLength(7);
  expect(within(nav).queryByRole('button',{name:/Más secciones/})).not.toBeInTheDocument();
+});
+
+test('mobile keeps an icon and visible text for each primary destination and More',()=>{
+ render(<Harness/>);
+ const nav=screen.getByRole('navigation',{name:'Secciones de tu agenda'});
+ for(const name of ['Mi día','Agenda','Recordatorios','Más secciones']){
+  const button=within(nav).getByRole('button',{name,exact:true});
+  const icon=button.querySelector('svg');
+  expect(icon).not.toBeNull();
+  expect(icon).toHaveAttribute('aria-hidden','true');
+  expect(icon).not.toHaveClass('hidden');
+  expect(button).toHaveClass('flex-col');
+ }
 });

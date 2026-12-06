@@ -18,6 +18,7 @@ for(const width of [320,360,390,430]){
    const rect=await button.boundingBox();
    expect(rect.height).toBeGreaterThanOrEqual(44);expect(rect.width).toBeGreaterThanOrEqual(44);
    expect(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+   await expect(button.locator('svg')).toBeVisible();
   }
   for(const name of ['Hábitos','Diario','Metas','Ideas']){
    await tabs.getByRole('button',{name:/Más secciones/}).click();
