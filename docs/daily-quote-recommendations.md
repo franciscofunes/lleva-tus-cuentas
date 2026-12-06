@@ -1,0 +1,7 @@
+# Daily quote recommendations
+- Curated Spanish translations with author, category, source and work reference; paraphrases are explicitly marked and not rendered as quotations.
+- Quote opens a Google search for text, author and reference in a new tab (noopener/noreferrer). Copy includes author. Heart toggles a private account-scoped favorite.
+- Favorites live in users/{uid}/plannerQuotePreferences/favorites (ids array). The client uses an owner-scoped listener and a transaction; a failed write does not display a successful like. Favorites are used locally for future editorial recommendations and for Lita when app/background personalization is opted in. No financial, task, or journal information is needed.
+- Stable daily cache for local mode and server CAS for Lita mode. Three of four day indices favor matching categories/authors if favorites exist; one of four explores all non-liked entries. Already liked entries are skipped while possible. Unlike removes the signal, not the current day's quote.
+- Keep src/utils/quoteCatalog.js in sync with Lita src/lib/quoteCatalog.ts. This initial catalogue is deliberately small; grow it editorially with source checks and balance authors. IDs must not be reused.
+- Deploy the new match block in firestore.rules.personalPlanner (do not overwrite existing rules), then deploy Lita, then LTC. Account-erasure procedures must include plannerQuotePreferences. Check owner isolation with emulator/test account and deploy preview in light/dark before release. Source-level tests are not deployed rule or visual verification.
