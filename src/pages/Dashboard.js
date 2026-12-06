@@ -18,6 +18,7 @@ import Card from "../components/Card";
 import FinancialWidgetBoundary from "../components/FinancialWidgetBoundary";
 import TransactionCardBoundary from "../components/TransactionCardBoundary";
 import ExpenseFilter, { describeSelectedPeriod } from "../components/ExpenseFilter";
+import SavingsGoalsSummary from '../components/SavingsGoalsSummary';
 import BimonetarySummary from "../components/BimonetarySummary";
 import FloatingMenu from "../components/FloatingMenu";
 import GenericModal from "../components/GenericModal";
@@ -721,6 +722,7 @@ function Dashboard() {
               isLoading={isDataFetching}
               hideValues={!isDataVisible}
             />
+            <SavingsGoalsSummary userId={user?.uid} hideValues={!isDataVisible} refreshKey={docs} />
             </FinancialWidgetBoundary>
           </CollapsibleSection>
         </div>
