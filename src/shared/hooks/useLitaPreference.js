@@ -6,7 +6,7 @@ function keyFor(uid,feature){return uid&&Object.prototype.hasOwnProperty.call(pr
 export function readLitaPreference(uid,feature){
  const key=keyFor(uid,feature);if(!key)return false;
  if(sessionFallback.has(key))return sessionFallback.get(key);
- try{return localStorage.getItem(key)==='yes';}catch{return false;}
+ try{const saved=localStorage.getItem(key);return saved===null?feature==='quote':saved==='yes';}catch{return feature==='quote';}
 }
 export function writeLitaPreference(uid,feature,value){
  const key=keyFor(uid,feature);if(!key)return false;
