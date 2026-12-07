@@ -6,8 +6,9 @@ import PersonalPlanner from './PersonalPlanner';
 import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem,toggleHabit} from '../services/personalPlannerService';
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
+import {loadHabitChallengePreference,saveHabitChallengePreference} from '../services/habitChallengeService';
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
-jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),loadHabitChallengeHistory:jest.fn()}));
+jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
 jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/>);
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
 jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
@@ -15,6 +16,8 @@ jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn
 jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn(),toggleHabit:jest.fn()}));
 beforeEach(()=>{
  queryMonthlyGoalFlow.mockReset();
+ loadHabitChallengePreference.mockResolvedValue({mode:'auto',frequency:'daily'});
+ saveHabitChallengePreference.mockImplementation(async(uid,id,pref)=>pref);
  localStorage.clear();
  subscribeNotifications.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  watchPlannerItems.mockImplementation((uid,next)=>{next([]);return ()=>{};});
@@ -155,12 +158,12 @@ test('recurring task priority follows the live day listener after acknowledged w
  expect(await screen.findByText('Prioridad guardada.')).toBeInTheDocument();
  expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'recurring',['recurring'],true,[]);
  act(()=>publish({[day]:{priorities:['recurring'],habitIds:['h']}}));
- expect(screen.getByRole('heading',{name:/Prioridades 1\/3/})).toBeInTheDocument();
+ expect(screen.getByText('1/3 seleccionadas')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Quitar prioridad'}));
  await screen.findByText('Prioridad quitada.');
  expect(setPlannerPriority).toHaveBeenLastCalledWith('qa',day,'recurring',['recurring'],false,['recurring']);
  act(()=>publish({[day]:{priorities:[],habitIds:['h']}}));
- expect(screen.getByRole('heading',{name:/Prioridades 0\/3/})).toBeInTheDocument();
+ expect(screen.getByText('0/3 seleccionadas')).toBeInTheDocument();
 });
 test('pending or failed priority does not disable Add and provides inline recovery',async()=>{
  priorityFixture();let reject;
@@ -265,7 +268,7 @@ test('quota failure is distinct from a rule denial and does not claim a priority
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
  expect(await screen.findByRole('alert')).toHaveTextContent('429');
- expect(screen.getByRole('heading',{name:/Prioridades 0\/3/})).toBeInTheDocument();
+ expect(screen.getByText('0/3 seleccionadas')).toBeInTheDocument();
  expect(screen.queryByText('Prioridad guardada.')).not.toBeInTheDocument();
 });
 
@@ -347,4 +350,28 @@ test('habit completion saves before offering an optional challenge',async()=>{
  expect(within(dialog).getByRole('button',{name:'Abrir desafío'})).toBeDisabled();
  fireEvent.click(within(dialog).getByRole('button',{name:'Ahora no'}));
  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Desafío de hábito'})).not.toBeInTheDocument());
+});
+
+test('important date is a direct creation action and its panel collapses independently',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const toggle=screen.getByRole('button',{name:/Fechas importantes/});
+ expect(toggle).toHaveAttribute('aria-expanded','true');
+ fireEvent.click(toggle);
+ expect(toggle).toHaveAttribute('aria-expanded','false');
+ expect(screen.queryByRole('button',{name:'Agregar fecha importante'})).not.toBeInTheDocument();
+ expect(screen.getByRole('heading',{name:'Tareas y eventos'})).toBeInTheDocument();
+ fireEvent.click(toggle);
+ fireEvent.click(screen.getByRole('button',{name:'Agregar fecha importante'}));
+ const dialog=await screen.findByRole('dialog',{name:'Nueva fecha importante'});
+ expect(within(dialog).getByLabelText('Tipo')).toHaveValue('countdown');
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Vacaciones'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar fecha importante'}));
+ await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({type:'countdown',title:'Vacaciones'})));
+});
+test('an existing event can be marked important without creating a duplicate',async()=>{
+ const today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'trip',type:'event',date:day,title:'Viaje'}]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Marcar importante'}));
+ await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','trip',{type:'countdown'},'event'));
 });

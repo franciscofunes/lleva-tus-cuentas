@@ -59,7 +59,7 @@ match /users/{uid}/plannerItems/{itemId} {
   allow read, delete: if owner();
   allow create: if owner() && valid() && request.resource.data.createdAt == request.time
     && (request.resource.data.type != 'goal' || (request.resource.data.savedCents == 0 && (!('ledger' in request.resource.data) || request.resource.data.ledger.size() == 0)));
-  allow update: if owner() && valid() && request.resource.data.type == resource.data.type
+  allow update: if owner() && valid() && (request.resource.data.type == resource.data.type || (resource.data.type in ['event','countdown'] && request.resource.data.type in ['event','countdown']))
     && request.resource.data.createdAt == resource.data.createdAt
     && (request.resource.data.type != 'goal' || request.resource.data.currency == resource.data.currency);
 }
@@ -159,4 +159,15 @@ match /users/{uid}/plannerHabitChallenges/{habitId}/entries/{entryId} {
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','feedback'])
     && resource.data.answer == '' && resource.data.feedback == ''
     && request.resource.data.answer.size() > 0 && request.resource.data.feedback.size() > 0;
+}
+
+// Private, per-habit challenge settings; install this match once.
+match /users/{uid}/plannerHabitChallengePreferences/{habitId} {
+  function owner() { return request.auth != null && request.auth.uid == uid; }
+  allow read, delete: if owner();
+  allow create, update: if owner() && habitId.matches('^[a-zA-Z0-9_-]{1,128}$')
+    && request.resource.data.keys().hasAll(['mode','frequency'])
+    && request.resource.data.keys().hasOnly(['mode','frequency'])
+    && request.resource.data.mode in ['off','auto','quiz','reflection','action']
+    && request.resource.data.frequency in ['daily','weekly'];
 }
