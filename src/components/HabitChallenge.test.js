@@ -17,7 +17,7 @@ test('explicit consent, generation and model feedback, without automatic calls',
  fireEvent.change(screen.getByLabelText('Tu respuesta'),{target:{value:'Aprendí Redis'}});
  fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));
  await screen.findByText('Buen ejemplo. Probá explicarlo.');
- expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Aprendí Redis'}),expect.anything());
+ expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Aprendí Redis',useHistory:true}),expect.anything());
 });
 test('history loads only on demand and no model call is required',async()=>{
  loadHabitChallengeHistory.mockResolvedValue([{...question,id:'a',day}]);view();
@@ -32,4 +32,14 @@ test('model failure does not remove habit completion',async()=>{
  view();fireEvent.click(screen.getByRole('checkbox'));await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
  await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('Lita no disponible'));
  expect(screen.getByText('Hábito completado')).toBeInTheDocument();
+});
+
+test('weekly preference is saved to the account',async()=>{
+ view();
+ fireEvent.click(screen.getByRole('button',{name:'Más opciones'}));
+ fireEvent.click(screen.getByRole('button',{name:'Configurar desafío'}));
+ await waitFor(()=>expect(screen.getByLabelText('Frecuencia')).toBeEnabled());
+ fireEvent.change(screen.getByLabelText('Frecuencia'),{target:{value:'weekly'}});
+ await waitFor(()=>expect(screen.getByLabelText('Frecuencia')).toHaveValue('weekly'));
+ expect(screen.getByText(/reflexión semanal/)).toBeInTheDocument();
 });
