@@ -2,11 +2,16 @@ import React from 'react';
 import '@testing-library/jest-dom';
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import HabitChallenge from './HabitChallenge';
-import {requestHabitChallenge,loadHabitChallengeHistory} from '../services/habitChallengeService';
+import {requestHabitChallenge,loadHabitChallengeHistory,loadHabitChallengePreference,saveHabitChallengePreference} from '../services/habitChallengeService';
 jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
 const habit={id:'learn',title:'Aprender algo nuevo'},day='2026-12-06';
 const question={question:'¿Qué aprendiste?',answer:'',feedback:'',mode:'auto',frequency:'daily'};
-beforeEach(()=>{localStorage.clear();requestHabitChallenge.mockReset();loadHabitChallengeHistory.mockReset();});
+beforeEach(()=>{
+ localStorage.clear();requestHabitChallenge.mockReset();loadHabitChallengeHistory.mockReset();
+ // CRA resets mocks before each test, including implementations in jest.mock factories.
+ loadHabitChallengePreference.mockResolvedValue({mode:'auto',frequency:'daily'});
+ saveHabitChallengePreference.mockImplementation(async(uid,id,pref)=>pref);
+});
 const view=()=>render(<HabitChallenge uid="qa" habit={habit} day={day} completed onClose={jest.fn()} field="" primary="" secondary=""/>);
 test('explicit consent, generation and model feedback, without automatic calls',async()=>{
  requestHabitChallenge.mockResolvedValueOnce(question).mockResolvedValueOnce({...question,answer:'Aprendí Redis',feedback:'Buen ejemplo. Probá explicarlo.'});
@@ -42,4 +47,23 @@ test('weekly preference is saved to the account',async()=>{
  fireEvent.change(screen.getByLabelText('Frecuencia'),{target:{value:'weekly'}});
  await waitFor(()=>expect(screen.getByLabelText('Frecuencia')).toHaveValue('weekly'));
  expect(screen.getByText(/reflexión semanal/)).toBeInTheDocument();
+ expect(saveHabitChallengePreference).toHaveBeenCalledWith('qa','learn',{mode:'auto',frequency:'weekly'});
+});
+
+test('preference read failure leaves the completed habit and requires consent before model calls',async()=>{
+ loadHabitChallengePreference.mockRejectedValueOnce(new Error('offline'));
+ view();
+ expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron sincronizar las preferencias.');
+ expect(screen.getByText('Hábito completado')).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeDisabled();
+ expect(requestHabitChallenge).not.toHaveBeenCalled();
+});
+test('preference write failure keeps the previous selection',async()=>{
+ saveHabitChallengePreference.mockRejectedValueOnce(new Error('offline'));
+ view();fireEvent.click(screen.getByRole('button',{name:'Más opciones'}));
+ fireEvent.click(screen.getByRole('button',{name:'Configurar desafío'}));
+ await waitFor(()=>expect(screen.getByLabelText('Frecuencia')).toBeEnabled());
+ fireEvent.change(screen.getByLabelText('Frecuencia'),{target:{value:'weekly'}});
+ expect(await screen.findByRole('alert')).toHaveTextContent('No se guardó la preferencia');
+ expect(screen.getByLabelText('Frecuencia')).toHaveValue('daily');
 });
