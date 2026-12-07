@@ -5,12 +5,13 @@ import PlannerDailyQuote from './PlannerDailyQuote';
 import {writeLitaPreference} from '../shared/hooks/useLitaPreference';
 import {requestDailyQuote} from '../services/litaDailyQuoteService';
 import {watchQuoteFavorites,setQuoteFavorite} from '../services/quoteFavoritesService';
-import {quoteCatalog} from '../utils/quoteCatalog';
+import {quoteCatalog,recommendedQuote} from '../utils/quoteCatalog';
+const response=(day,entry)=>({day,text:entry.text,source:'local',pending:false});
 jest.mock('../services/litaDailyQuoteService',()=>({requestDailyQuote:jest.fn()}));
 jest.mock('../services/quoteFavoritesService',()=>({watchQuoteFavorites:jest.fn(),setQuoteFavorite:jest.fn()}));
 beforeEach(()=>{
  localStorage.clear();jest.resetAllMocks();
- requestDailyQuote.mockImplementation(()=>new Promise(()=>{}));
+ requestDailyQuote.mockImplementation(async({day,uid})=>response(day,recommendedQuote(day,uid)));
  watchQuoteFavorites.mockImplementation((uid,next)=>{next([]);return ()=>{};});
  setQuoteFavorite.mockImplementation(async(uid,id,liked)=>liked?[id]:[]);
 });
@@ -21,29 +22,61 @@ test('quote personalization defaults on without showing any settings in the card
  await waitFor(()=>expect(requestDailyQuote).toHaveBeenCalledTimes(1));
 });
 
-test('central quote preference activates and cancels the existing request',async()=>{
- localStorage.setItem('ltc:quote-personalize:qa','no');
+test('disabling personalization cancels the pending request and keeps the chosen local quote for the day',async()=>{
+ requestDailyQuote.mockImplementation(()=>new Promise(()=>{}));
  render(<PlannerDailyQuote uid="qa" className="surface"/>);
- expect(requestDailyQuote).not.toHaveBeenCalled();
- act(()=>{writeLitaPreference('qa','quote',true);});
  await waitFor(()=>expect(requestDailyQuote).toHaveBeenCalledTimes(1));
  act(()=>{writeLitaPreference('qa','quote',false);});
  expect(requestDailyQuote.mock.calls[0][0].signal.aborted).toBe(true);
- expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+ const link=await screen.findByRole('link',{name:/Buscar en Google/});
+ const href=link.getAttribute('href');
+ act(()=>{writeLitaPreference('qa','quote',true);});
+ expect(requestDailyQuote).toHaveBeenCalledTimes(1);
+ expect(screen.getByRole('link',{name:/Buscar en Google/})).toHaveAttribute('href',href);
 });
-
-test('local inspiration remains visible while agenda is loading without calling Lita',()=>{
- localStorage.setItem('ltc:quote-personalize:qa','yes');requestDailyQuote.mockClear();
- render(<PlannerDailyQuote uid="qa" className="surface" canRequest={false}/>);
+test('an unresolved quote shows a skeleton, never a provisional quote or interactive actions',async()=>{
+ requestDailyQuote.mockImplementation(()=>new Promise(()=>{}));
+ const {rerender}=render(<PlannerDailyQuote uid="qa" className="surface" canRequest={false}/>);
  expect(screen.getByRole('heading',{name:'Frase del día'})).toBeInTheDocument();
- expect(screen.getByRole('link',{name:/Buscar en Google/})).toBeInTheDocument();
- expect(screen.queryByText(/Inspiración de LTC|Por ahora, una frase de LTC|Preparando tu frase|Selección de Lita/)).not.toBeInTheDocument();
+ expect(screen.getByRole('status',{name:'Cargando frase del día'})).toBeInTheDocument();
+ expect(screen.queryByRole('link',{name:/Buscar en Google/})).not.toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Me gusta esta frase'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Copiar frase'})).toBeDisabled();
  expect(requestDailyQuote).not.toHaveBeenCalled();
+ rerender(<PlannerDailyQuote uid="qa" className="surface" canRequest/>);
+ await waitFor(()=>expect(requestDailyQuote).toHaveBeenCalledTimes(1));
+ expect(screen.queryByRole('link',{name:/Buscar en Google/})).not.toBeInTheDocument();
 });
-
+test('saved server quote appears once and survives favorites, remount and preference changes',async()=>{
+ let resolveQuote,emitFavorites;
+ watchQuoteFavorites.mockImplementation((uid,next)=>{emitFavorites=next;next([]);return ()=>{};});
+ requestDailyQuote.mockImplementation(({day,uid})=>new Promise(resolve=>{resolveQuote=()=>resolve(response(day,quoteCatalog.find(q=>q.id!==recommendedQuote(day,uid).id)));}));
+ const {unmount}=render(<PlannerDailyQuote uid="qa" className="surface"/>);
+ expect(screen.queryByRole('link',{name:/Buscar en Google/})).not.toBeInTheDocument();
+ await act(async()=>{resolveQuote();});
+ const link=await screen.findByRole('link',{name:/Buscar en Google/});
+ const href=link.getAttribute('href');
+ act(()=>emitFavorites(['franklin-time']));
+ expect(link).toHaveAttribute('href',href);
+ unmount();
+ render(<PlannerDailyQuote uid="qa" className="surface"/>);
+ expect(screen.getByRole('link',{name:/Buscar en Google/})).toHaveAttribute('href',href);
+ expect(requestDailyQuote).toHaveBeenCalledTimes(1);
+ act(()=>writeLitaPreference('qa','quote',false));
+ expect(screen.getByRole('link',{name:/Buscar en Google/})).toHaveAttribute('href',href);
+});
+test('offline fallback is pinned for the day without replacing it after remount',async()=>{
+ requestDailyQuote.mockRejectedValueOnce(Error('offline'));
+ const {unmount}=render(<PlannerDailyQuote uid="qa" className="surface"/>);
+ const href=(await screen.findByRole('link',{name:/Buscar en Google/})).getAttribute('href');
+ unmount();
+ render(<PlannerDailyQuote uid="qa" className="surface"/>);
+ expect(screen.getByRole('link',{name:/Buscar en Google/})).toHaveAttribute('href',href);
+ expect(requestDailyQuote).toHaveBeenCalledTimes(1);
+});
 test('author, reference, Google search and toggleable account favorite stay on the same daily quote',async()=>{
  render(<PlannerDailyQuote uid="qa" className="surface"/>);
- const link=screen.getByRole('link',{name:/Buscar en Google/});
+ const link=await screen.findByRole('link',{name:/Buscar en Google/});
  const entry=quoteCatalog.find(q=>link.getAttribute('aria-label').includes(q.text));
  expect(entry).toBeDefined();
  expect(screen.getByText(new RegExp(entry.author))).toBeInTheDocument();
@@ -63,6 +96,7 @@ test('author, reference, Google search and toggleable account favorite stay on t
 test('failed favorite write is not presented as saved',async()=>{
  setQuoteFavorite.mockRejectedValueOnce(Error('permission'));
  render(<PlannerDailyQuote uid="qa" className="surface"/>);
+ await screen.findByRole('link',{name:/Buscar en Google/});
  const heart=screen.getByRole('button',{name:'Me gusta esta frase'});
  fireEvent.click(heart);
  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar');
