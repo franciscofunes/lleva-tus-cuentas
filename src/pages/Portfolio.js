@@ -91,6 +91,8 @@ const emptyForm = {
 	rating: '',
 	volatility21dAnnualized: '',
 	monthlyReturns: {},
+	monthlyReturnsByYear: {}, annualReturns: {}, fundComposition: {},
+	fundAssets: '', performanceSinceInception: '', positiveDays: '', negativeDays: '', bestDailyReturn: '', worstDailyReturn: '', averageDailyReturn: '', fundStatsDate: '',
 	publishedYtdReturn: '',
 	sourceUrl: '', sourceCheckedAt: '', rateVerifiedAt: '', interestCalculationBasis: '', interestAccrual: '', maxInterestBearingBalance: '',
 };
@@ -117,6 +119,15 @@ const money = (value, currency) =>
 	}).format(Number(value || 0));
 
 const DEPOSIT_IMPORT_FIELDS = new Set(['depositAccruedInterest', 'depositTotalInterest', 'depositContractNumber', 'depositAutoRenewal']);
+const IMPORT_GROUPS = new Set(['monthlyReturns', 'monthlyReturnsByYear', 'annualReturns', 'fundComposition']);
+const flattenImportGroup = (prefix, value) => Object.entries(value || {}).flatMap(([key, item]) =>
+	item && typeof item === 'object' ? flattenImportGroup(prefix + '.' + key, item) : [[prefix + '.' + key, item]]);
+const readImportValue = (form, path) => path.split('.').reduce((value, key) => value?.[key], form);
+const writeImportValue = (form, path, value) => {
+	const [head, ...tail] = path.split('.');
+	return { ...form, [head]: tail.length ? writeImportValue(form?.[head] || {}, tail.join('.'), value) : value };
+};
+
 const IMPORT_FIELD_LABELS = {
 	depositAccruedInterest: 'Intereses devengados (sin acreditar)',
 	depositTotalInterest: 'Intereses totales previstos al vencimiento',
@@ -399,14 +410,11 @@ function Portfolio() {
 		try {
 			const { parsed, unknown } = parsePortfolioMarkdown(markdownImport);
 			const flatEntries = Object.entries(parsed).flatMap(([field, value]) => {
-				if (field !== 'monthlyReturns' || !value || typeof value !== 'object') {
-					return [[field, value]];
-				}
-				return Object.entries(value).map(([month, monthValue]) => [`monthlyReturns.${month}`, monthValue]);
+				if (!IMPORT_GROUPS.has(field) || !value || typeof value !== 'object') return [[field, value]];
+				return flattenImportGroup(field, value);
 			});
 			const preview = flatEntries.filter(([field]) => !DEPOSIT_IMPORT_FIELDS.has(field) || form.category === 'Plazo fijo').map(([field, value]) => {
-				const month = field.startsWith('monthlyReturns.') ? field.split('.')[1] : null;
-				const current = month ? form.monthlyReturns?.[month] : form[field];
+				const current = readImportValue(form, field);
 				const missing = current === '' || current == null;
 				return { field, value, current, missing, changed: String(current ?? '') !== String(value ?? ''), selected: missing };
 			}).filter((item) => item.changed);
@@ -423,19 +431,7 @@ function Portfolio() {
 	const applyImportFields = () => {
 		const selected = importPreview.filter((item) => item.selected);
 		if (!selected.length) return toast.info('Seleccioná al menos un campo.');
-		setForm((current) => selected.reduce((next, item) => {
-			if (item.field.startsWith('monthlyReturns.')) {
-				const month = item.field.split('.')[1];
-				return {
-					...next,
-					monthlyReturns: {
-						...(next.monthlyReturns || {}),
-						[month]: item.value,
-					},
-				};
-			}
-			return { ...next, [item.field]: item.value };
-		}, current));
+		setForm((current) => selected.reduce((next, item) => writeImportValue(next, item.field, item.value), current));
 		setImportPreview([]);
 		setShowMarkdownImport(false);
 		toast.success(`${selected.length} campo(s) aplicados. Revisá y guardá la posición.`);
@@ -674,7 +670,7 @@ function Portfolio() {
 												</div>
 												<div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
 													<input aria-label='Tasa anual informada' className='portfolio-input' type='number' step='0.01' min='0' name='annualRate' value={form.annualRate} onChange={onChange} placeholder='Tasa anual %' />
-													<select className='portfolio-input' name='rateType' value={form.rateType} onChange={onChange}><option>TNA</option><option>TEA</option><option>TIR</option><option>APY</option><option>Variable</option></select>
+													<select className='portfolio-input' name='rateType' value={form.rateType} onChange={onChange}><option>TNA</option><option>TEA</option><option>TIR</option><option>APY</option><option value='VARIABLE'>Variable</option><option value='HISTORICAL'>Rendimiento histórico</option>{form.rateType && !['TNA','TEA','TIR','APY','VARIABLE','HISTORICAL'].includes(form.rateType) && <option value={form.rateType}>{form.rateType}</option>}</select>
 												</div>
 											<select aria-label='Modo de seguimiento' className='portfolio-input' name='trackingMode' value={form.trackingMode || 'MANUAL'} onChange={onChange}>
 													<option value='DAILY_RATE'>Cuenta remunerada · diario</option>
@@ -702,6 +698,7 @@ function Portfolio() {
 																<div className='min-w-0 rounded-lg bg-slate-100 p-2 dark:bg-slate-800'><p className='text-xs text-slate-600 dark:text-slate-300'>Acumulado compuesto</p><p className={`break-words font-bold tabular-nums ${hideValues ? 'text-slate-900 dark:text-slate-100' : modalPublishedRateTone(monthlySummary.compound)}`}>{privateReportedRate(monthlySummary.compound)}</p></div>
 											</div>
 											<input aria-label='YTD publicado por el fondo' className='portfolio-input' type='number' step='0.01' name='publishedYtdReturn' value={form.publishedYtdReturn ?? ''} onChange={onChange} placeholder='Total YTD publicado por el fondo %' />
+											<p className='text-xs text-slate-600 dark:text-slate-300'>Historial por año: importá annualReturns.AAAA y monthlyReturnsByYear.AAAA.mes. Los datos del período actual permanecen separados.</p>
 										</div>
 													</div>
 												)}

@@ -4,7 +4,7 @@ const CANONICAL_FIELDS = [
 	'startDate', 'maturityDate', 'notes', 'trackingMode', 'appUrl', 'webUrl', 'infoUrl',
 	'ticker', 'shares', 'nav', 'navDate', 'redemptionPeriod', 'minimumInvestment',
 	'performance1D', 'performance1W', 'performance1M', 'performanceYTD', 'performance1Y',
-	'fundType', 'investmentHorizon', 'fundStartDate', 'rating', 'volatility21dAnnualized', 'publishedYtdReturn',
+	'fundType', 'investmentHorizon', 'fundStartDate', 'rating', 'volatility21dAnnualized', 'publishedYtdReturn', 'fundAssets', 'performanceSinceInception', 'positiveDays', 'negativeDays', 'bestDailyReturn', 'worstDailyReturn', 'averageDailyReturn', 'fundStatsDate',
 	'depositAccruedInterest', 'depositTotalInterest', 'depositContractNumber', 'depositAutoRenewal',
 	'sourceUrl', 'sourceCheckedAt', 'rateVerifiedAt', 'interestCalculationBasis', 'interestAccrual', 'maxInterestBearingBalance',
 	'accountHolder', 'accountNumber', 'accountType', 'cbu', 'alias', 'routingNumber', 'swift', 'bankName', 'bankAddress', 'depositInstructions',
@@ -70,13 +70,13 @@ const NUMBER_FIELDS = [
 	'balance', 'annualRate', 'fees', 'principal', 'realizedEarnings', 'lastEarning',
 	'effectiveRate', 'shares', 'nav', 'minimumInvestment', 'performance1D',
 	'performance1W', 'performance1M', 'performanceYTD', 'performance1Y',
-	'volatility21dAnnualized', 'publishedYtdReturn', 'maxInterestBearingBalance',
+	'volatility21dAnnualized', 'publishedYtdReturn', 'maxInterestBearingBalance', 'fundAssets', 'performanceSinceInception', 'positiveDays', 'negativeDays', 'bestDailyReturn', 'worstDailyReturn', 'averageDailyReturn',
 	'depositAccruedInterest', 'depositTotalInterest',
 ];
 
 const DATE_FIELDS = [
 	'startDate', 'maturityDate', 'navDate', 'fundStartDate',
-	'sourceCheckedAt', 'rateVerifiedAt',
+	'sourceCheckedAt', 'rateVerifiedAt', 'fundStatsDate',
 ];
 
 const strip = (value) => value.replace(/^\*\*|\*\*$/g, '').trim();
@@ -107,6 +107,28 @@ const normalizeNumber = (value) => {
 			: clean.replace(/,/g, '');
 	} else if (clean.includes(',')) clean = clean.replace(',', '.');
 	return clean;
+};
+
+// Explicit year-qualified keys keep legacy current-period returns separate.
+const historicalField = (rawKey) => {
+	const key = strip(rawKey);
+	const monthly = key.match(/^monthlyReturnsByYear\.(\d{4})\.([a-z]+)$/i);
+	if (monthly && Number(monthly[1]) >= 1900 && Number(monthly[1]) <= 2100 && MONTH_MAP[monthly[2].toLowerCase()]) return ['monthlyReturnsByYear', monthly[1], MONTH_MAP[monthly[2].toLowerCase()]];
+	const annual = key.match(/^annualReturns\.(\d{4})$/i);
+	if (annual && Number(annual[1]) >= 1900 && Number(annual[1]) <= 2100) return ['annualReturns', annual[1]];
+	const composition = key.match(/^fundComposition\.(corporateUsd|liquidity|sovereignUsd|treasuryBills)$/i);
+	if (composition) return ['fundComposition', ['corporateUsd','liquidity','sovereignUsd','treasuryBills'].find(k => k.toLowerCase() === composition[1].toLowerCase())];
+	return null;
+};
+
+const assignHistorical = (parsed, path, value) => {
+	const amount = normalizeNumber(value);
+	if (!/^-?\d+(?:\.\d+)?$/.test(amount) || !Number.isFinite(Number(amount))) return;
+	if (path[0] === 'fundComposition' && (Number(amount) < 0 || Number(amount) > 100)) return;
+	const [group, key, month] = path;
+	parsed[group] = { ...(parsed[group] || {}) };
+	if (month) parsed[group][key] = { ...(parsed[group][key] || {}), [month]: amount };
+	else parsed[group][key] = amount;
 };
 
 const assignField = (parsed, field, value) => {
@@ -279,6 +301,12 @@ export const parsePortfolioMarkdown = (markdown) => {
 		const line = trimmed.replace(/^[-*+]\s*/, '');
 		if (!line || line.startsWith('#')) return;
 
+		const explicit = line.match(/^([^:]+):\s*(.+)$/);
+		const historical = explicit && historicalField(explicit[1]);
+		if (historical) {
+			assignHistorical(parsed, historical, explicit[2]);
+			return;
+		}
 		if (parseMarkdownTableRow(line, parsed, section === 'monthlyReturns')) return;
 		if (parseInlineMonthlyPairs(line, parsed)) return;
 		if (parseInlinePublishedTotal(line, parsed, section === 'monthlyReturns')) return;

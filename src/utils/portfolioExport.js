@@ -197,7 +197,11 @@ export const buildPortfolioLlmMarkdown=(positions=[],snapshots=[])=>{
    );
    if(p.category==='FCI')l.push(
      `- Rendimientos mensuales informados: ${JSON.stringify(p.monthlyReturns||{})}`,
-     `- YTD publicado registrado: ${p.publishedYtdReturn??'N/D'}`
+     `- YTD publicado registrado: ${p.publishedYtdReturn??'N/D'}`,
+     `- Rentabilidad publicada por año: ${JSON.stringify(p.annualReturns||{})}`,
+     `- Rentabilidad mensual por año: ${JSON.stringify(p.monthlyReturnsByYear||{})}`,
+     `- Composición publicada: ${JSON.stringify(p.fundComposition||{})}`,
+     `- Estadísticas del fondo: ${JSON.stringify(Object.fromEntries(['fundStatsDate','fundAssets','performanceSinceInception','positiveDays','negativeDays','bestDailyReturn','worstDailyReturn','averageDailyReturn'].filter(k=>p[k]!=null&&p[k]!=='').map(k=>[k,p[k]])))}`
    );
  });
  l.push(
