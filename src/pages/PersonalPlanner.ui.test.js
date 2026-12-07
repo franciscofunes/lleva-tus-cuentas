@@ -96,7 +96,13 @@ test('today shows compact filters; date picker is available in agenda and today 
  fireEvent.change(screen.getByLabelText('Fecha seleccionada'),{target:{value:'2027-01-01'}});
  fireEvent.click(screen.getByRole('button',{name:'Mi día'}));
  expect(screen.queryByLabelText('Fecha seleccionada')).not.toBeInTheDocument();
- expect(screen.getByLabelText('Cómo elegir prioridades')).toBeInTheDocument();
+ expect(screen.queryByLabelText('Cómo elegir prioridades')).not.toBeInTheDocument();
+ const priorities=screen.getByRole('button',{name:/Prioridades/});
+ expect(priorities).toHaveAttribute('aria-expanded','true');
+ fireEvent.click(priorities);
+ expect(priorities).toHaveAttribute('aria-expanded','false');
+ fireEvent.click(priorities);
+ expect(priorities).toHaveAttribute('aria-expanded','true');
 });
 
 test('journal saves all fields and acknowledges only a successful write',async()=>{
