@@ -190,7 +190,7 @@ function Planner({uid,firstName}) {
    {(!['journal','ideas'].includes(tab)||draftActive)&&<div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||(tab!=='reminders'&&!daysReady)||busy}/></div>}
  </header>
  <div className="space-y-4 sm:space-y-5">
- {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface} canRequest={ready&&daysReady}/>}
+ {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface}/>}
 
  <PlannerNavigation destinations={tabs} active={tab} onSelect={id=>{setTab(id);if(id==='today')selectDay(today);}}/>
  {['ideas','reminders'].includes(tab)?null:tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
