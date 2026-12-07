@@ -114,3 +114,35 @@ Total 3,75%
 	});
 
 });
+
+
+describe('year-qualified fund history', () => {
+	it('preserves distinct years and existing current-period fields', () => {
+		const { parsed, unknown } = parsePortfolioMarkdown(`
+monthlyReturns.jan: 0.62
+monthlyReturnsByYear.2024.jan: 2.25
+monthlyReturnsByYear.2025.jan: 0.41
+monthlyReturnsByYear.2024.apr: -1.34
+annualReturns.2024: 5.50
+annualReturns.2025: 5.47
+fundComposition.corporateUsd: 60.6
+fundAssets: 123456789
+fundStatsDate: 2026-11-30
+rateType: Historical
+`);
+		expect(unknown).toEqual([]);
+		expect(parsed.monthlyReturns).toEqual({jan:'0.62'});
+		expect(parsed.monthlyReturnsByYear).toEqual({'2024':{jan:'2.25',apr:'-1.34'},'2025':{jan:'0.41'}});
+		expect(parsed.annualReturns).toEqual({'2024':'5.50','2025':'5.47'});
+		expect(parsed.fundComposition).toEqual({corporateUsd:'60.6'});
+		expect(parsed.fundAssets).toBe('123456789');
+		expect(parsed.fundStatsDate).toBe('2026-11-30');
+		expect(parsed.rateType).toBe('HISTORICAL');
+	});
+	it('does not turn missing or invalid amounts into zero', () => {
+		const {parsed} = parsePortfolioMarkdown('annualReturns.2024: N/D\nfundComposition.liquidity: 101\nmonthlyReturnsByYear.2025.feb: 0');
+		expect(parsed.annualReturns).toBeUndefined();
+		expect(parsed.fundComposition).toBeUndefined();
+		expect(parsed.monthlyReturnsByYear['2025']).toEqual({feb:'0'});
+	});
+});

@@ -203,6 +203,26 @@ export default function PortfolioDetail() {
 				>
 					{isFci ? (
 						<div className='mt-4'>
+							{(Object.keys(position.annualReturns || {}).length > 0 || Object.keys(position.monthlyReturnsByYear || {}).length > 0) && <div className='mb-5 space-y-3'>
+								<h3 className='font-bold'>Historial publicado por año</h3>
+								{Array.from(new Set([...Object.keys(position.annualReturns || {}), ...Object.keys(position.monthlyReturnsByYear || {})])).sort().reverse().map(year => {
+									const summary = summarizePublishedReturns(position.monthlyReturnsByYear?.[year]);
+									const total = parsePublishedReturn(position.annualReturns?.[year]);
+									return <details key={year} className='rounded-xl border border-slate-200 dark:border-slate-700 p-3'>
+										<summary className='cursor-pointer font-semibold'>{year} · {formattedPublishedReturn(total)} publicado</summary>
+										<div className='grid grid-cols-3 sm:grid-cols-4 gap-2 mt-3'>{summary.entries.map(({month,value}) => <div key={month} className='text-sm'><p className='text-xs text-slate-600 dark:text-slate-300'>{monthLabels[month]}</p><p className={publishedReturnTone(value)}>{formattedPublishedReturn(value)}</p></div>)}</div>
+										<p className='text-xs mt-2 text-slate-600 dark:text-slate-300'>{summary.entries.length} meses informados · los años o meses parciales no son tasas anuales.</p>
+									</details>;
+								})}
+							</div>}
+							{(Object.keys(position.fundComposition || {}).length > 0 || position.fundStatsDate || position.fundAssets) && <div className='mb-5 rounded-xl border border-slate-200 dark:border-slate-700 p-3'>
+								<h3 className='font-bold'>Composición y estadísticas del fondo</h3>
+								{position.fundStatsDate && <p className='text-xs text-slate-600 dark:text-slate-300'>{position.fundStatsDate}</p>}
+								{[['corporateUsd','Bonos corporativos USD'],['liquidity','Liquidez'],['sovereignUsd','Soberanos y subsoberanos USD'],['treasuryBills','T-Bills']].filter(([key]) => parsePublishedReturn(position.fundComposition?.[key]) !== null).map(([key,label]) => <div key={key} className='flex justify-between gap-2 text-sm'><span>{label}</span><span>{formattedPublishedReturn(parsePublishedReturn(position.fundComposition[key]))}</span></div>)}
+								{position.fundAssets !== '' && position.fundAssets != null && <p className='text-sm'>Patrimonio del fondo: {money(position.fundAssets, position.currency)}</p>}
+								{[['performanceSinceInception','Desde el inicio'],['bestDailyReturn','Mejor día'],['worstDailyReturn','Peor día'],['averageDailyReturn','Promedio diario']].filter(([key]) => parsePublishedReturn(position[key]) !== null).map(([key,label]) => <p key={key} className='text-sm'>{label}: {formattedPublishedReturn(parsePublishedReturn(position[key]))}</p>)}
+								{[['positiveDays','Días positivos'],['negativeDays','Días negativos']].filter(([key]) => parsePublishedReturn(position[key]) !== null).map(([key,label]) => <p key={key} className='text-sm'>{label}: {position[key]}</p>)}
+							</div>}
 							{publishedMonthlyEntries.length === 0 ? (
 								<p className='text-slate-600 dark:text-slate-300'>Todavía no cargaste la rentabilidad mensual publicada por el fondo. Los meses sin datos no se consideran 0%.</p>
 							) : (
