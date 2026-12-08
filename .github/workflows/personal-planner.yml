@@ -4,6 +4,10 @@ on:
     paths:
       - 'src/pages/PersonalPlanner.js'
       - 'src/components/PlannerJournal.js'
+      - 'src/components/JournalPinGate.js'
+      - 'src/services/journalPinService.js'
+      - 'src/utils/journalPin.js'
+      - 'tests/journal-pin.test.mjs'
       - 'src/pages/UserPreferences*'
       - 'src/components/FinancialPageLayout*'
       - 'src/components/AppFooter.js'
@@ -73,7 +77,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs
+      - run: node --test tests/personal-planner.test.mjs tests/planner-daily-quote.test.mjs tests/journal-pin.test.mjs
       # Match the passing Card statement import checks: optional native
       # canvas must be absent for Jest/jsdom, but jsPDF needs optional browser
       # packages for webpack. Never run ONNX native GPU lifecycle scripts.
