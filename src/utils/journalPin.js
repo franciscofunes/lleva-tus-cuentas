@@ -7,16 +7,20 @@ const bytes=value=>Uint8Array.from(value.match(/../g),v=>parseInt(v,16));
 export function validPinRecord(record){
  return record?.version===1&&typeof record.salt==='string'&&/^[a-f0-9]{32}$/.test(record.salt)&&typeof record.verifier==='string'&&/^[a-f0-9]{64}$/.test(record.verifier);
 }
+function webCrypto(){
+ // Web Crypto is a browser global and is also available in Node 24 tests.
+ if(typeof crypto==='undefined'||!crypto.subtle||typeof crypto.getRandomValues!=='function')throw Error('El navegador no admite la protección del diario.');
+ return crypto;
+}
 async function derive(pin,salt){
  if(!validJournalPin(pin))throw Error('PIN inválido');
- const crypto=globalThis.crypto;
- if(!crypto?.subtle)throw Error('El navegador no admite la protección del diario.');
- const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
- return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes(salt),iterations:PIN_ITERATIONS},key,256));
+ const provider=webCrypto();
+ const key=await provider.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+ return new Uint8Array(await provider.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes(salt),iterations:PIN_ITERATIONS},key,256));
 }
 export async function makePinRecord(pin){
  if(!validJournalPin(pin))throw Error('PIN inválido');
- const salt=hex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+ const salt=hex(webCrypto().getRandomValues(new Uint8Array(16)));
  return {version:1,salt,verifier:hex(await derive(pin,salt))};
 }
 export async function checkJournalPin(pin,record){
