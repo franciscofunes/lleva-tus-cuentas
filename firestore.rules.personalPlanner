@@ -171,3 +171,17 @@ match /users/{uid}/plannerHabitChallengePreferences/{habitId} {
     && request.resource.data.mode in ['off','auto','quiz','reflection','action']
     && request.resource.data.frequency in ['daily','weekly'];
 }
+
+// UI privacy PIN verifier, separate from the journal entries.
+// This does not encrypt plannerDays or prevent direct authenticated reads.
+match /users/{uid}/plannerJournalSecurity/{documentId} {
+  function owner() { return request.auth != null && request.auth.uid == uid; }
+  allow read: if owner() && documentId == 'pin';
+  allow create: if owner() && documentId == 'pin'
+    && request.resource.data.keys().hasAll(['version','salt','verifier'])
+    && request.resource.data.keys().hasOnly(['version','salt','verifier'])
+    && request.resource.data.version == 1
+    && request.resource.data.salt is string && request.resource.data.salt.matches('^[a-f0-9]{32}$')
+    && request.resource.data.verifier is string && request.resource.data.verifier.matches('^[a-f0-9]{64}$');
+  allow update, delete: if false;
+}
