@@ -7,6 +7,8 @@ import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEnt
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
 import {loadHabitChallengePreference,saveHabitChallengePreference} from '../services/habitChallengeService';
+import {loadJournalPin,verifyJournalPin,createJournalPin} from '../services/journalPinService';
+jest.mock('../services/journalPinService',()=>({loadJournalPin:jest.fn(),verifyJournalPin:jest.fn(),createJournalPin:jest.fn()}));
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
 jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
 jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/>);
@@ -16,6 +18,9 @@ jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn
 jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn(),toggleHabit:jest.fn()}));
 beforeEach(()=>{
  queryMonthlyGoalFlow.mockReset();
+ loadJournalPin.mockResolvedValue({version:1,salt:'a'.repeat(32),verifier:'b'.repeat(64)});
+ verifyJournalPin.mockImplementation(async(uid,pin)=>pin==='123456');
+ createJournalPin.mockResolvedValue({version:1,salt:'a'.repeat(32),verifier:'b'.repeat(64)});
  loadHabitChallengePreference.mockResolvedValue({mode:'auto',frequency:'daily'});
  saveHabitChallengePreference.mockImplementation(async(uid,id,pref)=>pref);
  localStorage.clear();
@@ -108,6 +113,7 @@ test('today shows compact filters; date picker is available in agenda and today 
 test('journal saves all fields and acknowledges only a successful write',async()=>{
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  openPlannerSection('Diario');
+ await unlockJournal();
  expect(screen.getByRole('button',{name:'Guardar',exact:true})).toBeDisabled();
  fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Leer'}});
  fireEvent.click(screen.getByText('Gratitud',{exact:false}).closest('summary'));
@@ -124,12 +130,14 @@ test('journal write failure is visible beside the save button and draft survives
  savePlannerJournal.mockRejectedValueOnce({code:'permission-denied'});
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  openPlannerSection('Diario');
+ await unlockJournal();
  fireEvent.change(screen.getByLabelText('Notas del día'),{target:{value:'No perder'}});
  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
  expect(await screen.findByRole('alert')).toHaveTextContent('Firestore rechazó');
  expect(screen.getByLabelText('Notas del día')).toHaveValue('No perder');
  fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
  openPlannerSection('Diario');
+ await unlockJournal();
  expect(screen.getByLabelText('Notas del día')).toHaveValue('No perder');
  fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
  await screen.findByText('Guardado',{exact:true});
@@ -139,6 +147,7 @@ test('pending journal shows confirmation wait, blocks duplicate writes, and does
  savePlannerJournal.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  openPlannerSection('Diario');
+ await unlockJournal();
  fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Caminar'}});
  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
  expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
@@ -146,6 +155,7 @@ test('pending journal shows confirmation wait, blocks duplicate writes, and does
  expect(screen.queryByText('Guardado',{exact:true})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
  openPlannerSection('Diario');
+ await unlockJournal();
  expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
  expect(savePlannerJournal).toHaveBeenCalledTimes(1);
  complete();await screen.findByText('Guardado',{exact:true});
@@ -289,16 +299,21 @@ test('journal navigation crosses months, shows saved entries and retains separat
  expect(screen.queryByRole('button',{name:'Nueva tarea'})).not.toBeInTheDocument();
  const picker=screen.getByLabelText('Fecha del diario');
  expect(picker).toHaveValue('2026-12-01');
+ await unlockJournal();
  fireEvent.change(screen.getByLabelText('Notas del día'),{target:{value:'Mi borrador'}});
  fireEvent.click(screen.getByRole('button',{name:'Día anterior'}));
  expect(picker).toHaveValue('2026-11-30');
+ await unlockJournal();
  expect(screen.getByLabelText('Notas del día')).toHaveValue('Noviembre');
  fireEvent.click(screen.getByRole('button',{name:'Día siguiente'}));
+ await unlockJournal();
  expect(screen.getByLabelText('Notas del día')).toHaveValue('Mi borrador');
  fireEvent.click(screen.getByRole('button',{name:/Abrir entrada del .*2 de diciembre de 2026/}));
  expect(picker).toHaveValue('2026-12-02');
+ await unlockJournal();
  expect(screen.getByLabelText('Notas del día')).toHaveValue('Diciembre');
  fireEvent.change(picker,{target:{value:'2026-12-01'}});
+ await unlockJournal();
  expect(screen.getByLabelText('Notas del día')).toHaveValue('Mi borrador');
  expect(savePlannerJournal).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
@@ -380,4 +395,49 @@ test('an existing event can be marked important without creating a duplicate',as
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Marcar importante'}));
  await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','trip',{type:'countdown'},'event'));
+});
+
+async function unlockJournal(){
+ const input=await screen.findByLabelText('PIN del diario');
+ fireEvent.change(input,{target:{value:'123456'}});
+ fireEvent.click(screen.getByRole('button',{name:'Desbloquear entrada'}));
+ await screen.findByLabelText('Notas del día');
+}
+test('journal requires PIN before rendering saved content, wrong PIN does not unlock, and manual lock hides it',async()=>{
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({'2026-12-01':{journal:{intention:'Secreto',gratitude:['','',''],entry:'Entrada privada'}}});return ()=>{};});
+ render(<MemoryRouter initialEntries={['/organizacion?tab=journal&day=2026-12-01']}><PersonalPlanner/></MemoryRouter>);
+ const input=await screen.findByLabelText('PIN del diario');
+ expect(screen.queryByLabelText('Notas del día')).not.toBeInTheDocument();
+ expect(screen.queryByDisplayValue('Entrada privada')).not.toBeInTheDocument();
+ fireEvent.change(input,{target:{value:'000000'}});
+ fireEvent.click(screen.getByRole('button',{name:'Desbloquear entrada'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('PIN incorrecto');
+ expect(screen.queryByLabelText('Notas del día')).not.toBeInTheDocument();
+ await unlockJournal();
+ expect(screen.getByLabelText('Notas del día')).toHaveValue('Entrada privada');
+ fireEvent.click(screen.getByRole('button',{name:'Bloquear diario'}));
+ expect(screen.queryByLabelText('Notas del día')).not.toBeInTheDocument();
+});
+test('first journal visit requires confirmed PIN and successful save',async()=>{
+ loadJournalPin.mockResolvedValueOnce(null);
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ openPlannerSection('Diario');
+ fireEvent.change(await screen.findByLabelText('Nuevo PIN'),{target:{value:'123456'}});
+ fireEvent.change(screen.getByLabelText('Confirmar PIN'),{target:{value:'654321'}});
+ fireEvent.click(screen.getByRole('button',{name:'Crear PIN'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Los PIN no coinciden');
+ expect(createJournalPin).not.toHaveBeenCalled();
+ fireEvent.change(screen.getByLabelText('Confirmar PIN'),{target:{value:'123456'}});
+ fireEvent.click(screen.getByRole('button',{name:'Crear PIN'}));
+ await screen.findByLabelText('Notas del día');
+ expect(createJournalPin).toHaveBeenCalledWith('qa','123456');
+});
+test('journal protection read failure does not reveal existing entries',async()=>{
+ loadJournalPin.mockRejectedValueOnce(Error('permission-denied'));
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ openPlannerSection('Diario');
+ expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos verificar');
+ expect(screen.queryByLabelText('Notas del día')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
+ await unlockJournal();
 });
