@@ -82,7 +82,7 @@ export default function PlannerJournal({journal,day,days,onSelect,surface,field,
  const words=draft.entry.trim()?draft.entry.trim().split(/\s+/).length:0;
  return <div className="mx-auto w-full max-w-3xl space-y-4" id="planner-journal">
   <section className={surface}>
-   <div className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400"><FiLock aria-hidden="true"/> Tu espacio privado</span><InfoTooltip compact label="Privacidad del diario" content="Privado en tu cuenta. No se comparte con Lita." placement="bottom" isInteractive={false}/></div>
+   <div className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400"><FiLock aria-hidden="true"/> Tu espacio privado</span><InfoTooltip compact label="Privacidad del diario" content="El PIN oculta las entradas en LTC. Los datos de Firebase no están cifrados por el PIN. El diario no se comparte con Lita." placement="bottom" isInteractive={false}/></div>
    <form className="mt-4 space-y-5" onSubmit={e=>{e.preventDefault();save();}}>
     <div>
      <label htmlFor="journal-entry" className="block text-xl font-semibold text-slate-900 dark:text-slate-100">Escribí sobre tu día</label>
