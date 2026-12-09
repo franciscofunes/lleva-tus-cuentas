@@ -6,11 +6,11 @@ import PersonalPlanner from './PersonalPlanner';
 import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem,toggleHabit} from '../services/personalPlannerService';
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
-import {loadHabitChallengePreference,saveHabitChallengePreference,watchHabitProgress} from '../services/habitChallengeService';
+import {loadHabitChallengePreference,saveHabitChallengePreference,watchHabitProgress,loadHabitEvolution} from '../services/habitChallengeService';
 import {loadJournalPin,verifyJournalPin,createJournalPin} from '../services/journalPinService';
 jest.mock('../services/journalPinService',()=>({loadJournalPin:jest.fn(),verifyJournalPin:jest.fn(),createJournalPin:jest.fn()}));
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
-jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),watchHabitProgress:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
+jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),watchHabitProgress:jest.fn(),loadHabitEvolution:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
 jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/>);
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
 jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
@@ -450,4 +450,16 @@ test('habit evolution is visible with synced XP and an optional achievement disc
  expect(within(panel).getByText('Nivel 2 · Exploración')).toBeInTheDocument();
  fireEvent.click(within(panel).getByRole('button',{name:/Logros/}));
  expect(within(panel).getByText('Primer paso')).toBeInTheDocument();
+});
+
+test('progress recovers via authenticated Lita endpoint and shows confirmed receipt history',async()=>{
+ watchHabitProgress.mockImplementation((uid,next,fail)=>{fail({code:'permission-denied'});return ()=>{};});
+ const progress={xp:20,completed:2,weekly:0};
+ loadHabitEvolution.mockImplementation(async(uid,history)=>history?{progress,awards:[{habitId:'learn',day:'2026-12-09',frequency:'daily',xp:10,base:10,bonus:0}]}:{progress});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=await screen.findByRole('region',{name:'Lita · Evolución'});
+ await within(panel).findByText('20 XP');
+ fireEvent.click(within(panel).getByRole('button',{name:'Ver mis puntos'}));
+ expect(await within(panel).findByText('+10 XP')).toBeInTheDocument();
+ expect(loadHabitEvolution).toHaveBeenCalledWith('qa',true,expect.anything());
 });
