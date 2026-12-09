@@ -2,12 +2,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import React, { useEffect, useRef } from 'react';
 import { IoMdClose } from 'react-icons/io';
 
-const GenericModal = ({ show, component: Component, closeModal, dialogLabel, mobileFullScreen = false, ...props }) => {
+const GenericModal = ({ show, component: Component, closeModal, dialogLabel, mobileFullScreen = false, compact = false, closeDisabled = false, ...props }) => {
+	const compactLayout = compact && !mobileFullScreen;
 	const content = React.isValidElement(Component) ? Component : <Component {...props} />;
 	const dialogRef = useRef(null);
 	const closeButtonRef = useRef(null);
 	const closeHandlerRef = useRef(closeModal);
-	useEffect(() => { closeHandlerRef.current = closeModal; }, [closeModal]);
+	useEffect(() => { closeHandlerRef.current = closeDisabled ? undefined : closeModal; }, [closeModal, closeDisabled]);
 
 	useEffect(() => {
 		if (!show) return undefined;
@@ -63,7 +64,7 @@ const GenericModal = ({ show, component: Component, closeModal, dialogLabel, mob
 		<AnimatePresence>
 			{show && (
 				<motion.div
-					className={'fixed inset-0 z-[90] overflow-hidden overscroll-contain '+(mobileFullScreen?'p-0 sm:p-6':'p-2 sm:p-6')}
+					className={'fixed inset-0 z-[90] overflow-hidden overscroll-contain '+(mobileFullScreen || compactLayout?'p-0 sm:p-6':'p-2 sm:p-6')}
 					initial={{ opacity: 0 }}
 					animate={{ opacity: 1 }}
 					exit={{ opacity: 0 }}
@@ -73,18 +74,19 @@ const GenericModal = ({ show, component: Component, closeModal, dialogLabel, mob
 						type='button'
 						className='fixed inset-0 cursor-default bg-slate-950/70 backdrop-blur-[1px]'
 						onClick={closeModal}
+						disabled={closeDisabled}
 						aria-label='Cerrar modal'
 						tabIndex={-1}
 					/>
 
-					<div className='relative flex h-full min-h-0 items-center justify-center'>
+					<div className={'relative flex h-full min-h-0 justify-center '+(compactLayout?'items-end sm:items-center':'items-center')}>
 						<motion.div
 							ref={dialogRef}
 							role='dialog'
 							tabIndex={-1}
 							aria-modal='true'
 							aria-label={dialogLabel}
-							className={'relative flex w-full max-w-2xl flex-col overflow-hidden border border-violet-500/70 bg-white text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white sm:max-h-[calc(100dvh-3rem)] '+(mobileFullScreen?'h-[100dvh] max-h-[100dvh] rounded-none sm:h-auto sm:rounded-2xl':'h-auto max-h-[calc(100svh-1rem)] rounded-2xl')}
+							className={'relative flex w-full max-w-2xl flex-col overflow-hidden border border-violet-500/70 bg-white text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white sm:max-h-[calc(100dvh-3rem)] '+(mobileFullScreen?'h-[100dvh] max-h-[100dvh] rounded-none sm:h-auto sm:rounded-2xl':compactLayout?'h-auto max-h-[90dvh] rounded-t-2xl border-b-0 sm:rounded-2xl sm:border-b':'h-auto max-h-[calc(100svh-1rem)] rounded-2xl')}
 							initial={{ opacity: 0, y: 24, scale: 0.98 }}
 							animate={{ opacity: 1, y: 0, scale: 1 }}
 							exit={{ opacity: 0, y: 24, scale: 0.98 }}
@@ -96,6 +98,7 @@ const GenericModal = ({ show, component: Component, closeModal, dialogLabel, mob
 									ref={closeButtonRef}
 									className='inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-600 shadow-sm transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:border-slate-700 dark:bg-slate-800/95 dark:text-white dark:hover:bg-slate-700'
 									onClick={closeModal}
+									disabled={closeDisabled}
 									aria-label='Cerrar'
 								>
 									<IoMdClose size={22} />
@@ -103,7 +106,7 @@ const GenericModal = ({ show, component: Component, closeModal, dialogLabel, mob
 							</div>
 
 							<div
-								className='min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pt-16 sm:px-6 sm:pt-6'
+								className={'min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 sm:px-6 '+(compactLayout?'pt-4 sm:pt-5':'pt-16 sm:pt-6')}
 								style={{
 									WebkitOverflowScrolling: 'touch',
 									paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))',

@@ -80,3 +80,20 @@ test('only an explicitly requested screenshot modal uses the whole phone viewpor
   expect(dialog).toHaveClass('h-[100dvh]','max-h-[100dvh]','rounded-none','sm:rounded-2xl');
   expect(screen.getByRole('button',{name:'Cerrar'})).toBeInTheDocument();
 });
+
+test('compact modal fits its content and preserves the shared close control',()=>{
+ render(<GenericModal show compact dialogLabel='Cierre compacto' component={<h2>Cierre compacto</h2>} closeModal={jest.fn()}/>);
+ const dialog=screen.getByRole('dialog',{name:'Cierre compacto'});
+ expect(dialog).toHaveClass('h-auto','max-h-[90dvh]','rounded-t-2xl');
+ expect(dialog).not.toHaveClass('h-[100dvh]');
+ expect(dialog.parentElement).toHaveClass('items-end','sm:items-center');
+ expect(screen.getByRole('button',{name:'Cerrar'})).toBeEnabled();
+});
+test('busy compact modal prevents dismissal via Escape and close buttons',()=>{
+ const close=jest.fn();
+ render(<GenericModal show compact closeDisabled dialogLabel='Cierre ocupado' component={<h2>Cierre ocupado</h2>} closeModal={close}/>);
+ expect(screen.getByRole('button',{name:'Cerrar'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Cerrar modal'})).toBeDisabled();
+ fireEvent.keyDown(document,{key:'Escape'});
+ expect(close).not.toHaveBeenCalled();
+});
