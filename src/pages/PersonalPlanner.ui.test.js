@@ -6,11 +6,11 @@ import PersonalPlanner from './PersonalPlanner';
 import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem,toggleHabit} from '../services/personalPlannerService';
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
-import {loadHabitChallengePreference,saveHabitChallengePreference} from '../services/habitChallengeService';
+import {loadHabitChallengePreference,saveHabitChallengePreference,watchHabitProgress} from '../services/habitChallengeService';
 import {loadJournalPin,verifyJournalPin,createJournalPin} from '../services/journalPinService';
 jest.mock('../services/journalPinService',()=>({loadJournalPin:jest.fn(),verifyJournalPin:jest.fn(),createJournalPin:jest.fn()}));
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
-jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
+jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),watchHabitProgress:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
 jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/>);
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
 jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
@@ -18,6 +18,7 @@ jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn
 jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn(),toggleHabit:jest.fn()}));
 beforeEach(()=>{
  queryMonthlyGoalFlow.mockReset();
+ watchHabitProgress.mockImplementation((uid,next)=>{next({xp:65,completed:5,weekly:0});return ()=>{};});
  loadJournalPin.mockResolvedValue({version:1,salt:'a'.repeat(32),verifier:'b'.repeat(64)});
  verifyJournalPin.mockImplementation(async(uid,pin)=>pin==='123456');
  createJournalPin.mockResolvedValue({version:1,salt:'a'.repeat(32),verifier:'b'.repeat(64)});
@@ -440,4 +441,13 @@ test('journal protection read failure does not reveal existing entries',async()=
  expect(screen.queryByLabelText('Notas del día')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
  await unlockJournal();
+});
+
+test('habit evolution is visible with synced XP and an optional achievement disclosure',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=await screen.findByRole('region',{name:'Lita · Evolución'});
+ expect(within(panel).getByText('65 XP')).toBeInTheDocument();
+ expect(within(panel).getByText('Nivel 2 · Exploración')).toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:/Logros/}));
+ expect(within(panel).getByText('Primer paso')).toBeInTheDocument();
 });

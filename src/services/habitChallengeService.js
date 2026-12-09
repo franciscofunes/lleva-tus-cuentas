@@ -35,3 +35,8 @@ export async function saveHabitChallengePreference(uid,habitId,pref){
  const value={mode:pref.mode,frequency:pref.frequency};
  await preferenceRef(uid,habitId).set(value);current(uid);writeHabitChallengePreference(uid,habitId,value);return value;
 }
+
+export function watchHabitProgress(uid,next,fail){
+ current(uid);
+ return firestore.collection('users').doc(uid).collection('plannerHabitProgress').doc('summary').onSnapshot(snap=>{try{current(uid);next(snap.exists?snap.data():{xp:0,completed:0,weekly:0});}catch(error){fail(error);}},fail);
+}

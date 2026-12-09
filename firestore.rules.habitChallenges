@@ -35,3 +35,13 @@ match /users/{uid}/plannerHabitChallengePreferences/{habitId} {
     && request.resource.data.mode in ['off','auto','quiz','reflection','action']
     && request.resource.data.frequency in ['daily','weekly'];
 }
+
+// Lita writes these with server IAM. Never allow client writes, including overlapping wildcard grants.
+match /users/{uid}/plannerHabitProgress/{documentId} {
+  allow read: if request.auth != null && request.auth.uid == uid && documentId == 'summary';
+  allow create, update, delete: if false;
+}
+match /users/{uid}/plannerHabitAwards/{awardId} {
+  allow read: if request.auth != null && request.auth.uid == uid;
+  allow create, update, delete: if false;
+}
