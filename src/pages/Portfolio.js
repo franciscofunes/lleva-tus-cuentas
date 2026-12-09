@@ -23,6 +23,8 @@ import { parsePortfolioMarkdown } from '../utils/portfolioMarkdown';
 import { preparePortfolioOcrText } from '../utils/localPortfolioOcr';
 import { preparePortfolioExport, buildPortfolioLlmMarkdown } from '../utils/portfolioExport';
 import PortfolioExportReady from '../components/PortfolioExportReady';
+import PortfolioBulkClose from '../components/PortfolioBulkClose';
+import { FaRegCalendarCheck } from 'react-icons/fa';
 import { auditPortfolioEarnings } from '../utils/portfolioEarningsAudit';
 import { sortedAccountSnapshots, summarizeAccountActivity } from '../utils/portfolioAccountActivity';
 import { formattedPublishedReturn, parsePublishedReturn, publishedReturnTone, summarizePublishedReturns } from '../utils/portfolioPublishedReturns';
@@ -178,6 +180,7 @@ function Portfolio() {
 	const [positionsLoaded, setPositionsLoaded] = useState(false);
 	const [snapshotsLoaded, setSnapshotsLoaded] = useState(false);
 	const [showForm, setShowForm] = useState(false);
+	const [showBulkClose, setShowBulkClose] = useState(false);
 	const [showLita, setShowLita] = useState(false);
 	const [markdownImport, setMarkdownImport] = useState('');
 	const [showMarkdownImport, setShowMarkdownImport] = useState(false);
@@ -822,7 +825,8 @@ function Portfolio() {
 					className='min-w-0 lg:col-span-2 lg:row-span-2'
 					contentClassName='space-y-3'
 				>
-						<ScreenshotImportShortcut
+						<button type='button' className='inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-violet-500 bg-white px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 dark:bg-slate-900 dark:text-violet-200 sm:w-auto' disabled={!positions.length} onClick={()=>{if(hideValues){toast.info('Mostrá los importes del Portfolio para revisar los cierres.');return;}setShowBulkClose(true);}}><FaRegCalendarCheck aria-hidden='true'/> Cierre mensual masivo</button>
+					<ScreenshotImportShortcut
 							title='Importar captura de inversión'
 							description='Elegí qué posición actualizar o creá una nueva. La captura se lee en tu dispositivo y los cambios requieren confirmación.'
 							actionLabel='Importar captura'
@@ -1128,6 +1132,7 @@ function Portfolio() {
 					primaryMessage='Posición'
 					isModalOpen={
 						showForm ||
+						showBulkClose ||
 						showLita ||
 						Boolean(verifyTarget) ||
 						Boolean(rateTarget) ||
@@ -1136,6 +1141,7 @@ function Portfolio() {
 				/>
 			)}
 
+			{showBulkClose && !hideValues && <PortfolioBulkClose key={user.uid} uid={user.uid} onClose={()=>setShowBulkClose(false)}/>}
 			<PortfolioExportReady prepared={preparedPortfolioExport} onClose={clearPreparedPortfolioExport} />
 
 			{showLita && (

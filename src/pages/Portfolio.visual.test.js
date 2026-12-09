@@ -38,6 +38,10 @@ jest.mock('../utils/portfolioExport', () => ({
   preparePortfolioExport:jest.fn(),buildPortfolioLlmMarkdown:jest.fn(),
 }));
 jest.mock('../services/portfolioService', () => ({
+  loadPortfolioBulkCloseData:jest.fn(),
+  savePortfolioReconciliation:jest.fn(),
+  registerReconciliationTransaction:jest.fn(),
+  isCompletedPortfolioMonth:jest.fn(month=>month<'2026-12'),
   subscribePortfolioPositions:jest.fn(),
   subscribePortfolioSnapshots:jest.fn(),
   reorderPortfolioPositions:jest.fn(),
@@ -364,4 +368,28 @@ test('Charts and tools have their own mobile gap and remain separate collapsible
   expect(tools).toHaveAttribute('aria-label','Métricas y exportaciones');
   expect(within(tools).getByRole('heading', { name: 'Métricas y exportaciones' })).toBeInTheDocument();
   expect(screen.getByRole('button',{name:/Gráficos/})).toHaveAttribute('aria-expanded');
+});
+
+test('bulk closing selects multiple investments, excludes FCI and retries only failures',async()=>{
+ const second={...fixtures[0],id:'second',name:'Otra inversión',currency:'ARS'};
+ const data={positions:[...fixtures,second],snapshots:[{id:'a',positionId:fixtures[0].id,capturedAt:new Date(2026,10,15),changeType:'earning',confirmedEarning:5},{id:'b',positionId:second.id,capturedAt:new Date(2026,10,15),changeType:'earning',confirmedEarning:20},{id:'c',positionId:fixtures[1].id,capturedAt:new Date(2026,10,15),changeType:'earning',confirmedEarning:30}],reconciliations:[]};
+ service.isCompletedPortfolioMonth.mockImplementation(month=>month<'2026-12');
+ service.loadPortfolioBulkCloseData.mockResolvedValue(data);
+ service.savePortfolioReconciliation.mockImplementation(async(uid,p)=>{if(p.id==='second')throw Error('offline');});
+ mount();await getWorkspace();
+ fireEvent.click(screen.getByRole('button',{name:'Cierre mensual masivo'}));
+ const dialog=await screen.findByRole('dialog',{name:'Cierre mensual masivo'});
+ const select=await within(dialog).findByLabelText('Seleccionar todos (2)');
+ expect(within(dialog).queryByText('Fondo de prueba')).not.toBeInTheDocument();
+ fireEvent.click(select);
+ expect(service.savePortfolioReconciliation).not.toHaveBeenCalled();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar 2 meses'}));
+ await within(dialog).findByText('1 completados · 1 pendientes');
+ expect(service.savePortfolioReconciliation).toHaveBeenCalledTimes(2);
+ expect(service.registerReconciliationTransaction).not.toHaveBeenCalled();
+ service.savePortfolioReconciliation.mockResolvedValue(undefined);
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar 1 mes'}));
+ await within(dialog).findByText('1 completados · 0 pendientes');
+ expect(service.savePortfolioReconciliation).toHaveBeenCalledTimes(3);
+ expect(service.savePortfolioReconciliation).toHaveBeenLastCalledWith(mockUid,expect.objectContaining({id:'second'}),'2026-11',expect.any(Array),{createOnly:true});
 });

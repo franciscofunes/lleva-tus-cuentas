@@ -143,3 +143,16 @@ test('already-registered transaction remains idempotent without another income',
   expect(firestore.runTransaction).toHaveBeenCalledTimes(1);
   expect(docs.size).toBe(1);
 });
+
+test('bulk create-only does not overwrite an existing pending close',async()=>{
+ const id='position-1_2026-10',before={...reconciliationData,month:'2026-10',transactionId:null};
+ docs.set(pathFor('portfolioReconciliations',id),before);
+ await expect(savePortfolioReconciliation('user-1',{id:'position-1',name:'Example',currency:'USD'},'2026-10',[],{createOnly:true})).rejects.toThrow(/ya existe/);
+ expect(docs.get(pathFor('portfolioReconciliations',id))).toEqual(before);
+});
+test('bulk registration refuses amount changed since review',async()=>{
+ const id='position-1_2026-10';
+ docs.set(pathFor('portfolioReconciliations',id),{...reconciliationData,month:'2026-10',transactionId:null,amount:12});
+ await expect(registerReconciliationTransaction('user-1',{id,...reconciliationData,month:'2026-10'},{requireReviewedAmount:true})).rejects.toThrow(/cambió/);
+ expect(docs.size).toBe(1);
+});

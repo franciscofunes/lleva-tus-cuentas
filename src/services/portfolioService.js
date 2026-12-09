@@ -219,7 +219,7 @@ export const isCompletedPortfolioMonth = (month, today = new Date()) => {
 	return month < currentMonth;
 };
 
-export const savePortfolioReconciliation = (userId, position, month, snapshotRows) => {
+export const savePortfolioReconciliation = (userId, position, month, snapshotRows, { createOnly = false } = {}) => {
 	if (!isCompletedPortfolioMonth(month)) throw new Error('Esperá a que termine el mes para cerrarlo.');
 	const earningRows = snapshotRows.filter((row) => row.changeType === 'earning');
 	const amount = earningRows.reduce((sum, row) => sum + Number(row.confirmedEarning ?? row.observedEarning ?? 0), 0);
@@ -232,6 +232,7 @@ export const savePortfolioReconciliation = (userId, position, month, snapshotRow
 		if (previous?.transactionId) {
 			throw new Error('Este mes ya está registrado. Primero reabrí el cierre para corregirlo.');
 		}
+		if (createOnly && previous) throw new Error('Este cierre ya existe. Actualizá la lista.');
 		transaction.set(reconciliationRef, {
 			positionId: position.id,
 			institution: position.institution,
@@ -287,13 +288,14 @@ export const reopenPortfolioReconciliation = (userId, reconciliation) => {
 	});
 };
 
-export const registerReconciliationTransaction = async (userId, reconciliation) => {
+export const registerReconciliationTransaction = async (userId, reconciliation, { requireReviewedAmount = false } = {}) => {
 	const reconciliationRef = reconciliations(userId).doc(reconciliation.id);
 	return firestore.runTransaction(async (transaction) => {
 		const fresh = await transaction.get(reconciliationRef);
 		if (!fresh.exists) throw new Error('El cierre mensual ya no existe.');
 		const data = fresh.data();
 		if (data.transactionId) return { transactionId: data.transactionId, alreadyRegistered: true };
+		if (requireReviewedAmount && (Number(data.amount)!==Number(reconciliation.amount) || data.currency!==reconciliation.currency || data.month!==reconciliation.month || data.positionId!==reconciliation.positionId)) throw new Error('El cierre cambió. Actualizá la lista.');
 		if (!isCompletedPortfolioMonth(data.month)) throw new Error('Esperá a que termine el mes para registrar su rendimiento.');
 		if (!Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) throw new Error('El cierre no tiene un rendimiento positivo para registrar.');
 		const expenseRef = firestore.collection('users').doc(userId).collection('expenses').doc();
@@ -315,3 +317,12 @@ export const registerReconciliationTransaction = async (userId, reconciliation) 
 		return { transactionId: expenseRef.id, alreadyRegistered: false };
 	});
 };
+
+// Read only on demand; do not use cached/offline valuations for financial closing.
+export async function loadPortfolioBulkCloseData(userId) {
+ if (!userId) throw new Error('Sesión inválida.');
+ const sources = [positions(userId), snapshots(userId), reconciliations(userId)];
+ const [p,s,r] = await Promise.all(sources.map(ref=>ref.get({source:'server'})));
+ const rows = result => result.docs.map(doc=>({...doc.data(),id:doc.id}));
+ return {positions:rows(p),snapshots:rows(s),reconciliations:rows(r)};
+}
