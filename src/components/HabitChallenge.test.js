@@ -14,7 +14,7 @@ beforeEach(()=>{
 });
 const view=()=>render(<HabitChallenge uid="qa" habit={habit} day={day} completed onClose={jest.fn()} field="" primary="" secondary=""/>);
 test('explicit consent, generation and model feedback, without automatic calls',async()=>{
- requestHabitChallenge.mockResolvedValueOnce(question).mockResolvedValueOnce({...question,answer:'Aprendí Redis',feedback:'Buen ejemplo. Probá explicarlo.'});
+ requestHabitChallenge.mockResolvedValueOnce(question).mockResolvedValueOnce({...question,answer:'Aprendí Redis',feedback:'Buen ejemplo. Probá explicarlo.',award:{xp:15,base:10,bonus:5}});
  view();expect(requestHabitChallenge).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('checkbox'));
  await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
@@ -22,7 +22,9 @@ test('explicit consent, generation and model feedback, without automatic calls',
  fireEvent.change(screen.getByLabelText('Tu respuesta'),{target:{value:'Aprendí Redis'}});
  fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));
  await screen.findByText('Buen ejemplo. Probá explicarlo.');
- expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Aprendí Redis',useHistory:true}),expect.anything());
+ expect(screen.getByText('+15 XP')).toBeInTheDocument();
+ expect(screen.getByText('10 XP de participación · 5 XP de aprendizaje')).toBeInTheDocument();
+ expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Aprendí Redis',useHistory:true,gamify:true}),expect.anything());
 });
 test('history loads only on demand and no model call is required',async()=>{
  loadHabitChallengeHistory.mockResolvedValue([{...question,id:'a',day}]);view();
