@@ -393,3 +393,21 @@ test('bulk closing selects multiple investments, excludes FCI and retries only f
  expect(service.savePortfolioReconciliation).toHaveBeenCalledTimes(3);
  expect(service.savePortfolioReconciliation).toHaveBeenLastCalledWith(mockUid,expect.objectContaining({id:'second'}),'2026-11',expect.any(Array),{createOnly:true});
 });
+
+test('one pending close uses compact controls without redundant filters or zero-action labels',async()=>{
+ service.isCompletedPortfolioMonth.mockImplementation(month=>month<'2026-12');
+ service.loadPortfolioBulkCloseData.mockResolvedValue({positions:fixtures,snapshots:[{id:'a',positionId:fixtures[0].id,capturedAt:new Date(2026,10,15),changeType:'earning',confirmedEarning:3.64}],reconciliations:[]});
+ mount();await getWorkspace();
+ fireEvent.click(screen.getByRole('button',{name:'Cierre mensual masivo'}));
+ const dialog=await screen.findByRole('dialog',{name:'Cierre mensual masivo'});
+ await within(dialog).findByText('1 cierre pendiente');
+ expect(within(dialog).queryByLabelText('Mes')).not.toBeInTheDocument();
+ expect(within(dialog).queryByLabelText('Inversión')).not.toBeInTheDocument();
+ expect(within(dialog).queryByRole('button',{name:'Cerrar ventana'})).not.toBeInTheDocument();
+ expect(within(dialog).getByText('1 rendimiento verificado')).toBeInTheDocument();
+ expect(within(dialog).getByRole('button',{name:'Seleccioná un cierre'})).toBeDisabled();
+ fireEvent.click(within(dialog).getByRole('checkbox'));
+ expect(within(dialog).getByRole('button',{name:'Cerrar 1 mes'})).toBeEnabled();
+ expect(service.savePortfolioReconciliation).not.toHaveBeenCalled();
+ expect(within(dialog).getByTestId('bulk-close-actions')).toHaveClass('sticky','bottom-0');
+});

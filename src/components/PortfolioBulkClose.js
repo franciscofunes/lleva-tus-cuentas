@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {FaRegCalendarCheck} from 'react-icons/fa';
+import {FaRegCalendarCheck,FaSyncAlt} from 'react-icons/fa';
 import GenericModal from './GenericModal';
 import {loadPortfolioBulkCloseData,savePortfolioReconciliation,registerReconciliationTransaction} from '../services/portfolioService';
 import {buildBulkCloseRows,sameBulkCloseRow,bulkCurrencyTotals} from '../utils/portfolioBulkClose';
@@ -27,6 +27,10 @@ export default function PortfolioBulkClose({uid,onClose}) {
  const picked=visible.filter(row=>selected.includes(row.id));
  const totals=bulkCurrencyTotals(picked);
  const allSelected=visible.length>0&&picked.length===visible.length;
+ const selectAllRef=useRef(null);
+ useEffect(()=>{if(selectAllRef.current)selectAllRef.current.indeterminate=picked.length>0&&!allSelected;},[picked.length,allSelected]);
+ const showMonth=months.length>1||month!=='all';
+ const showInvestment=investments.length>1||investment!=='all';
  const changeMode=value=>{setMode(value);setMonth('all');setInvestment('all');setSelected([]);setOutcome(null);};
  const refresh=()=>{setSelected([]);setOutcome(null);setMonth('all');setInvestment('all');setRevision(n=>n+1);};
  const close=()=>{if(!lock.current)onClose();};
@@ -65,29 +69,43 @@ export default function PortfolioBulkClose({uid,onClose}) {
    if(active.current)setOutcome({succeeded:0,failed:picked.map(row=>({id:row.id,label:row.position.name+' · '+monthLabel(row.month),message:'No se pudo verificar el estado en Firebase. Reintentá.'}))});
   }finally{lock.current=false;if(active.current){setBusy(false);setProgress(null);}}
  };
- return <GenericModal show dialogLabel="Cierre mensual masivo" mobileFullScreen closeModal={close} component={
-  <div className="min-w-0 space-y-4 text-slate-900 dark:text-slate-50">
-   <div className="pr-10"><div className="mb-2 flex items-center gap-2 text-violet-700 dark:text-violet-300"><FaRegCalendarCheck aria-hidden="true"/><span className="text-xs font-semibold uppercase tracking-wide">Portfolio</span></div><h2 className="text-xl font-bold">Cierre mensual masivo</h2><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Seleccioná inversiones y meses para consolidar rendimientos ya verificados.</p></div>
+ return <GenericModal show dialogLabel="Cierre mensual masivo" compact closeDisabled={busy} closeModal={close} component={
+  <div className="min-w-0 space-y-3 text-slate-900 dark:text-slate-50" data-testid="bulk-close-content">
+   <div className="flex min-h-[44px] items-center gap-2 pr-14">
+    <FaRegCalendarCheck className="shrink-0 text-violet-700 dark:text-violet-300" aria-hidden="true"/>
+    <h2 className="min-w-0 text-lg font-bold leading-snug">Cierre mensual masivo</h2>
+   </div>
    {loadError?<div className="space-y-2"><p role="alert">No se pudo cargar la información desde Firebase.</p><button type="button" className={secondary} onClick={refresh}>Reintentar</button></div>:!data?<p role="status" className="py-6 text-sm">Cargando cierres…</p>:<>
-    <div role="group" aria-label="Operación" className="grid grid-cols-2 gap-2">{[['close','Cerrar meses'],['register','Registrar cierres']].map(([id,label])=><button key={id} type="button" disabled={busy} aria-pressed={mode===id} className={mode===id?primary:secondary} onClick={()=>changeMode(id)}>{label}</button>)}</div>
-    <p className="text-xs text-slate-600 dark:text-slate-300">{mode==='close'?'Solo meses terminados con rendimientos clasificados. No modifica saldos ni crea transacciones.':'Registra solo cierres positivos ya guardados. Cada cierre crea su propio ingreso, sin duplicados.'} Los FCI/NAV no se incluyen.</p>
-    <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
-     <label className="min-w-0 text-sm font-semibold">Mes<select className="portfolio-input mt-1" disabled={busy} value={month} onChange={e=>{setMonth(e.target.value);setSelected([]);}}><option value="all">Todos los meses</option>{months.map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
-     <label className="min-w-0 text-sm font-semibold">Inversión<select className="portfolio-input mt-1" disabled={busy} value={investment} onChange={e=>{setInvestment(e.target.value);setSelected([]);}}><option value="all">Todas las inversiones</option>{investments.map(p=><option key={p.id} value={p.id}>{p.name} · {p.institution}</option>)}</select></label>
+    <div role="group" aria-label="Operación" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+     {[['close','Cerrar meses'],['register','Registrar cierres']].map(([id,label])=><button key={id} type="button" disabled={busy} aria-pressed={mode===id} className={'flex min-h-[44px] min-w-0 items-center justify-center rounded-lg px-2 py-2 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 '+(mode===id?'bg-white text-violet-700 shadow-sm dark:bg-violet-500/20 dark:text-violet-200':'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700')} onClick={()=>changeMode(id)}>{label}</button>)}
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-2"><label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={allSelected} disabled={busy||!visible.length} onChange={()=>setSelected(allSelected?[]:visible.map(row=>row.id))}/>Seleccionar todos ({visible.length})</label><button type="button" className={secondary} disabled={busy} onClick={refresh}>Actualizar lista</button></div>
-    {!visible.length&&<p className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">No hay cierres pendientes para estos filtros.</p>}
-    <div className="space-y-2">{visible.map(row=><label key={row.id} className="flex min-h-[44px] min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/70">
-     <input type="checkbox" className="mt-1 shrink-0" checked={selected.includes(row.id)} disabled={busy} onChange={()=>setSelected(old=>old.includes(row.id)?old.filter(id=>id!==row.id):[...old,row.id])}/>
-     <span className="min-w-0 flex-1"><span className="block break-words font-semibold">{row.position.name}</span><span className="block break-words text-xs text-slate-600 dark:text-slate-300">{row.position.institution} · {monthLabel(row.month)}</span><span className="mt-1 block break-words text-sm font-semibold tabular-nums">{money(row.amount,row.currency)}</span><span className="block text-xs text-slate-600 dark:text-slate-300">{mode==='close'?row.rows.length+' rendimientos verificados':'Cierre guardado'}</span></span>
+    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{mode==='close'?'Consolida rendimientos verificados de meses terminados, sin modificar saldos ni crear transacciones.':'Registra cada cierre positivo como un ingreso, sin duplicados.'} Los FCI/NAV no se incluyen.</p>
+    {(showMonth||showInvestment)&&<div className={'grid min-w-0 gap-2 '+(showMonth&&showInvestment?'grid-cols-2':'grid-cols-1')}>
+     {showMonth&&<label className="min-w-0 text-xs font-semibold text-slate-700 dark:text-slate-300">Mes<select className="portfolio-input mt-1 w-full min-w-0" disabled={busy} value={month} onChange={e=>{setMonth(e.target.value);setSelected([]);}}><option value="all">Todos los meses</option>{months.map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>}
+     {showInvestment&&<label className="min-w-0 text-xs font-semibold text-slate-700 dark:text-slate-300">Inversión<select className="portfolio-input mt-1 w-full min-w-0" disabled={busy} value={investment} onChange={e=>{setInvestment(e.target.value);setSelected([]);}}><option value="all">Todas las inversiones</option>{investments.map(p=><option key={p.id} value={p.id}>{p.name} · {p.institution}</option>)}</select></label>}
+    </div>}
+    <div className="flex min-h-[44px] items-center justify-between gap-2">
+     {visible.length>1?<label className="flex min-h-[44px] min-w-0 items-center gap-2 text-sm font-semibold"><input ref={selectAllRef} type="checkbox" className="h-4 w-4 shrink-0 accent-violet-600 focus-visible:ring-2 focus-visible:ring-violet-500" checked={allSelected} disabled={busy} onChange={()=>setSelected(allSelected?[]:visible.map(row=>row.id))}/>Seleccionar todos ({visible.length})</label>:<p className="text-sm font-semibold">{visible.length===1?'1 cierre pendiente':'Sin cierres pendientes'}</p>}
+     <button type="button" aria-label="Actualizar lista" title="Actualizar lista" className={secondary+' h-11 w-11 shrink-0 px-0'} disabled={busy} onClick={refresh}><FaSyncAlt aria-hidden="true"/></button>
+    </div>
+    {!visible.length&&<p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">No hay cierres pendientes para estos filtros.</p>}
+    <div className="space-y-2">{visible.map(row=><label key={row.id} className={'flex min-h-[44px] min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors '+(selected.includes(row.id)?'border-violet-500 bg-violet-50 dark:bg-violet-500/10':'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60')}>
+     <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-violet-600 focus-visible:ring-2 focus-visible:ring-violet-500" checked={selected.includes(row.id)} disabled={busy} onChange={()=>setSelected(old=>old.includes(row.id)?old.filter(id=>id!==row.id):[...old,row.id])}/>
+     <span className="min-w-0 flex-1">
+      <span className="block break-words text-sm font-semibold leading-snug">{row.position.name}</span>
+      <span className="mt-0.5 block break-words text-xs text-slate-600 dark:text-slate-300">{row.position.institution} · {monthLabel(row.month)}</span>
+      <span className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+       <span className="text-xs text-slate-600 dark:text-slate-300">{mode==='close'?row.rows.length+(row.rows.length===1?' rendimiento verificado':' rendimientos verificados'):'Cierre guardado'}</span>
+       <span className="max-w-full break-words text-sm font-bold tabular-nums">{money(row.amount,row.currency)}</span>
+      </span>
+     </span>
     </label>)}</div>
-    {outcome&&<div role="status" className="space-y-1 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><p className="font-semibold">{outcome.succeeded} completados · {outcome.failed.length} pendientes</p>{outcome.failed.map(row=><p key={row.id} className="break-words text-rose-700 dark:text-rose-300">{row.label}: {row.message}</p>)}{mode==='close'&&outcome.succeeded>0&&<button className={secondary} type="button" onClick={()=>changeMode('register')}>Ver cierres para registrar</button>}</div>}
-    <div className="sticky bottom-0 space-y-2 border-t border-slate-200 bg-white/95 py-3 dark:border-slate-700 dark:bg-slate-900/95">
-     <p aria-live="polite" className="text-sm font-semibold">{picked.length} seleccionados</p>
-     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">{Object.entries(totals).map(([currency,amount])=><span key={currency}>{money(amount,currency)}</span>)}</div>
+    {outcome&&<div role="status" className="space-y-1 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><p className="font-semibold">{outcome.succeeded} completados · {outcome.failed.length} pendientes</p>{outcome.failed.map(row=><p key={row.id} className="break-words text-rose-700 dark:text-rose-300">{row.label}: {row.message}</p>)}{mode==='close'&&outcome.succeeded>0&&<button className={secondary} type="button" disabled={busy} onClick={()=>changeMode('register')}>Ver cierres para registrar</button>}</div>}
+    {visible.length>0&&<div className="sticky bottom-0 space-y-2 border-t border-slate-200 bg-white pt-3 dark:border-slate-700 dark:bg-slate-900" data-testid="bulk-close-actions">
+     <div className="flex flex-wrap items-baseline justify-between gap-2"><p aria-live="polite" className="text-xs font-semibold text-slate-600 dark:text-slate-300">{picked.length?picked.length+(picked.length===1?' cierre seleccionado':' cierres seleccionados'):'Seleccioná los cierres'}</p><div className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-bold tabular-nums">{Object.entries(totals).map(([currency,amount])=><span key={currency} className="break-all">{money(amount,currency)}</span>)}</div></div>
      {progress&&<p role="status" className="text-sm">Procesando {progress.done} de {progress.total}…</p>}
-     <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} disabled={busy} onClick={close}>Cerrar ventana</button><button type="button" className={primary} disabled={busy||!picked.length} onClick={submit}>{busy?'Guardando…':(mode==='close'?'Cerrar ':'Registrar ')+picked.length+' '+(picked.length===1?'mes':'meses')}</button></div>
-    </div>
+     <button type="button" className={primary+' w-full'} disabled={busy||!picked.length} onClick={submit}>{busy?'Guardando…':!picked.length?'Seleccioná un cierre':(mode==='close'?'Cerrar ':'Registrar ')+picked.length+' '+(picked.length===1?'mes':'meses')}</button>
+    </div>}
    </>}
   </div>
  }/>;
