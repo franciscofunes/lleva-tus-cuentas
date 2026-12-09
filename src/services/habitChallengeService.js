@@ -38,5 +38,16 @@ export async function saveHabitChallengePreference(uid,habitId,pref){
 
 export function watchHabitProgress(uid,next,fail){
  current(uid);
- return firestore.collection('users').doc(uid).collection('plannerHabitProgress').doc('summary').onSnapshot(snap=>{try{current(uid);next(snap.exists?snap.data():{xp:0,completed:0,weekly:0});}catch(error){fail(error);}},fail);
+ return firestore.collection('users').doc(uid).collection('plannerHabitProgress').doc('summary').onSnapshot({includeMetadataChanges:true},snap=>{try{current(uid);if(snap.metadata?.fromCache)return;next(snap.exists?snap.data():{xp:0,completed:0,weekly:0});}catch(error){fail(error);}},fail);
+}
+
+export async function loadHabitEvolution(uid,includeHistory=false,signal){
+ const token=await current(uid).getIdToken();
+ if(signal?.aborted)throw new DOMException('Cancelado','AbortError');
+ const base=process.env.NODE_ENV==='development'?LITA_CHAT_LOCALHOST:LITA_CHAT_VERCEL_URL;
+ const response=await fetch(new URL('/api/ltc/habit-progress',base).toString(),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({includeHistory}),cache:'no-store',signal});
+ const data=await response.json().catch(()=>({}));current(uid);
+ if(signal?.aborted)throw new DOMException('Cancelado','AbortError');
+ if(!response.ok||!data.progress||!['xp','completed','weekly'].every(k=>Number.isSafeInteger(data.progress[k])&&data.progress[k]>=0)||(includeHistory&&!Array.isArray(data.awards)))throw Error(data.error||'No se pudo consultar tu progreso.');
+ return data;
 }
