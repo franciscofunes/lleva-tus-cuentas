@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {FiStar,FiCheckCircle,FiClock} from 'react-icons/fi';
 import GenericModal from './GenericModal';
+import {validChallengeAward} from '../utils/habitEvolution';
 import {readHabitChallengePreference} from '../utils/habitChallengePreferences';
 import {requestHabitChallenge,loadHabitChallengeHistory,loadHabitChallengePreference,saveHabitChallengePreference} from '../services/habitChallengeService';
 export default function HabitChallenge({uid,habit,day,completed,onClose,field,primary,secondary}){
@@ -16,9 +17,9 @@ export default function HabitChallenge({uid,habit,day,completed,onClose,field,pr
   if(lock.current||prefBusy||!consent||!completed||pref.mode==='off')return;
   lock.current=true;setBusy(true);setError('');
   const abort=new AbortController();controller.current=abort;
-  const timer=setTimeout(()=>abort.abort(),27000);
+  const timer=setTimeout(()=>abort.abort(),55000);
   try{
-   const result=await requestHabitChallenge(uid,{action,useHistory:true,habitId:habit.id,title:habit.title,day,mode:challenge?.mode||pref.mode,frequency:challenge?.frequency||pref.frequency,...(action==='evaluate'?{answer:answer.trim()}: {})},abort.signal);
+   const result=await requestHabitChallenge(uid,{action,useHistory:true,gamify:true,habitId:habit.id,title:habit.title,day,mode:challenge?.mode||pref.mode,frequency:challenge?.frequency||pref.frequency,...(action==='evaluate'?{answer:answer.trim()}: {})},abort.signal);
    if(live.current){setChallenge(result);setAnswer(result.answer||'');setHistory(null);}
   }catch(e){if(live.current)setError(e.name==='AbortError'?'La consulta demoró demasiado. Podés volver a abrirla.':e.message||'No se pudo consultar a Lita.');}
   finally{clearTimeout(timer);lock.current=false;if(live.current)setBusy(false);}
@@ -37,14 +38,14 @@ export default function HabitChallenge({uid,habit,day,completed,onClose,field,pr
   {completed&&<p className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400"><FiCheckCircle aria-hidden="true"/> Hábito completado</p>}
   {!completed&&<p className="text-sm text-slate-600 dark:text-slate-300">Completá el hábito para responder un desafío.</p>}
   {completed&&pref.mode!=='off'&&!challenge&&<>
-   <p className="text-sm text-slate-600 dark:text-slate-300">{pref.frequency==='weekly'?'Una reflexión semanal sobre lo que aprendiste.':'Una pregunta para repasar o reflexionar sobre lo que hiciste.'} Es opcional.</p>
-   <label className="flex min-h-11 items-start gap-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-violet-600" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>Acepto enviar el nombre del hábito, mi respuesta y fragmentos de desafíos anteriores de este mismo hábito a Lita y su proveedor de IA. Se guardará el desafío en mi cuenta. No se comparte mi diario ni mis finanzas.</label>
+   <p className="text-sm text-slate-600 dark:text-slate-300">{pref.frequency==='weekly'?'Una reflexión semanal sobre lo que aprendiste.':'Una pregunta para repasar o reflexionar sobre lo que hiciste.'} Es opcional. Al completar un nuevo desafío ganás 10 XP; los quizzes de conocimientos pueden sumar hasta 10 XP adicionales.</p>
+   <label className="flex min-h-11 items-start gap-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-violet-600" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>Acepto enviar el nombre del hábito, mi respuesta y fragmentos de desafíos anteriores de este mismo hábito a Lita y su proveedor de IA. Se guardará el desafío y su progreso en mi cuenta. No se comparte mi diario ni mis finanzas.</label>
    <button type="button" className={primary+' w-full'} disabled={busy||prefBusy||!consent} onClick={()=>send('open')}>Abrir desafío</button>
   </>}
   {challenge&&<div className="space-y-3">
    <h3 className="text-lg font-semibold leading-relaxed">{challenge.question}</h3>
    <label className="block text-sm font-medium">Tu respuesta<textarea className={field+' mt-1 resize-y'} rows={4} maxLength={2000} value={answer} disabled={busy||!!challenge.feedback} onChange={e=>setAnswer(e.target.value)} placeholder="Contame con tus propias palabras…"/></label>
-   {challenge.feedback?<section className="rounded-xl border border-slate-200 p-3 dark:border-slate-700"><h4 className="text-sm font-semibold text-violet-700 dark:text-violet-300">Devolución de Lita</h4><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{challenge.feedback}</p><p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Generada por IA; puede equivocarse.</p></section>:<button type="button" className={primary+' w-full'} disabled={busy||!answer.trim()||!consent} onClick={()=>send('evaluate')}>Recibir devolución</button>}
+   {challenge.feedback?<section className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">{validChallengeAward(challenge.award)&&<div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-violet-50 p-3 dark:bg-violet-500/10"><div><p className="flex items-center gap-1 text-sm font-semibold text-violet-700 dark:text-violet-300"><FiStar aria-hidden="true"/> Recompensa del desafío</p><p className="text-xs text-slate-600 dark:text-slate-300">{challenge.award.base} XP de participación{challenge.award.bonus>0?' · '+challenge.award.bonus+' XP de aprendizaje':''}</p></div><strong className="text-lg tabular-nums text-violet-700 dark:text-violet-300">+{challenge.award.xp} XP</strong></div>}{challenge.award===null&&<p className="mb-2 text-xs text-slate-600 dark:text-slate-300">Este desafío no tiene XP adicionales. No se duplican recompensas ni se puntúa el historial anterior.</p>}<h4 className="text-sm font-semibold text-violet-700 dark:text-violet-300">Devolución de Lita</h4><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{challenge.feedback}</p><p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Generada por IA; puede equivocarse.</p></section>:<button type="button" className={primary+' w-full'} disabled={busy||!answer.trim()||!consent} onClick={()=>send('evaluate')}>Recibir devolución</button>}
   </div>}
   {prefBusy&&<p role="status" className="text-xs text-slate-500">Sincronizando preferencias…</p>}
   {prefError&&<p role="alert" className="text-sm text-red-700 dark:text-red-300">{prefError}</p>}
