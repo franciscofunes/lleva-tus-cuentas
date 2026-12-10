@@ -6,7 +6,7 @@ import PushSettings from './PushSettings';
 import {pushSupport,getLocalPushDevice,enablePush,requestPush,disablePush} from '../services/pushService';
 jest.mock('react-redux',()=>({useSelector:selector=>selector({auth:{user:{uid:'a'}}})}));
 jest.mock('../services/pushService',()=>({pushSupport:jest.fn(),getLocalPushDevice:jest.fn(),enablePush:jest.fn(),requestPush:jest.fn(),disablePush:jest.fn()}));
-beforeEach(()=>{jest.clearAllMocks();pushSupport.mockResolvedValue('ready');getLocalPushDevice.mockReturnValue(null);});
+beforeEach(()=>{localStorage.clear();jest.clearAllMocks();pushSupport.mockResolvedValue('ready');getLocalPushDevice.mockReturnValue(null);});
 test('permission and registration only follow explicit action, test is not a delivery claim',async()=>{
  enablePush.mockResolvedValue({deviceId:'a'.repeat(64)});
  requestPush.mockResolvedValue({accepted:true});
@@ -39,4 +39,31 @@ test('background quote AI is separate opt-in and clearing quote removes consent'
  fireEvent.click(screen.getByRole('checkbox',{name:'Personalizar con Lita'}));
  const enable=screen.getByRole('button',{name:'Activar notificaciones'});await waitFor(()=>expect(enable).toBeEnabled());fireEvent.click(enable);
  await waitFor(()=>expect(enablePush).toHaveBeenCalledWith('a',expect.objectContaining({quote:true,quotePersonalize:true})));
+});
+
+test('unconfigured push still saves quote preferences locally across remount without requesting permission',async()=>{
+ pushSupport.mockResolvedValue('unconfigured');
+ const first=render(<MemoryRouter><PushSettings/></MemoryRouter>);
+ await screen.findByText(/Falta configurar la clave web/);
+ fireEvent.click(screen.getByRole('checkbox',{name:'Frase del día'}));
+ fireEvent.click(screen.getByRole('checkbox',{name:'Personalizar con Lita'}));
+ expect(screen.getByText('Tenés cambios sin guardar.')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Guardar preferencias'}));
+ await screen.findByText(/Preferencias guardadas en este navegador/);
+ expect(enablePush).not.toHaveBeenCalled();expect(requestPush).not.toHaveBeenCalled();
+ first.unmount();render(<MemoryRouter><PushSettings/></MemoryRouter>);
+ expect(screen.getByRole('checkbox',{name:'Frase del día'})).toBeChecked();
+ expect(screen.getByRole('checkbox',{name:'Personalizar con Lita'})).toBeChecked();
+});
+test('registered device can save server preferences without VAPID or re-registering',async()=>{
+ const deviceId='a'.repeat(64);
+ pushSupport.mockResolvedValue('unconfigured');getLocalPushDevice.mockReturnValue(deviceId);
+ requestPush.mockImplementation(async(uid,body)=>body.action==='status'?{preferences:{tasks:true,habits:true,finance:true,quote:true,quotePersonalize:true}}:{preferences:body.preferences});
+ render(<MemoryRouter><PushSettings/></MemoryRouter>);
+ await waitFor(()=>expect(screen.getByRole('checkbox',{name:'Personalizar con Lita'})).toBeChecked());
+ fireEvent.click(screen.getByRole('checkbox',{name:'Frase del día'}));
+ fireEvent.click(screen.getByRole('button',{name:'Guardar preferencias'}));
+ await screen.findByText('Preferencias guardadas en el dispositivo registrado.');
+ expect(requestPush).toHaveBeenCalledWith('a',{action:'preferences',deviceId,preferences:{tasks:true,habits:true,finance:true,quote:false,quotePersonalize:false}});
+ expect(enablePush).not.toHaveBeenCalled();
 });

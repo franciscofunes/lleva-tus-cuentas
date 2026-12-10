@@ -1,4 +1,4 @@
-import {DEFAULT_PUSH_PREFERENCES,pushNotification,validDeviceId,validVapidKey,pushWorkerUrl,storedDevice,pushDeviceKey,safePushRoute} from './pushNotifications';
+import {DEFAULT_PUSH_PREFERENCES,pushNotification,validDeviceId,validVapidKey,pushWorkerUrl,storedDevice,pushDeviceKey,safePushRoute,readPushPreferences,writePushPreferences,normalizePushPreferences} from './pushNotifications';
 test('worker only accepts fixed generic notification and fixed route',()=>{
  expect(pushNotification('arbitrary')).toBeNull();
  expect(pushNotification('test').options.data.route).toBe('/notificaciones');
@@ -31,4 +31,14 @@ test('daily quote payload is bounded and cannot override navigation or other not
  expect(pushNotification('quote','a'.repeat(181)).options.body).not.toContain('a'.repeat(181));
  expect(pushNotification('finance',phrase).options.body).not.toBe(phrase);
  expect(DEFAULT_PUSH_PREFERENCES.quotePersonalize).toBe(false);
+});
+
+test('local preferences are per account and quote consent is cleared when quote is off',()=>{
+ localStorage.clear();
+ expect(writePushPreferences('a',{quote:true,quotePersonalize:true})).toBe(true);
+ expect(readPushPreferences('a').quotePersonalize).toBe(true);
+ expect(readPushPreferences('b').quotePersonalize).toBe(false);
+ expect(normalizePushPreferences({quote:false,quotePersonalize:true}).quotePersonalize).toBe(false);
+ expect(normalizePushPreferences({quote:'yes'}).quote).toBe(false);
+ localStorage.clear();
 });

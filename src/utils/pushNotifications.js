@@ -33,3 +33,19 @@ export function pushNotification(kind,quoteText){
  const safeQuote=kind==='quote'&&typeof quoteText==='string'&&quoteText.length>=20&&quoteText.length<=180&&!/[\r\n<>{}\x00-\x1f]/.test(quoteText)&&!/https?:|www\.|[\d@]|^\s*[-*#]/i.test(quoteText)?quoteText:null;
  return {title,options:{body:safeQuote||body,icon:'/icon-192.png',tag:'ltc-push-'+kind,data:{route}}};
 }
+
+export const pushPreferencesKey=uid=>'ltc:push:preferences:'+uid;
+export function normalizePushPreferences(value){
+ const result={...DEFAULT_PUSH_PREFERENCES};
+ for(const key of Object.keys(result))if(typeof value?.[key]==='boolean')result[key]=value[key];
+ if(!result.quote)result.quotePersonalize=false;
+ return result;
+}
+export function readPushPreferences(uid){
+ try{return normalizePushPreferences(JSON.parse(localStorage.getItem(pushPreferencesKey(uid))||'null'));}
+ catch{return {...DEFAULT_PUSH_PREFERENCES};}
+}
+export function writePushPreferences(uid,value){
+ try{localStorage.setItem(pushPreferencesKey(uid),JSON.stringify(normalizePushPreferences(value)));return true;}
+ catch{return false;}
+}
