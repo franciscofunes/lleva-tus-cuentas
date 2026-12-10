@@ -66,3 +66,6 @@ Opt in to Frase del día per device; independent Personalizar con Lita enables b
 
 ## Independent preferences and activation
 Device settings distinguish browser subscription activation from preference saving. Unregistered users can save choices in localStorage scoped by account/browser even when VAPID is missing, without sending a request or granting permission. Registered users save via the authenticated Lita `preferences` action (no token rotation); success only after server confirmation. Disabling quote clears background personalization. The Home quote preference is separate. Deploy Lita PR #62 before this client; configure the public VAPID key in LTC Vercel Production and rebuild. Actual delivery requires the FCM API IAM role and configured dispatch schedule. No new Firestore rules.
+
+## Test feedback and delivery diagnosis
+The test action shows pending, error or FCM acceptance immediately beside the button. While the app is open, the real Firebase foreground callback can additionally confirm browser receipt and whether the notification display request succeeded. This does not prove the OS displayed a banner, and a background receipt is not confirmed by the open screen. The network call is bounded at 35 seconds. Expired registrations allow explicit reactivation. Requires Lita diagnostic PR #63 for detailed FCM errors; no new rules.

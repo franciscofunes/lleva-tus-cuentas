@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {render,screen,fireEvent,waitFor,act} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PushSettings from './PushSettings';
 import {pushSupport,getLocalPushDevice,enablePush,requestPush,disablePush} from '../services/pushService';
@@ -66,4 +66,25 @@ test('registered device can save server preferences without VAPID or re-register
  await screen.findByText('Preferencias guardadas en el dispositivo registrado.');
  expect(requestPush).toHaveBeenCalledWith('a',{action:'preferences',deviceId,preferences:{tasks:true,habits:true,finance:true,quote:false,quotePersonalize:false}});
  expect(enablePush).not.toHaveBeenCalled();
+});
+
+test('test feedback appears next to the action and separates acceptance from browser receipt',async()=>{
+ getLocalPushDevice.mockReturnValue('a'.repeat(64));
+ requestPush.mockImplementation(async(uid,body)=>body.action==='status'?{preferences:{tasks:true,habits:true,finance:true,quote:false}}:{accepted:true});
+ render(<MemoryRouter><PushSettings/></MemoryRouter>);
+ const button=screen.getByRole('button',{name:'Enviar prueba'});
+ await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);
+ await screen.findByText('Firebase aceptó la prueba.');
+ expect(screen.getByText(/Recepción aún no confirmada/)).toBeInTheDocument();
+ act(()=>window.dispatchEvent(new CustomEvent('ltc:push:test-received',{detail:{displayed:false}})));
+ expect(screen.getByText(/El navegador recibió la prueba, pero/)).toBeInTheDocument();
+});
+test('failed push test exposes the specific server error without claiming delivery',async()=>{
+ getLocalPushDevice.mockReturnValue('a'.repeat(64));
+ requestPush.mockImplementation(async(uid,body)=>{if(body.action==='status')return {preferences:{tasks:true,habits:true,finance:true,quote:false}};throw Error('Falta permiso FCM');});
+ render(<MemoryRouter><PushSettings/></MemoryRouter>);
+ const button=screen.getByRole('button',{name:'Enviar prueba'});
+ await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);
+ expect(await screen.findByRole('alert')).toHaveTextContent('Falta permiso FCM');
+ expect(screen.queryByText('Firebase aceptó la prueba.')).not.toBeInTheDocument();
 });
