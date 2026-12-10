@@ -49,3 +49,6 @@ export function writePushPreferences(uid,value){
  try{localStorage.setItem(pushPreferencesKey(uid),JSON.stringify(normalizePushPreferences(value)));return true;}
  catch{return false;}
 }
+
+// Same-origin UI event emitted only by the actual FCM foreground handler.
+export const PUSH_TEST_RECEIVED_EVENT='ltc:push:test-received';

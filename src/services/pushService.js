@@ -2,7 +2,7 @@ import {getApp} from 'firebase/app';
 import {getMessaging,getToken,deleteToken,isSupported,onMessage} from 'firebase/messaging';
 import config,{auth} from '../shared/config/firebase/firebase.config';
 import {LITA_CHAT_LOCALHOST,LITA_CHAT_VERCEL_URL} from '../shared/constants/urls.const';
-import {browserPushAvailable,pushWorkerUrl,validVapidKey,validDeviceId,pushDeviceKey,PUSH_OWNER_KEY,storedDevice,pushNotification} from '../utils/pushNotifications';
+import {browserPushAvailable,pushWorkerUrl,validVapidKey,validDeviceId,pushDeviceKey,PUSH_OWNER_KEY,storedDevice,pushNotification,PUSH_TEST_RECEIVED_EVENT} from '../utils/pushNotifications';
 const vapidKey=(process.env.REACT_APP_FCM_VAPID_KEY||'').trim();
 const storage=()=>{try{return localStorage;}catch{return null;}};
 export const getLocalPushDevice=uid=>storedDevice(storage(),uid);
@@ -24,8 +24,13 @@ export async function requestPush(uid,body){
  const token=await user.getIdToken();
  if(auth.currentUser?.uid!==uid)throw Error('Sesión inválida.');
  const base=process.env.NODE_ENV==='development'?LITA_CHAT_LOCALHOST:LITA_CHAT_VERCEL_URL;
- const response=await fetch(new URL('/api/ltc/push',base).toString(),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
- const data=await response.json().catch(()=>({}));
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),35000);
+ let response,data;
+ try{
+  response=await fetch(new URL('/api/ltc/push',base).toString(),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:controller.signal});
+  data=await response.json().catch(()=>({}));
+ }catch{throw Error('No pudimos conectar con Lita. Revisá tu conexión y reintentá.');}
+ finally{clearTimeout(timer);}
  if(auth.currentUser?.uid!==uid)throw Error('Sesión inválida.');
  if(!response.ok){const error=Error(typeof data.error==='string'?data.error:'Notificaciones no disponibles.');error.status=response.status;throw error;}
  return data;
@@ -65,10 +70,17 @@ export async function attachForegroundPush(){
  const messaging=getMessaging(getApp());
  return onMessage(messaging,async payload=>{
   const message=pushNotification(payload?.data?.kind,payload?.data?.text);
-  if(!message||Notification.permission!=='granted')return;
+  if(!message)return;
+  let displayed=false;
   try{
-   const registration=await navigator.serviceWorker.getRegistration('/');
-   if(registration?.active&&new URL(registration.active.scriptURL).pathname==='/ltc-push-sw.js')await registration.showNotification(message.title,message.options);
+   if(Notification.permission==='granted'){
+    const registration=await navigator.serviceWorker.getRegistration('/');
+    if(registration?.active&&new URL(registration.active.scriptURL).pathname==='/ltc-push-sw.js'){
+     await registration.showNotification(message.title,message.options);
+     displayed=true;
+    }
+   }
   }catch{/* do not log tokens or payloads */}
+  if(payload?.data?.kind==='test')window.dispatchEvent(new CustomEvent(PUSH_TEST_RECEIVED_EVENT,{detail:{displayed}}));
  });
 }
