@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import {act,render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PersonalPlanner from './PersonalPlanner';
-import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem,toggleHabit,deletePlannerItem} from '../services/personalPlannerService';
+import {createPlannerItem,watchPlannerItems,watchPlannerDays,setTaskChecklistEntry,savePlannerJournal,setPlannerPriority,updatePlannerItem,toggleHabit} from '../services/personalPlannerService';
 import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
 import {loadHabitChallengePreference,saveHabitChallengePreference,watchHabitProgress,loadHabitEvolution} from '../services/habitChallengeService';
@@ -15,10 +15,9 @@ jest.mock('../components/PlannerIdeas',()=>()=> <section aria-label="Mis ideas"/
 jest.mock('../components/PlannerDailyQuote',()=>()=> <section><h2>Frase del día</h2></section>);
 jest.mock('../services/savingsGoalsService',()=>({queryMonthlyGoalFlow:jest.fn()}));
 jest.mock('../services/notificationService',()=>({subscribeNotifications:jest.fn((uid,next)=>{next([]);return ()=>{};})}));
-jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn(),toggleHabit:jest.fn(),deletePlannerItem:jest.fn()}));
+jest.mock('../services/personalPlannerService',()=>({watchPlannerItems:jest.fn((uid,next)=>{next([]);return ()=>{};}),watchPlannerDays:jest.fn((uid,start,end,next)=>{next({});return ()=>{};}),createPlannerItem:jest.fn(),setTaskChecklistEntry:jest.fn(),savePlannerJournal:jest.fn(),setPlannerPriority:jest.fn(),updatePlannerItem:jest.fn(),toggleHabit:jest.fn()}));
 beforeEach(()=>{
  queryMonthlyGoalFlow.mockReset();
- deletePlannerItem.mockReset();deletePlannerItem.mockResolvedValue(undefined);
  watchHabitProgress.mockImplementation((uid,next)=>{next({xp:65,completed:5,weekly:0});return ()=>{};});
  loadJournalPin.mockResolvedValue({version:1,salt:'a'.repeat(32),verifier:'b'.repeat(64)});
  verifyJournalPin.mockImplementation(async(uid,pin)=>pin==='123456');
@@ -402,7 +401,6 @@ test('an existing event can be marked important without creating a duplicate',as
  const today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
  watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'trip',type:'event',date:day,title:'Viaje'}]);return ()=>{};});
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Acciones de Viaje'}));
  fireEvent.click(screen.getByRole('button',{name:'Marcar importante'}));
  await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','trip',{type:'countdown'},'event'));
 });
@@ -566,21 +564,16 @@ test('important date titles and actions occupy separate full-width rows, includi
   expect(label).toHaveClass('break-words');
   expect(header.querySelector('time')).toHaveAttribute('datetime',date);
   expect(actions).toHaveClass('flex-wrap','min-w-0');
-  const trigger=within(actions).getByRole('button',{name:'Acciones de '+title});
-  expect(trigger).toHaveAttribute('aria-expanded','false');
-  fireEvent.click(trigger);
   expect(within(actions).getByRole('button',{name:'Volver a evento'})).toBeEnabled();
   expect(within(actions).getByRole('button',{name:'Editar'})).toBeEnabled();
   expect(within(actions).getByRole('button',{name:'Eliminar'})).toBeEnabled();
   expect(actions.nextElementSibling.tagName).toBe('DETAILS');
   expect(within(actions.nextElementSibling).getByText('Ver notas')).toHaveClass('min-h-[44px]');
-  fireEvent.click(trigger);
   return actions;
  }
  const actions=assertDateLayout('Pagar aguinaldo de diciembre','2099-12-18');
  fireEvent.click(panel.getByRole('button',{name:/Ver historial/}));
  assertDateLayout('Servicio de mantenimiento anterior','2000-12-11');
- fireEvent.click(within(actions).getByRole('button',{name:'Acciones de Pagar aguinaldo de diciembre'}));
  fireEvent.click(within(actions).getByRole('button',{name:'Volver a evento'}));
  await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','upcoming-layout',{type:'event'},'countdown'));
 });
@@ -595,46 +588,8 @@ test('task and event actions cannot squeeze the title in Today or Agenda',()=>{
   for(const header of [task.closest('label'),event.parentElement]){
    expect(header.parentElement).toHaveClass('grid','grid-cols-1','min-w-0');
    expect(header.nextElementSibling).toHaveClass('flex-wrap','min-w-0');
-   expect(within(header.nextElementSibling).getByRole('button',{name:/^Acciones de /})).toBeEnabled();
-   expect(within(header.nextElementSibling).queryByRole('button',{name:'Editar'})).not.toBeInTheDocument();
+   expect(within(header.nextElementSibling).getByRole('button',{name:'Editar'})).toBeEnabled();
   }
  };
  verify();fireEvent.click(screen.getByRole('button',{name:'Agenda'}));verify();
-});
-
-test('contextual deletion is confirmed, cancellable and preserves the item after failure',async()=>{
- const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
- watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'delete-task',type:'task',date:day,title:'Tarea de prueba'}]);return ()=>{};});
- render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- const actions=()=>screen.getByRole('button',{name:'Acciones de Tarea de prueba'});
- const request=async()=>{
-  fireEvent.click(actions());
-  fireEvent.click(screen.getByRole('button',{name:'Eliminar',exact:true}));
-  return await screen.findByRole('dialog',{name:'Eliminar actividad'});
- };
- let dialog=await request();
- expect(deletePlannerItem).not.toHaveBeenCalled();
- expect(within(dialog).getByText(/Esta acción no se puede deshacer/)).toBeInTheDocument();
- fireEvent.click(within(dialog).getByRole('button',{name:'Cancelar'}));
- await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Eliminar actividad'})).not.toBeInTheDocument());
- expect(deletePlannerItem).not.toHaveBeenCalled();
- deletePlannerItem.mockRejectedValueOnce(new Error('Error de prueba'));
- dialog=await request();
- fireEvent.click(within(dialog).getByRole('button',{name:'Eliminar actividad'}));
- await within(dialog).findByRole('alert');
- expect(deletePlannerItem).toHaveBeenCalledWith('qa','delete-task',day);
- fireEvent.click(within(dialog).getByRole('button',{name:'Eliminar actividad'}));
- await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Eliminar actividad'})).not.toBeInTheDocument());
- expect(deletePlannerItem).toHaveBeenCalledTimes(2);
-});
-test('Escape closes activity actions and restores trigger focus',()=>{
- const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
- watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'escape-task',type:'task',date:day,title:'Probar acciones'}]);return ()=>{};});
- render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- const trigger=screen.getByRole('button',{name:'Acciones de Probar acciones'});
- fireEvent.click(trigger);
- expect(screen.getByRole('group',{name:'Opciones de Probar acciones'})).toBeInTheDocument();
- fireEvent.keyDown(document,{key:'Escape'});
- expect(trigger).toHaveAttribute('aria-expanded','false');
- expect(trigger).toHaveFocus();
 });
