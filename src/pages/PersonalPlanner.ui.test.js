@@ -77,6 +77,8 @@ test('shopping task saves optional notes and all checklist items including unsub
  openQuickAction('Nueva tarea');
  const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Hacer compras'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar notas'}));
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar lista'}));
  fireEvent.change(within(dialog).getByLabelText(/Descripción \/ notas/),{target:{value:'Pasar por el supermercado'}});
  const input=within(dialog).getByLabelText('Nuevo elemento de lista');
  fireEvent.change(input,{target:{value:'Leche'}});fireEvent.click(within(dialog).getByRole('button',{name:'Agregar',exact:true}));
@@ -258,7 +260,7 @@ test('month calendar uses one accessible icon per activity category and preserve
  expect(busyDay.querySelectorAll('svg')).toHaveLength(3);
  Array.from(busyDay.querySelectorAll('svg')).forEach(icon=>expect(icon).toHaveClass('text-white'));
  expect(screen.getByText('Comprar pan')).toBeInTheDocument();
- expect(screen.getByText(/Reunión · Evento/)).toBeInTheDocument();
+ expect(within(screen.getByRole('region',{name:'Eventos',exact:true})).getByText('Reunión')).toBeInTheDocument();
  expect(screen.getByRole('link',{name:'Pagar internet'})).toBeInTheDocument();
  const emptyDay=screen.getByRole('button',{name:/13 de diciembre de 2026: Sin tareas, eventos ni vencimientos/});
  expect(emptyDay).toHaveTextContent(/^13$/);
@@ -358,7 +360,7 @@ test('reminder view supports deep links and completes an existing task without a
 
 function openQuickAction(name){
  fireEvent.click(screen.getByRole('button',{name:'Abrir acciones rápidas'}));
- fireEvent.click(within(document.getElementById('ltc-floating-actions')).getByRole('button',{name:new RegExp('^'+name)}));
+ fireEvent.click(within(document.getElementById('ltc-floating-actions')).getByText(name,{exact:true}).closest('button'));
 }
 function openPlannerSection(name){
  const direct=screen.queryByRole('button',{name,exact:true});
@@ -506,4 +508,36 @@ test('past important dates remain available in a collapsed history',()=>{
  expect(screen.queryByText('Viaje anterior')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:/Ver historial/}));
  expect(screen.getByText('Viaje anterior')).toBeInTheDocument();
+});
+
+test('task form starts compact and optional values survive closing their sections',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ openQuickAction('Nueva tarea');
+ const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
+ expect(within(dialog).getByLabelText('Título')).toBeVisible();
+ expect(within(dialog).getByLabelText('Descripción / notas')).not.toBeVisible();
+ expect(within(dialog).getByLabelText('Nuevo elemento de lista')).not.toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar notas'}));
+ fireEvent.change(within(dialog).getByLabelText('Descripción / notas'),{target:{value:'Detalles'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Ocultar notas'}));
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Comprar'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar tarea'}));
+ await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({title:'Comprar',notes:'Detalles'})));
+});
+test('same activity groups appear in Today and Agenda with reminders distinguished from tasks',()=>{
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'task',type:'task',date:day,title:'Comprar pan'},{id:'reminder',type:'task',date:day,title:'Llamar',remind:true,time:'09:00'},{id:'event',type:'event',date:day,title:'Reunión'},{id:'count',type:'countdown',date:day,title:'Viaje'}]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const verify=()=>{
+  expect(within(screen.getByRole('region',{name:'Tareas',exact:true})).getByText('Comprar pan')).toBeVisible();
+  expect(within(screen.getByRole('region',{name:'Recordatorios',exact:true})).getByText('Llamar')).toBeVisible();
+  expect(within(screen.getByRole('region',{name:'Eventos',exact:true})).getByText('Reunión')).toBeVisible();
+ };
+ verify();fireEvent.click(screen.getByRole('button',{name:'Agenda'}));verify();
+});
+test('recurring task is a direct floating menu action',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ openQuickAction('Nueva tarea recurrente');
+ const dialog=await screen.findByRole('dialog',{name:'Nueva tarea recurrente'});
+ expect(within(dialog).getByText('Días programados')).toBeVisible();
 });
