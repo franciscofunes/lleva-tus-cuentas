@@ -8,8 +8,8 @@ export default function PlannerReminders({items,today,surface,busy,onToggle,acti
  const groups=classicReminderGroups(items,today);
  const pending=groups.overdue.length+groups.today.length+groups.upcoming.length;
  const rows=values=>values.map(item=><div key={item.id} className="min-w-0 space-y-2 border-b border-slate-200 py-3 last:border-b-0 dark:border-slate-700">
-  <div className="flex min-w-0 flex-wrap items-center gap-2">
-   <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3"><input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-600" checked={!!item.done} disabled={busy} onChange={()=>onToggle(item)}/><span className="min-w-0"><span className={'block break-words text-sm font-semibold '+(item.done?'line-through text-slate-500 dark:text-slate-400':'')}>{item.title}</span><span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{formatDate(item.date,today)} · {item.time||'09:00'}</span></span></label>
+  <div className="grid min-w-0 grid-cols-1 gap-2">
+   <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3"><input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-600" checked={!!item.done} disabled={busy} onChange={()=>onToggle(item)}/><span className="min-w-0 flex-1"><span className={'block break-words text-sm font-semibold '+(item.done?'line-through text-slate-500 dark:text-slate-400':'')}>{item.title}</span><span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{formatDate(item.date,today)} · {item.time||'09:00'}</span></span></label>
    {actions(item)}
   </div>{details(item)}
  </div>);
