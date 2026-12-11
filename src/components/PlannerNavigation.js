@@ -39,10 +39,10 @@ export default function PlannerNavigation({destinations,active,onSelect}){
  return <nav ref={nav} aria-label="Secciones de tu agenda" className="relative min-w-0">
   <div className="flex min-w-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800/70">
    {shown.map(entry=>item(entry))}
-   {!wide&&<button ref={trigger} type="button" aria-expanded={open} aria-controls="planner-more-sections" aria-label={activeExtra?'Más secciones, actual: '+activeExtra[1]:'Más secciones'} className={base+' '+compact+' '+(activeExtra?selected:idle)} onClick={()=>setOpen(value=>!value)}><FaChevronDown aria-hidden="true" className={'h-4 w-4 shrink-0 '+(open?'rotate-180':'')}/><span>Más</span></button>}
+   {!wide&&<button ref={trigger} type="button" aria-expanded={open} aria-controls="planner-more-sections" aria-label={activeExtra?'Más secciones, actual: '+activeExtra[1]:'Más secciones'} className={base+' '+compact+' '+(activeExtra?selected:idle)} onClick={()=>setOpen(value=>!value)}><FaChevronDown aria-hidden="true" className={'h-4 w-4 shrink-0 '+(open?'rotate-180':'')}/><span className="max-w-[4.5rem] truncate">{activeExtra?activeExtra[1]:'Más'}</span></button>}
   </div>
   {!wide&&<div id="planner-more-sections" hidden={!open} className="mt-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-   <div className="grid grid-cols-2 gap-1">{remaining.map(entry=>item(entry,true))}</div>
+   <p className="px-3 pb-1 pt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">Más secciones</p><div className="grid grid-cols-2 gap-1">{remaining.map(entry=>item(entry,true))}</div>
   </div>}
  </nav>;
 }

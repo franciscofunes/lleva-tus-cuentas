@@ -77,6 +77,9 @@ test('shopping task saves optional notes and all checklist items including unsub
  openQuickAction('Nueva tarea');
  const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Hacer compras'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Más opciones'}));
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar notas'}));
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar lista'}));
  fireEvent.change(within(dialog).getByLabelText(/Descripción \/ notas/),{target:{value:'Pasar por el supermercado'}});
  const input=within(dialog).getByLabelText('Nuevo elemento de lista');
  fireEvent.change(input,{target:{value:'Leche'}});fireEvent.click(within(dialog).getByRole('button',{name:'Agregar',exact:true}));
@@ -258,7 +261,7 @@ test('month calendar uses one accessible icon per activity category and preserve
  expect(busyDay.querySelectorAll('svg')).toHaveLength(3);
  Array.from(busyDay.querySelectorAll('svg')).forEach(icon=>expect(icon).toHaveClass('text-white'));
  expect(screen.getByText('Comprar pan')).toBeInTheDocument();
- expect(screen.getByText(/Reunión · Evento/)).toBeInTheDocument();
+ expect(within(screen.getByRole('region',{name:'Eventos',exact:true})).getByText('Reunión')).toBeInTheDocument();
  expect(screen.getByRole('link',{name:'Pagar internet'})).toBeInTheDocument();
  const emptyDay=screen.getByRole('button',{name:/13 de diciembre de 2026: Sin tareas, eventos ni vencimientos/});
  expect(emptyDay).toHaveTextContent(/^13$/);
@@ -358,7 +361,7 @@ test('reminder view supports deep links and completes an existing task without a
 
 function openQuickAction(name){
  fireEvent.click(screen.getByRole('button',{name:'Abrir acciones rápidas'}));
- fireEvent.click(within(document.getElementById('ltc-floating-actions')).getByRole('button',{name:new RegExp('^'+name)}));
+ fireEvent.click(within(document.getElementById('ltc-floating-actions')).getByText(name,{exact:true}).closest('button'));
 }
 function openPlannerSection(name){
  const direct=screen.queryByRole('button',{name,exact:true});
@@ -393,37 +396,6 @@ test('important date is a direct creation action and its panel collapses indepen
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Vacaciones'}});
  fireEvent.click(within(dialog).getByRole('button',{name:'Agregar fecha importante'}));
  await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({type:'countdown',title:'Vacaciones'})));
-});
-test('important date titles and actions occupy separate full-width rows, including history',async()=>{
- watchPlannerItems.mockImplementation((uid,next)=>{next([
-  {id:'upcoming-layout',type:'countdown',date:'2099-12-18',title:'Pagar aguinaldo de diciembre',notes:'Revisar importe'},
-  {id:'past-layout',type:'countdown',date:'2000-12-11',title:'Servicio de mantenimiento anterior',notes:'Conservar comprobante'},
- ]);return ()=>{};});
- render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- const panel=within(document.getElementById('planner-important'));
- function assertDateLayout(title,date){
-  const label=panel.getByText(title,{exact:true});
-  const header=label.parentElement.parentElement;
-  const row=header.parentElement;
-  const actions=header.nextElementSibling;
-  expect(row).toHaveClass('grid','grid-cols-1','min-w-0');
-  expect(header).toHaveClass('flex','min-w-0');
-  expect(label.parentElement).toHaveClass('flex-1','min-w-0');
-  expect(label).toHaveClass('break-words');
-  expect(header.querySelector('time')).toHaveAttribute('datetime',date);
-  expect(actions).toHaveClass('flex-wrap','min-w-0');
-  expect(within(actions).getByRole('button',{name:'Volver a evento'})).toBeEnabled();
-  expect(within(actions).getByRole('button',{name:'Editar'})).toBeEnabled();
-  expect(within(actions).getByRole('button',{name:'Eliminar'})).toBeEnabled();
-  expect(actions.nextElementSibling.tagName).toBe('DETAILS');
-  expect(within(actions.nextElementSibling).getByText('Ver notas')).toHaveClass('min-h-[44px]');
-  return actions;
- }
- const actions=assertDateLayout('Pagar aguinaldo de diciembre','2099-12-18');
- fireEvent.click(panel.getByRole('button',{name:/Ver historial/}));
- assertDateLayout('Servicio de mantenimiento anterior','2000-12-11');
- fireEvent.click(within(actions).getByRole('button',{name:'Volver a evento'}));
- await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','upcoming-layout',{type:'event'},'countdown'));
 });
 test('an existing event can be marked important without creating a duplicate',async()=>{
  const today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
@@ -537,4 +509,87 @@ test('past important dates remain available in a collapsed history',()=>{
  expect(screen.queryByText('Viaje anterior')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:/Ver historial/}));
  expect(screen.getByText('Viaje anterior')).toBeInTheDocument();
+});
+
+test('task form starts compact and optional values survive closing their sections',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ openQuickAction('Nueva tarea');
+ const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
+ // The dialog is mounted before its Framer Motion entrance finishes.
+ await waitFor(()=>expect(within(dialog).getByLabelText('Título')).toBeVisible(),{timeout:3000});
+ expect(within(dialog).getByLabelText('Descripción / notas')).not.toBeVisible();
+ expect(within(dialog).getByLabelText('Nuevo elemento de lista')).not.toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Más opciones'}));
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar notas'}));
+ expect(within(dialog).getByLabelText('Descripción / notas')).toBeVisible();
+ fireEvent.change(within(dialog).getByLabelText('Descripción / notas'),{target:{value:'Detalles'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Ocultar notas'}));
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Comprar'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Agregar tarea'}));
+ await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({title:'Comprar',notes:'Detalles'})));
+});
+test('same activity groups appear in Today and Agenda with reminders distinguished from tasks',()=>{
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'task',type:'task',date:day,title:'Comprar pan'},{id:'reminder',type:'task',date:day,title:'Llamar',remind:true,time:'09:00'},{id:'event',type:'event',date:day,title:'Reunión'},{id:'count',type:'countdown',date:day,title:'Viaje'}]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const verify=()=>{
+  expect(within(screen.getByRole('region',{name:'Tareas',exact:true})).getByText('Comprar pan')).toBeVisible();
+  expect(within(screen.getByRole('region',{name:'Recordatorios',exact:true})).getByText('Llamar')).toBeVisible();
+  expect(within(screen.getByRole('region',{name:'Eventos',exact:true})).getByText('Reunión')).toBeVisible();
+ };
+ verify();fireEvent.click(screen.getByRole('button',{name:'Agenda'}));verify();
+});
+test('recurring task is a direct floating menu action',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ openQuickAction('Nueva tarea recurrente');
+ const dialog=await screen.findByRole('dialog',{name:'Nueva tarea recurrente'});
+ await waitFor(()=>expect(within(dialog).getByText('Días programados')).toBeVisible(),{timeout:3000});
+});
+
+test('important date titles and actions occupy separate full-width rows, including history',async()=>{
+ watchPlannerItems.mockImplementation((uid,next)=>{next([
+  {id:'upcoming-layout',type:'countdown',date:'2099-12-18',title:'Pagar aguinaldo de diciembre',notes:'Revisar importe'},
+  {id:'past-layout',type:'countdown',date:'2000-12-11',title:'Servicio de mantenimiento anterior',notes:'Conservar comprobante'},
+ ]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=within(document.getElementById('planner-important'));
+ function assertDateLayout(title,date){
+  const label=panel.getByText(title,{exact:true});
+  const header=label.parentElement.parentElement;
+  const row=header.parentElement;
+  const actions=header.nextElementSibling;
+  expect(row).toHaveClass('grid','grid-cols-1','min-w-0');
+  expect(header).toHaveClass('flex','min-w-0');
+  expect(label.parentElement).toHaveClass('flex-1','min-w-0');
+  expect(label).toHaveClass('break-words');
+  expect(header.querySelector('time')).toHaveAttribute('datetime',date);
+  expect(actions).toHaveClass('flex-wrap','min-w-0');
+  expect(within(actions).getByRole('button',{name:'Volver a evento'})).toBeEnabled();
+  expect(within(actions).getByRole('button',{name:'Editar'})).toBeEnabled();
+  expect(within(actions).getByRole('button',{name:'Eliminar'})).toBeEnabled();
+  expect(actions.nextElementSibling.tagName).toBe('DETAILS');
+  expect(within(actions.nextElementSibling).getByText('Ver notas')).toHaveClass('min-h-[44px]');
+  return actions;
+ }
+ const actions=assertDateLayout('Pagar aguinaldo de diciembre','2099-12-18');
+ fireEvent.click(panel.getByRole('button',{name:/Ver historial/}));
+ assertDateLayout('Servicio de mantenimiento anterior','2000-12-11');
+ fireEvent.click(within(actions).getByRole('button',{name:'Volver a evento'}));
+ await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','upcoming-layout',{type:'event'},'countdown'));
+});
+
+test('task and event actions cannot squeeze the title in Today or Agenda',()=>{
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'layout-task',type:'task',date:day,title:'Preparar documentación de diciembre'},{id:'layout-event',type:'event',date:day,title:'Reunión de planificación anual'}]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const verify=()=>{
+  const task=within(screen.getByRole('region',{name:'Tareas',exact:true})).getByText('Preparar documentación de diciembre');
+  const event=within(screen.getByRole('region',{name:'Eventos',exact:true})).getByText('Reunión de planificación anual');
+  for(const header of [task.closest('label'),event.parentElement]){
+   expect(header.parentElement).toHaveClass('grid','grid-cols-1','min-w-0');
+   expect(header.nextElementSibling).toHaveClass('flex-wrap','min-w-0');
+   expect(within(header.nextElementSibling).getByRole('button',{name:'Editar'})).toBeEnabled();
+  }
+ };
+ verify();fireEvent.click(screen.getByRole('button',{name:'Agenda'}));verify();
 });

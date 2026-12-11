@@ -40,7 +40,7 @@ for(const width of [320,360,390,430]){
    if(await fab.isVisible()){const a=await fab.boundingBox(),b=await dock.boundingBox();expect(a.y+a.height).toBeLessThanOrEqual(b.y);}
   }
   await page.getByRole('button',{name:'Abrir acciones rápidas'}).click();
-  await page.locator('#ltc-floating-actions').getByRole('button',{name:/Nueva tarea/}).click();
+  await page.locator('#ltc-floating-actions').getByRole('button',{name:/^Nueva tarea Algo por hacer$/}).click();
   await expect(page.getByRole('dialog',{name:'Nueva tarea'})).toBeVisible();await expect(dock).toBeHidden();
   await page.getByRole('dialog',{name:'Nueva tarea'}).getByRole('button',{name:'Cerrar',exact:true}).click();await expect(dock).toBeVisible();
  });
