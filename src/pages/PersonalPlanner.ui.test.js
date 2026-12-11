@@ -35,7 +35,7 @@ test('shared hero and primary action replace the always-visible form; creation u
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  expect(screen.getByRole('heading',{name:'Tu día'})).toBeInTheDocument();
  expect(screen.queryByLabelText('Título')).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button',{name:'Nueva tarea'}));
+ openQuickAction('Nueva tarea');
  const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Leer'}});
  fireEvent.click(within(dialog).getByRole('button',{name:'Agregar tarea'}));
@@ -45,7 +45,7 @@ test('goals and habits open the appropriate form without changing navigation',as
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  openPlannerSection('Metas');
  expect(screen.getByRole('heading',{name:'Metas de ahorro'})).toBeInTheDocument();
- fireEvent.click(screen.getByRole('button',{name:'Nueva meta'}));
+ openQuickAction('Nueva meta');
  const dialog=await screen.findByRole('dialog',{name:'Nueva meta'});
  expect(within(dialog).getByLabelText('Tipo')).toHaveValue('goal');
  expect(within(dialog).getByLabelText('Monto objetivo')).toBeInTheDocument();
@@ -53,19 +53,19 @@ test('goals and habits open the appropriate form without changing navigation',as
 
 test('closing the modal preserves the draft across section navigation',async()=>{
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Nueva tarea'}));
+ openQuickAction('Nueva tarea');
  let dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Borrador'}});
  fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar',exact:true}));
  await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
  openPlannerSection('Hábitos');
- fireEvent.click(screen.getByRole('button',{name:'Continuar borrador'}));
+ openQuickAction('Continuar borrador');
  dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  expect(within(dialog).getByLabelText('Título')).toHaveValue('Borrador');
  expect(within(dialog).getByLabelText('Tipo')).toHaveValue('task');
  fireEvent.click(within(dialog).getByRole('button',{name:'Descartar borrador'}));
  await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
- fireEvent.click(screen.getByRole('button',{name:'Nuevo hábito'}));
+ openQuickAction('Nuevo hábito');
  dialog=await screen.findByRole('dialog',{name:'Nuevo hábito'});
  expect(within(dialog).getByLabelText('Tipo')).toHaveValue('habit');
  expect(within(dialog).getByLabelText('Título')).toHaveValue('');
@@ -74,7 +74,7 @@ test('closing the modal preserves the draft across section navigation',async()=>
 test('shopping task saves optional notes and all checklist items including unsubmitted last entry',async()=>{
  createPlannerItem.mockClear();
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Nueva tarea'}));
+ openQuickAction('Nueva tarea');
  const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Hacer compras'}});
  fireEvent.change(within(dialog).getByLabelText(/Descripción \/ notas/),{target:{value:'Pasar por el supermercado'}});
@@ -175,12 +175,12 @@ test('recurring task priority follows the live day listener after acknowledged w
  expect(await screen.findByText('Prioridad guardada.')).toBeInTheDocument();
  expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'recurring',['recurring'],true,[]);
  act(()=>publish({[day]:{priorities:['recurring'],habitIds:['h']}}));
- expect(screen.getByText('1/3 seleccionadas')).toBeInTheDocument();
+ expect(screen.getByText('1 de 3 tareas priorizadas')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Quitar prioridad'}));
  await screen.findByText('Prioridad quitada.');
  expect(setPlannerPriority).toHaveBeenLastCalledWith('qa',day,'recurring',['recurring'],false,['recurring']);
  act(()=>publish({[day]:{priorities:[],habitIds:['h']}}));
- expect(screen.getByText('0/3 seleccionadas')).toBeInTheDocument();
+ expect(screen.getByText('0 de 3 tareas priorizadas')).toBeInTheDocument();
 });
 test('pending or failed priority does not disable Add and provides inline recovery',async()=>{
  priorityFixture();let reject;
@@ -188,7 +188,7 @@ test('pending or failed priority does not disable Add and provides inline recove
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
  expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
- expect(screen.getByRole('button',{name:'Nueva tarea'})).toBeEnabled();
+ expect(screen.getByRole('button',{name:'Abrir acciones rápidas'})).toBeEnabled();
  reject({code:'permission-denied'});
  expect(await screen.findByRole('alert')).toHaveTextContent('Firestore rechazó');
  expect(screen.getByRole('button',{name:'Priorizar',exact:true})).toBeEnabled();
@@ -285,7 +285,7 @@ test('quota failure is distinct from a rule denial and does not claim a priority
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
  expect(await screen.findByRole('alert')).toHaveTextContent('429');
- expect(screen.getByText('0/3 seleccionadas')).toBeInTheDocument();
+ expect(screen.getByText('0 de 3 tareas priorizadas')).toBeInTheDocument();
  expect(screen.queryByText('Prioridad guardada.')).not.toBeInTheDocument();
 });
 
@@ -337,7 +337,7 @@ test('classic reminder saves as a normal task with alert enabled and selected ti
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Recordatorios',exact:true}));
  expect(screen.getByRole('region',{name:'Mis recordatorios'})).toBeInTheDocument();
- fireEvent.click(screen.getByRole('button',{name:'Nuevo recordatorio'}));
+ openQuickAction('Nuevo recordatorio');
  const dialog=await screen.findByRole('dialog',{name:'Nuevo recordatorio'});
  expect(within(dialog).queryByLabelText('Tipo')).not.toBeInTheDocument();
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Llamar al mecánico'}});
@@ -356,6 +356,10 @@ test('reminder view supports deep links and completes an existing task without a
  expect(screen.getByRole('link',{name:'Configurar avisos'})).toHaveAttribute('href','/notificaciones');
 });
 
+function openQuickAction(name){
+ fireEvent.click(screen.getByRole('button',{name:'Abrir acciones rápidas'}));
+ fireEvent.click(within(document.getElementById('ltc-floating-actions')).getByRole('button',{name:new RegExp('^'+name)}));
+}
 function openPlannerSection(name){
  const direct=screen.queryByRole('button',{name,exact:true});
  if(!direct)fireEvent.click(screen.getByRole('button',{name:/Más secciones/}));
@@ -462,4 +466,44 @@ test('progress recovers via authenticated Lita endpoint and shows confirmed rece
  fireEvent.click(within(panel).getByRole('button',{name:'Ver mis puntos'}));
  expect(await within(panel).findByText('+10 XP')).toBeInTheDocument();
  expect(loadHabitEvolution).toHaveBeenCalledWith('qa',true,expect.anything());
+});
+
+test('priority panel selects an existing task and supports the empty state',async()=>{
+ const day=priorityFixture();
+ let publish;
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{publish=next;next({});return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ expect(screen.queryByRole('button',{name:'Nueva tarea'})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Elegir prioridades'}));
+ const option=screen.getByRole('button',{name:'Priorizar: Ser feliz'});
+ expect(option).toHaveAttribute('aria-pressed','false');
+ fireEvent.click(option);
+ await screen.findByText('Prioridad guardada.');
+ expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'recurring',['recurring'],true,[]);
+ act(()=>publish({[day]:{priorities:['recurring']}}));
+ expect(screen.getByRole('button',{name:'Quitar prioridad: Ser feliz'})).toHaveAttribute('aria-pressed','true');
+});
+test('empty priorities provide direct task creation',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Crear tarea'}));
+ expect(await screen.findByRole('dialog',{name:'Nueva tarea'})).toBeInTheDocument();
+});
+test('floating menu opens event, reminder and important date forms directly',async()=>{
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ for(const [label,type] of [['Nuevo evento','event'],['Nuevo recordatorio',null],['Nueva fecha importante','countdown']]){
+  openQuickAction(label);
+  const dialog=await screen.findByRole('dialog',{name:label});
+  if(type)expect(within(dialog).getByLabelText('Tipo')).toHaveValue(type);
+  else expect(within(dialog).getByLabelText('Hora del aviso')).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button',{name:'Descartar borrador'}));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ }
+});
+test('past important dates remain available in a collapsed history',()=>{
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'old',type:'countdown',title:'Viaje anterior',date:'2000-01-01'},{id:'future',type:'countdown',title:'Viaje futuro',date:'2099-01-01'}]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ expect(screen.getByText('Viaje futuro')).toBeInTheDocument();
+ expect(screen.queryByText('Viaje anterior')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:/Ver historial/}));
+ expect(screen.getByText('Viaje anterior')).toBeInTheDocument();
 });
