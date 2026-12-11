@@ -515,11 +515,13 @@ test('task form starts compact and optional values survive closing their section
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  openQuickAction('Nueva tarea');
  const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
- expect(within(dialog).getByLabelText('Título')).toBeVisible();
+ // The dialog is mounted before its Framer Motion entrance finishes.
+ await waitFor(()=>expect(within(dialog).getByLabelText('Título')).toBeVisible(),{timeout:3000});
  expect(within(dialog).getByLabelText('Descripción / notas')).not.toBeVisible();
  expect(within(dialog).getByLabelText('Nuevo elemento de lista')).not.toBeVisible();
  fireEvent.click(within(dialog).getByRole('button',{name:'Más opciones'}));
  fireEvent.click(within(dialog).getByRole('button',{name:'Agregar notas'}));
+ expect(within(dialog).getByLabelText('Descripción / notas')).toBeVisible();
  fireEvent.change(within(dialog).getByLabelText('Descripción / notas'),{target:{value:'Detalles'}});
  fireEvent.click(within(dialog).getByRole('button',{name:'Ocultar notas'}));
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Comprar'}});
@@ -541,7 +543,7 @@ test('recurring task is a direct floating menu action',async()=>{
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  openQuickAction('Nueva tarea recurrente');
  const dialog=await screen.findByRole('dialog',{name:'Nueva tarea recurrente'});
- expect(within(dialog).getByText('Días programados')).toBeVisible();
+ await waitFor(()=>expect(within(dialog).getByText('Días programados')).toBeVisible(),{timeout:3000});
 });
 
 test('important date titles and actions occupy separate full-width rows, including history',async()=>{
