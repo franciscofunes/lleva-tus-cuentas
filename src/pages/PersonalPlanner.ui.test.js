@@ -77,6 +77,7 @@ test('shopping task saves optional notes and all checklist items including unsub
  openQuickAction('Nueva tarea');
  const dialog=await screen.findByRole('dialog',{name:'Nueva tarea'});
  fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'Hacer compras'}});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Más opciones'}));
  fireEvent.click(within(dialog).getByRole('button',{name:'Agregar notas'}));
  fireEvent.click(within(dialog).getByRole('button',{name:'Agregar lista'}));
  fireEvent.change(within(dialog).getByLabelText(/Descripción \/ notas/),{target:{value:'Pasar por el supermercado'}});
@@ -517,6 +518,7 @@ test('task form starts compact and optional values survive closing their section
  expect(within(dialog).getByLabelText('Título')).toBeVisible();
  expect(within(dialog).getByLabelText('Descripción / notas')).not.toBeVisible();
  expect(within(dialog).getByLabelText('Nuevo elemento de lista')).not.toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Más opciones'}));
  fireEvent.click(within(dialog).getByRole('button',{name:'Agregar notas'}));
  fireEvent.change(within(dialog).getByLabelText('Descripción / notas'),{target:{value:'Detalles'}});
  fireEvent.click(within(dialog).getByRole('button',{name:'Ocultar notas'}));
