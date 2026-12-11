@@ -8,6 +8,7 @@ const FloatingMenu = ({
 	openLitaModal,
 	isModalOpen,
 	primaryMessage = 'Transacción',
+	actions,
 }) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const menuRef = useRef(null);
@@ -61,7 +62,7 @@ const FloatingMenu = ({
 						{isOpen && (
 							<motion.div
 								id='ltc-floating-actions'
-								className='w-60 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-950/10 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/30'
+								className='w-60 max-w-[90vw] max-h-[min(65dvh,28rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-950/10 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/30'
 								{...getPopoverMotion(prefersReducedMotion)}
 							>
 								<p className='px-2.5 pb-1.5 pt-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400'>
@@ -69,41 +70,18 @@ const FloatingMenu = ({
 								</p>
 
 								<div className='space-y-1'>
-									<button
-										type='button'
-										onClick={() => runAction(openTransactionModal)}
-										className='group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-purple-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:hover:bg-slate-800'
-									>
-										<span className='inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-200 bg-purple-100 text-purple-600 dark:border-slate-600 dark:bg-slate-800 dark:text-purple-300'>
-											<FaPlus className='h-3.5 w-3.5' />
-										</span>
-										<span className='min-w-0'>
-											<span className='block text-sm font-extrabold text-slate-900 dark:text-white'>
-												{primaryLabel}
-											</span>
-											<span className='block text-[11px] text-slate-500 dark:text-slate-400'>
-												Nuevo registro
-											</span>
-										</span>
-									</button>
-
-									<button
-										type='button'
-										onClick={() => runAction(openLitaModal)}
-										className='group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-purple-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:hover:bg-slate-800'
-									>
-										<span className='inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-200 bg-purple-100 text-purple-600 dark:border-slate-600 dark:bg-slate-800 dark:text-purple-300'>
-											<FaRobot className='h-3.5 w-3.5' />
-										</span>
-										<span className='min-w-0'>
-											<span className='block text-sm font-extrabold text-slate-900 dark:text-white'>
-												Preguntar a LITA
-											</span>
-											<span className='block text-[11px] text-slate-500 dark:text-slate-400'>
-												Analizar con IA
-											</span>
-										</span>
-									</button>
+									{(actions ?? [{label:primaryLabel,description:'Nuevo registro',Icon:FaPlus,onClick:openTransactionModal}]).concat(openLitaModal ? [{label:'Preguntar a LITA',description:'Analizar con IA',Icon:FaRobot,onClick:openLitaModal}] : []).map(({label,description,Icon=FaPlus,onClick,disabled})=>(
+                                        <button key={label} type='button' disabled={disabled} onClick={()=>runAction(onClick)}
+                                            className='group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-purple-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 disabled:opacity-50 dark:hover:bg-slate-800'>
+                                            <span className='inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-purple-200 bg-purple-100 text-purple-600 dark:border-slate-600 dark:bg-slate-800 dark:text-purple-300'>
+                                                <Icon className='h-3.5 w-3.5' aria-hidden='true'/>
+                                            </span>
+                                            <span className='min-w-0'>
+                                                <span className='block text-sm font-extrabold text-slate-900 dark:text-white'>{label}</span>
+                                                <span className='block text-[11px] text-slate-500 dark:text-slate-400'>{description}</span>
+                                            </span>
+                                        </button>
+                                    ))}
 								</div>
 							</motion.div>
 						)}
