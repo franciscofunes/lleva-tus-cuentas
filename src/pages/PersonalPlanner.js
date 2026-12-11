@@ -10,7 +10,7 @@ import CollapsibleSection from '../components/CollapsibleSection';
 import {loadHabitChallengePreference} from '../services/habitChallengeService';
 import {readHabitChallengePreference} from '../utils/habitChallengePreferences';
 import {FiStar} from 'react-icons/fi';
-import FinancialHeaderActions from '../components/FinancialHeaderActions';
+import FloatingMenu from '../components/FloatingMenu';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
 import InfoTooltip from '../components/InfoTooltip';
@@ -89,6 +89,8 @@ function Planner({uid,firstName}) {
  useEffect(()=>{if(tab!=='goals'||!hasMonthlyGoal||hideGoalValues)return;let active=true;setGoalFlow(null);setGoalFlowStatus('loading');queryMonthlyGoalFlow(uid,today).then(flow=>{if(active){setGoalFlow(flow);setGoalFlowStatus('ready');}},()=>{if(active)setGoalFlowStatus('error');});return()=>{active=false;};},[uid,today,tab,hasMonthlyGoal,flowRefresh,hideGoalValues]);
  const journal=usePlannerJournal(uid,day,days[day]?.journal);
  const [priorityOps,setPriorityOps]=useState({});
+ const [choosingPriorities,setChoosingPriorities]=useState(false);
+ const [showPastDates,setShowPastDates]=useState(false);
  const priorityLocks=useRef(new Set());
  const [challenge,setChallenge]=useState(null);
  const [evolutionRevision,setEvolutionRevision]=useState(0),[showEvolutionHistory,setShowEvolutionHistory]=useState(false);
@@ -113,8 +115,8 @@ function Planner({uid,firstName}) {
    const isReminder=tab==='reminders'&&item.type==='task'&&item.remind===true;
    setReminderForm(isReminder);setError('');setDraftActive(true);setShowForm(true);setEditing(item.id);setKind(item.type);setTitle(item.title);setNotes(item.notes||'');setChecklist(Array.isArray(item.checklist)?item.checklist:[]);setCheckText('');setDate(item.date);setTime(item.time||(isReminder?'09:00':''));setRemind(!!item.remind);setScheduled(item.weekdays||[1,2,3,4,5,6,7]);setCurrency(item.currency||'ARS');setGoalMode(monthlyGoal(item)?'monthlyFlow':'manual');setTarget(item.targetCents?String(item.targetCents/100):'');setTab(isReminder?'reminders':item.type==='goal'?'goals':item.type==='habit'?'habits':'calendar');return true;
  };
- const openForm=()=>{if(!draftActive){const classic=tab==='reminders';setReminderForm(classic);setKind(tab==='habits'?'habit':tab==='goals'?'goal':'task');setDate(classic?(localClock()<'09:00'?today:shiftDay(today,1)):day);if(classic){setTime('09:00');setRemind(true);}setError('');setDraftActive(true);}setShowForm(true);};
- const openImportant=()=>{if(draftActive){setError('Terminá o descartá el borrador antes de agregar una fecha importante.');setShowForm(true);return;}setReminderForm(false);setKind('countdown');setDate(day);setError('');setDraftActive(true);setShowForm(true);};
+ const openForm=(requested)=>{if(!draftActive){const classic=requested==='reminder';setReminderForm(classic);setKind(classic?'task':requested||'task');setDate(classic?(localClock()<'09:00'?today:shiftDay(today,1)):day);if(classic){setTime('09:00');setRemind(true);}setError('');setDraftActive(true);}setShowForm(true);};
+ const openImportant=()=>openForm('countdown');
  const closeForm=()=>{if(!busy)setShowForm(false);};
  const newCheckEntry=text=>({id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14),text,done:false});
  const appendCheck=()=>{const text=checkText.trim();if(!text)return;if(checklist.length>=MAX_TASK_CHECKLIST){setError('Máximo 20 elementos en la lista.');return;}setChecklist(old=>[...old,newCheckEntry(text)]);setCheckText('');};
@@ -137,7 +139,17 @@ function Planner({uid,firstName}) {
  });};
  const formTitle=reminderForm?(editing?'Editar recordatorio':'Nuevo recordatorio'):editing?'Editar '+kinds[kind].toLowerCase():creationLabels[kind];
  const pageTitle=tab==='journal'?'Mi diario':tab==='today'?(firstName?'Hola, '+firstName:'Tu día'):tabs.find(([id])=>id===tab)?.[1]||'Tu día';
- const createLabel=tab==='reminders'?'Nuevo recordatorio':creationLabels[tab==='habits'?'habit':tab==='goals'?'goal':'task'];
+ const createDisabled=!ready||(tab!=='reminders'&&!daysReady)||busy;
+ const creationActions=[
+  {key:'task',label:'Nueva tarea',description:'Algo por hacer',Icon:FaListUl},
+  {key:'event',label:'Nuevo evento',description:'Una actividad programada',Icon:FaCalendarAlt},
+  {key:'reminder',label:'Nuevo recordatorio',description:'Un aviso programado',Icon:FaRegBell},
+  {key:'countdown',label:'Nueva fecha importante',description:'Una fecha especial',Icon:FaStar},
+  {key:'habit',label:'Nuevo hábito',description:'Una rutina a seguir',Icon:FaCheckCircle},
+  {key:'goal',label:'Nueva meta',description:'Un objetivo de ahorro',Icon:FaPiggyBank},
+ ];
+ const preferred=tab==='habits'?'habit':tab==='goals'?'goal':tab==='reminders'?'reminder':'task';
+ const quickActions=draftActive?[{label:'Continuar borrador',description:'Retomá lo que estabas creando',onClick:()=>openForm(),disabled:busy}]:[...creationActions.filter(a=>a.key===preferred),...creationActions.filter(a=>a.key!==preferred)].map(a=>({...a,onClick:()=>openForm(a.key),disabled:createDisabled}));
  const record=days[day]||{},priorities=activePriorityIds(items,day,record);
  const allTasks=tasksForDay(items,day,days),activeIds=allTasks.map(item=>item.id);
  const priorityOp=priorityOps[day],priorityPending=priorityOp?.status==='saving';
@@ -164,6 +176,7 @@ function Planner({uid,firstName}) {
  const habits=visible.filter(i=>i.type==='habit');
  const counts=visible.filter(i=>i.type==='countdown').sort((a,b)=>Number(a.date<today)-Number(b.date<today)||(a.date<today?b.date.localeCompare(a.date):a.date.localeCompare(b.date)));
  const goals=visible.filter(i=>i.type==='goal');
+ const upcomingCounts=counts.filter(i=>i.date>=today),pastCounts=counts.filter(i=>i.date<today);
  const deleteControl=item=><span className="inline-flex max-w-full flex-wrap items-center gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} disabled={busy} onClick={()=>editItem(item)}>Editar</button><button type="button" className="min-h-11 rounded-xl px-2 text-sm font-semibold text-red-600 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-300 dark:hover:bg-red-950/30" disabled={busy} onClick={()=>{if(confirmDelete===item.id){run(async()=>{await deletePlannerItem(uid,item.id,item.type==='task'?item.date:null);setConfirmDelete('');if(editing===item.id)resetForm();});}else setConfirmDelete(item.id);}}>{confirmDelete===item.id?'Confirmar eliminar':'Eliminar'}</button></span>;
  const details=item=>{
    const entries=Array.isArray(item.checklist)?item.checklist:[];
@@ -171,31 +184,33 @@ function Planner({uid,firstName}) {
    const completed=entries.filter(entry=>entry.done).length;
    return <details className={COLLAPSIBLE_SURFACE_STYLES.nested+' w-full basis-full'}><summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm font-semibold text-violet-700 dark:text-violet-300">{entries.length?'Lista · '+completed+'/'+entries.length:'Ver notas'}</summary><div className="min-w-0 space-y-2 border-t border-slate-200 px-3 pb-3 pt-2 dark:border-slate-700">{item.notes&&<p className="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">{item.notes}</p>}{entries.map(entry=><label key={entry.id} className="flex min-h-11 min-w-0 items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-600" checked={entry.done} disabled={busy} onChange={e=>run(()=>setTaskChecklistEntry(uid,item.id,entry.id,e.target.checked))}/><span className={'min-w-0 break-words '+(entry.done?'line-through text-slate-500 dark:text-slate-400':'')}>{entry.text}</span></label>)}</div></details>;
  };
- const importantControl=item=><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} aria-pressed={item.type==='countdown'} disabled={busy} onClick={()=>run(()=>updatePlannerItem(uid,item.id,{type:item.type==='countdown'?'event':'countdown'},item.type))}>{item.type==='countdown'?<FaStar className="text-amber-600 dark:text-amber-400" aria-hidden="true"/>:<FiStar aria-hidden="true"/>}{item.type==='countdown'?'Quitar importancia':'Marcar importante'}</button>;
- const taskList=<CollapsibleSection {...sectionProps('tasks',FaListUl,'Tareas y eventos',`${tasks.length} tareas · ${events.length} eventos`)}>
- {priorityPending&&<p role="status" className="mt-2 text-xs text-slate-500 dark:text-slate-300">{priorityOp.slow?'Esperando a Firestore. Revisá tu conexión; las demás acciones siguen disponibles.':'Guardando prioridad…'}</p>}
+ const importantControl=item=><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} aria-pressed={item.type==='countdown'} disabled={busy} onClick={()=>run(()=>updatePlannerItem(uid,item.id,{type:item.type==='countdown'?'event':'countdown'},item.type))}>{item.type==='countdown'?<FaStar className="text-amber-600 dark:text-amber-400" aria-hidden="true"/>:<FiStar aria-hidden="true"/>}{item.type==='countdown'?'Volver a evento':'Marcar importante'}</button>;
+ const priorityStatus=<> {priorityPending&&<p role="status" className="mt-2 text-xs text-slate-500 dark:text-slate-300">{priorityOp.slow?'Esperando a Firestore. Revisá tu conexión; las demás acciones siguen disponibles.':'Guardando prioridad…'}</p>}
  {priorityOp?.status==='error'&&<p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{priorityOp.message}</p>}
- {priorityOp?.status==='saved'&&<p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{priorityOp.desired?'Prioridad guardada.':'Prioridad quitada.'}</p>}
+ {priorityOp?.status==='saved'&&<p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{priorityOp.desired?'Prioridad guardada.':'Prioridad quitada.'}</p>}</>;
+ const renderDates=list=>list.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="flex min-w-0 flex-1 items-center gap-3"><div className="flex w-12 shrink-0 flex-col items-center rounded-lg bg-slate-100 py-1.5 dark:bg-slate-900"><span className="text-lg font-bold text-violet-700 dark:text-violet-300">{Number(i.date.slice(-2))}</span><span className="text-xs uppercase">{dateFromDay(i.date).toLocaleDateString('es-AR',{month:'short'})}</span></div><div className="min-w-0"><p className="break-words text-sm font-semibold">{i.title}</p><p className="text-xs">{dayDistance(today,i.date)===0?'Hoy':dayDistance(today,i.date)===1?'Mañana':dayDistance(today,i.date)>1?'En '+dayDistance(today,i.date)+' días':'Fecha pasada'} · <time dateTime={i.date}>{dateFromDay(i.date).toLocaleDateString('es-AR',{day:'numeric',month:'short',year:'numeric'})}</time></p></div></div><div className="flex max-w-full flex-wrap items-center gap-1">{importantControl(i)}{deleteControl(i)}</div>{details(i)}</div>);
+ const taskList=<CollapsibleSection {...sectionProps('tasks',FaListUl,'Tareas y eventos',`${tasks.length} tareas · ${events.filter(i=>i.type==='event').length} eventos${events.some(i=>i.type==='countdown')?' · '+events.filter(i=>i.type==='countdown').length+' fechas importantes':''}`)}>
+ {!choosingPriorities&&priorityStatus}
  {!tasks.length&&!events.length&&!due.length&&<p className="text-sm text-slate-500 dark:text-slate-300">No hay tareas ni eventos para este día.</p>}
  {tasks.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3 dark:border-slate-700">
  <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm"><input type="checkbox" checked={item.done} disabled={busy||(item.type==='recurringTask'&&day>today)} onChange={()=>run(()=>item.type==='recurringTask'?toggleRecurringTask(uid,day,item.id):updatePlannerItem(uid,item.id,{done:!item.done}))}/><span className={item.done?'line-through break-words':'break-words'}>{item.title}{item.type==='recurringTask'?' · Recurrente':''}{item.time?' · '+item.time:''}</span></label>
- <div className="flex max-w-full flex-wrap gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} aria-pressed={priorities.includes(item.id)} disabled={priorityPending||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>changePriority(item,!priorities.includes(item.id))}>{priorityPending&&priorityOp.id===item.id?'Guardando…':priorities.includes(item.id)?'Quitar prioridad':'Priorizar'}</button>{deleteControl(item)}</div>{details(item)}</div>)}
+ <div className="flex max-w-full flex-wrap gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' min-w-11 justify-center'} title={priorities.includes(item.id)?'Quitar prioridad':'Marcar como prioridad'} aria-label={priorityPending&&priorityOp.id===item.id?'Guardando…':priorities.includes(item.id)?'Quitar prioridad':'Priorizar'} aria-pressed={priorities.includes(item.id)} disabled={priorityPending||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>changePriority(item,!priorities.includes(item.id))}>{priorities.includes(item.id)?<FaStar className="text-amber-600 dark:text-amber-400" aria-hidden="true"/>:<FiStar aria-hidden="true"/>}</button>{deleteControl(item)}</div>{details(item)}</div>)}
  {events.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="break-words">{item.title} · {kinds[item.type]}{item.time?' · '+item.time:''}</span><div className="flex max-w-full flex-wrap items-center gap-1">{importantControl(item)}{deleteControl(item)}</div>{details(item)}</div>)}
  {financeError&&<p className="text-xs text-amber-600">No se pudieron cargar los vencimientos financieros.</p>}
  {due.map(item=><div key={item.id} className="border-t border-slate-200 py-2 text-sm dark:border-slate-700"><Link className="font-semibold text-purple-700 dark:text-purple-300" to="/transacciones" state={{transactionId:item.sourceId||item.id,openEditor:true}}>{item.title||'Vencimiento'}</Link><p className="text-xs">Vencimiento financiero · solo lectura</p></div>)}</CollapsibleSection>;
- return <main id="personal-planner" className="relative min-h-screen max-w-full bg-slate-50 px-3 py-5 font-sans text-slate-900 dark:bg-gray-900 dark:text-slate-100 sm:px-5 lg:px-8">
+ return <main id="personal-planner" className="relative min-h-screen max-w-full bg-slate-50 px-3 pt-5 pb-24 font-sans text-slate-900 dark:bg-gray-900 dark:text-slate-100 sm:px-5 lg:px-8">
  <div className="mx-auto w-full max-w-7xl">
  <header className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 px-1">
    <div className="min-w-0 flex-1">
      {!['journal','ideas','reminders'].includes(tab)&&<time dateTime={today} className="block text-xs font-medium capitalize text-slate-500 dark:text-slate-400">{dateFromDay(today).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'})}</time>}
      <h1 className="mt-1 break-words text-2xl font-extrabold leading-tight sm:text-3xl">{pageTitle}</h1>
    </div>
-   {(!['journal','ideas'].includes(tab)||draftActive)&&<div className="shrink-0"><FinancialHeaderActions currentSection="organization" primaryLabel={draftActive?'Continuar borrador':createLabel} onPrimaryAction={openForm} primaryDisabled={!ready||(tab!=='reminders'&&!daysReady)||busy}/></div>}
+
  </header>
  <div className="space-y-4 sm:space-y-5">
- {tab==='today'&&<PlannerDailyQuote uid={uid} className={surface}/>}
+ {tab==='today'&&<PlannerDailyQuote uid={uid} className={COLLAPSIBLE_SURFACE_STYLES.root+' px-4 py-3 sm:px-5'}/>}
 
- <PlannerNavigation destinations={tabs} active={tab} onSelect={id=>{setTab(id);if(id==='today')selectDay(today);}}/>
+ <PlannerNavigation destinations={tabs} active={tab} onSelect={id=>{setChoosingPriorities(false);setTab(id);if(id==='today')selectDay(today);}}/>
  {['ideas','reminders'].includes(tab)?null:tab==='journal'?<JournalDates day={day} today={today} onSelect={selectDay} surface={surface}/>:<section aria-label="Filtros de agenda" className="flex min-w-0 flex-wrap items-center gap-2">
  <input aria-label="Buscar en tu agenda" type="search" className={field+' flex-1'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar…"/>
  {tab!=='today'&&tab!=='goals'&&<div className="flex min-w-0 flex-wrap items-center gap-2"><input aria-label="Fecha seleccionada" type="date" className={field+' w-auto flex-1'} value={day} onChange={e=>selectDay(e.target.value)}/><button type="button" className={secondary} onClick={()=>selectDay(today)}>Hoy</button></div>}
@@ -208,10 +223,16 @@ function Planner({uid,firstName}) {
  {tab==='ideas'||(tab==='reminders'&&ready)?null:!ready||!daysReady?<PageDataSkeleton variant="organization"/>:<>
  {tab==='today'&&<div className="grid min-w-0 items-start gap-5 lg:grid-cols-3">
  <div className="min-w-0 space-y-5 lg:col-span-2">
- <CollapsibleSection {...sectionProps("priorities",FaCheckCircle,"Prioridades",`${priorities.length}/3 seleccionadas`)}>{!priorities.length&&<p className={muted}>Sin prioridades.</p>}{priorities.map(id=>allTasks.find(i=>i.id===id)).filter(Boolean).map(i=><p className="mt-2 flex min-w-0 items-center gap-2 break-words text-sm" key={i.id}>{i.done?<FaCheck className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"/>:<FaRegCircle className="shrink-0 text-slate-400" aria-hidden="true"/>}<span className="min-w-0 break-words">{i.title}</span></p>)}</CollapsibleSection>
+ <CollapsibleSection {...sectionProps("priorities",FaCheckCircle,"Prioridades de hoy",`${priorities.length} de 3 tareas priorizadas`)}>
+ <div className="flex gap-1.5" aria-hidden="true">{[0,1,2].map(index=><span key={index} className={'h-1.5 flex-1 rounded-full '+(index<priorities.length?'bg-violet-600 dark:bg-violet-400':'bg-slate-200 dark:bg-slate-700')}/>)}</div>
+ {!priorities.length&&<p className={muted+' mt-3'}>Elegí hasta 3 tareas de hoy para enfocarte.</p>}
+ {priorities.map(id=>allTasks.find(i=>i.id===id)).filter(Boolean).map(i=><p className="mt-2 flex min-w-0 items-center gap-2 break-words text-sm" key={i.id}>{i.done?<FaCheck className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"/>:<FaStar className="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true"/>}<span className="min-w-0 break-words">{i.title}</span></p>)}
+ {allTasks.length?<button type="button" className={secondary+' mt-3'} aria-expanded={choosingPriorities} aria-controls="planner-priority-picker" onClick={()=>setChoosingPriorities(v=>!v)}><FiStar aria-hidden="true"/> {choosingPriorities?'Cerrar selección':priorities.length?'Editar prioridades':'Elegir prioridades'}</button>:<><p className={muted+' mt-2'}>Todavía no tenés tareas para hoy.</p><button type="button" className={secondary+' mt-2'} disabled={createDisabled} onClick={()=>openForm('task')}>Crear tarea</button></>}
+ {choosingPriorities&&<div id="planner-priority-picker" className="mt-3 space-y-1 border-t border-slate-200 pt-2 dark:border-slate-700">{priorityStatus}{allTasks.map(item=>{const selected=priorities.includes(item.id);return <button key={item.id} type="button" aria-label={(selected?'Quitar prioridad: ':'Priorizar: ')+item.title} aria-pressed={selected} disabled={priorityPending||!daysReady||(!selected&&priorities.length>=3)} onClick={()=>changePriority(item,!selected)} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 dark:hover:bg-slate-700">{selected?<FaStar className="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true"/>:<FiStar className="shrink-0" aria-hidden="true"/>}<span className="min-w-0 flex-1 break-words">{item.title}</span>{selected&&<FaCheck className="shrink-0" aria-hidden="true"/>}</button>;})}{priorities.length>=3&&<p className={muted}>Máximo de 3 prioridades. Quitá una para elegir otra.</p>}</div>}
+ </CollapsibleSection>
  {taskList}</div>
  <div className="min-w-0 space-y-5">
- <CollapsibleSection {...sectionProps("important",FaStar,"Fechas importantes",`${counts.filter(i=>i.date>=today).length} próximas`)}><button type="button" className={secondary+" mb-3 inline-flex items-center gap-2"} disabled={busy} onClick={openImportant}><FiStar aria-hidden="true"/> Agregar fecha importante</button>{!counts.length&&<p className={muted}>Guardá un cumpleaños, un viaje o cualquier fecha que quieras tener presente. También podés marcar un evento de la agenda como importante.</p>}{counts.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div><p className="text-sm font-semibold">{i.title}</p><p className="text-xs">{dayDistance(today,i.date)===0?'Hoy':dayDistance(today,i.date)===1?'Mañana':dayDistance(today,i.date)>1?'En '+dayDistance(today,i.date)+' días':'Fecha pasada'} · <time dateTime={i.date}>{dateFromDay(i.date).toLocaleDateString('es-AR',{day:'numeric',month:'short',year:'numeric'})}</time></p></div><div className="flex max-w-full flex-wrap items-center gap-1">{importantControl(i)}{deleteControl(i)}</div>{details(i)}</div>)}</CollapsibleSection>
+ <CollapsibleSection {...sectionProps("important",FaCalendarAlt,"Fechas importantes",`${upcomingCounts.length} próximas`)}><p className={muted}>Fechas especiales con cuenta regresiva.</p>{!upcomingCounts.length&&<p className={muted+' mt-2'}>No hay fechas próximas.</p>}{renderDates(upcomingCounts)}<button type="button" className={secondary+' mt-3'} disabled={busy} onClick={openImportant}><FaCalendarAlt aria-hidden="true"/> Agregar fecha importante</button>{pastCounts.length>0&&<div className="mt-3 border-t border-slate-200 pt-2 dark:border-slate-700"><button type="button" aria-expanded={showPastDates} className={FINANCIAL_RECORD_DISCLOSURE_STYLES} onClick={()=>setShowPastDates(v=>!v)}>{showPastDates?'Ocultar historial':'Ver historial'} ({pastCounts.length})</button>{showPastDates&&renderDates(pastCounts)}</div>}</CollapsibleSection>
  <CollapsibleSection {...sectionProps("habits",FaBook,"Hábitos de hoy",`${habits.filter(i=>habitScheduled(i,today)&&(days[today]?.habitIds||[]).includes(i.id)).length}/${habits.filter(i=>habitScheduled(i,today)).length} completados`)}><HabitEvolution uid={uid} habits={habits} revision={evolutionRevision}/>{!habits.some(i=>habitScheduled(i,today))&&<p className={muted}>No hay hábitos programados para hoy.</p>}{habits.filter(i=>habitScheduled(i,today)).map(i=>{const done=(days[today]?.habitIds||[]).includes(i.id);return <div key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-2"><label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2 text-sm"><input type="checkbox" checked={done} disabled={busy||day!==today} onChange={()=>completeHabit(i,today,done)}/><span className="min-w-0 break-words">{i.title}</span></label>{done&&<button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' min-h-11 shrink-0'} aria-label={'Desafío de '+i.title} onClick={()=>setChallenge({item:i,day:today,completed:true})}><FiStar aria-hidden="true"/> Desafío</button>}</div>;})}{day!==today&&<button className={secondary} onClick={()=>selectDay(today)}>Volver a hoy</button>}</CollapsibleSection>
  </div></div>}
  {tab==='calendar'&&<div className="grid min-w-0 items-start gap-5 lg:grid-cols-2"><section className={surface}><div className="flex items-center justify-between"><button type="button" className={secondary+' w-11 shrink-0'} aria-label="Mes anterior" onClick={()=>changeMonth(-1)}><FaChevronLeft aria-hidden="true"/></button><h2 className={heading+' capitalize'}>{dateFromDay(month+'-01').toLocaleDateString('es-AR',{month:'long',year:'numeric'})}</h2><button type="button" className={secondary+' w-11 shrink-0'} aria-label="Mes siguiente" onClick={()=>changeMonth(1)}><FaChevronRight aria-hidden="true"/></button></div>
@@ -229,6 +250,7 @@ function Planner({uid,firstName}) {
  </div>
  </div>
  {challenge&&<HabitChallenge key={challenge.item.id+':'+challenge.day} uid={uid} habit={challenge.item} day={challenge.day} completed={challenge.completed} onClose={()=>setChallenge(null)} onReward={()=>setEvolutionRevision(n=>n+1)} onViewProgress={()=>{setChallenge(null);setShowEvolutionHistory(true);setTab('habits');setEvolutionRevision(n=>n+1);}} field={field} primary={primary} secondary={secondary}/>}
+ {(!['journal','ideas'].includes(tab)||draftActive)&&ready&&<FloatingMenu actions={quickActions} isModalOpen={showForm||!!challenge}/>}
  <GenericModal show={showForm} closeModal={closeForm} dialogLabel={formTitle} component={<div className="pb-2 text-slate-900 dark:text-white">
  <CollapsibleHeading title={formTitle} />
  {error&&<p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
