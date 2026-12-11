@@ -9,7 +9,7 @@ import HabitEvolution from '../components/HabitEvolution';
 import CollapsibleSection from '../components/CollapsibleSection';
 import {loadHabitChallengePreference} from '../services/habitChallengeService';
 import {readHabitChallengePreference} from '../utils/habitChallengePreferences';
-import {FiStar} from 'react-icons/fi';
+import {FiStar,FiRepeat,FiCalendar,FiBell,FiFlag,FiCheckSquare,FiCreditCard} from 'react-icons/fi';
 import FloatingMenu from '../components/FloatingMenu';
 import GenericModal from '../components/GenericModal';
 import PageDataSkeleton from '../components/PageDataSkeleton';
@@ -70,6 +70,19 @@ function CalendarLegend(){
  </div>;
 }
 const kinds={task:'Tarea',recurringTask:'Tarea recurrente',event:'Evento',countdown:'Fecha importante',habit:'Hábito',goal:'Meta de ahorro'};
+const recordTypes={
+ task:{label:'Tarea',Icon:FiCheckSquare,color:'text-sky-700 dark:text-sky-300'},
+ recurringTask:{label:'Tarea recurrente',Icon:FiRepeat,color:'text-sky-700 dark:text-sky-300'},
+ reminder:{label:'Recordatorio',Icon:FiBell,color:'text-amber-700 dark:text-amber-300'},
+ event:{label:'Evento',Icon:FiCalendar,color:'text-violet-700 dark:text-violet-300'},
+ countdown:{label:'Fecha importante',Icon:FiFlag,color:'text-violet-700 dark:text-violet-300'},
+ due:{label:'Vencimiento financiero',Icon:FiCreditCard,color:'text-amber-700 dark:text-amber-300'},
+};
+const recordType=item=>item.type==='task'&&item.remind===true?'reminder':item.type;
+function RecordMeta({type,time,remind}){
+ const {Icon,label,color}=recordTypes[type]||recordTypes.task;
+ return <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400"><span className={'inline-flex items-center gap-1 font-medium '+color}><Icon className="shrink-0" aria-hidden="true"/>{label}</span>{time&&<span className="tabular-nums">{time}</span>}{remind&&type!=='reminder'&&<span className="inline-flex items-center gap-1"><FiBell aria-hidden="true"/> Con aviso</span>}</span>;
+}
 const currencyText=(cents,currency)=>new Intl.NumberFormat('es-AR',{style:'currency',currency}).format(cents/100);
 const creationLabels={task:'Nueva tarea',recurringTask:'Nueva tarea recurrente',event:'Nuevo evento',countdown:'Nueva fecha importante',habit:'Nuevo hábito',goal:'Nueva meta'};
 function Planner({uid,firstName}) {
@@ -142,6 +155,7 @@ function Planner({uid,firstName}) {
  const createDisabled=!ready||(tab!=='reminders'&&!daysReady)||busy;
  const creationActions=[
   {key:'task',label:'Nueva tarea',description:'Algo por hacer',Icon:FaListUl},
+  {key:'recurringTask',label:'Nueva tarea recurrente',description:'Algo que se repite',Icon:FiRepeat},
   {key:'event',label:'Nuevo evento',description:'Una actividad programada',Icon:FaCalendarAlt},
   {key:'reminder',label:'Nuevo recordatorio',description:'Un aviso programado',Icon:FaRegBell},
   {key:'countdown',label:'Nueva fecha importante',description:'Una fecha especial',Icon:FaStar},
@@ -172,9 +186,12 @@ function Planner({uid,firstName}) {
  const visible=items.filter(i=>matchesPlannerSearch(i,query));
  const due=plannerFinancialDue(finance,day);
  const tasks=tasksForDay(visible,day,days);
+ const reminders=tasks.filter(i=>recordType(i)==='reminder');
+ const ordinaryTasks=tasks.filter(i=>recordType(i)!=='reminder');
  const events=visible.filter(i=>['event','countdown'].includes(i.type)&&i.date===day).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
  const habits=visible.filter(i=>i.type==='habit');
  const counts=visible.filter(i=>i.type==='countdown').sort((a,b)=>Number(a.date<today)-Number(b.date<today)||(a.date<today?b.date.localeCompare(a.date):a.date.localeCompare(b.date)));
+ const ordinaryEvents=events.filter(i=>i.type==='event'),importantEvents=events.filter(i=>i.type==='countdown');
  const goals=visible.filter(i=>i.type==='goal');
  const upcomingCounts=counts.filter(i=>i.date>=today),pastCounts=counts.filter(i=>i.date<today);
  const deleteControl=item=><span className="inline-flex max-w-full flex-wrap items-center gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} disabled={busy} onClick={()=>editItem(item)}>Editar</button><button type="button" className="min-h-11 rounded-xl px-2 text-sm font-semibold text-red-600 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-300 dark:hover:bg-red-950/30" disabled={busy} onClick={()=>{if(confirmDelete===item.id){run(async()=>{await deletePlannerItem(uid,item.id,item.type==='task'?item.date:null);setConfirmDelete('');if(editing===item.id)resetForm();});}else setConfirmDelete(item.id);}}>{confirmDelete===item.id?'Confirmar eliminar':'Eliminar'}</button></span>;
@@ -189,15 +206,21 @@ function Planner({uid,firstName}) {
  {priorityOp?.status==='error'&&<p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{priorityOp.message}</p>}
  {priorityOp?.status==='saved'&&<p role="status" className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{priorityOp.desired?'Prioridad guardada.':'Prioridad quitada.'}</p>}</>;
  const renderDates=list=>list.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="flex min-w-0 flex-1 items-center gap-3"><div className="flex w-12 shrink-0 flex-col items-center rounded-lg bg-slate-100 py-1.5 dark:bg-slate-900"><span className="text-lg font-bold text-violet-700 dark:text-violet-300">{Number(i.date.slice(-2))}</span><span className="text-xs uppercase">{dateFromDay(i.date).toLocaleDateString('es-AR',{month:'short'})}</span></div><div className="min-w-0"><p className="break-words text-sm font-semibold">{i.title}</p><p className="text-xs">{dayDistance(today,i.date)===0?'Hoy':dayDistance(today,i.date)===1?'Mañana':dayDistance(today,i.date)>1?'En '+dayDistance(today,i.date)+' días':'Fecha pasada'} · <time dateTime={i.date}>{dateFromDay(i.date).toLocaleDateString('es-AR',{day:'numeric',month:'short',year:'numeric'})}</time></p></div></div><div className="flex max-w-full flex-wrap items-center gap-1">{importantControl(i)}{deleteControl(i)}</div>{details(i)}</div>);
- const taskList=<CollapsibleSection {...sectionProps('tasks',FaListUl,'Tareas y eventos',`${tasks.length} tareas · ${events.filter(i=>i.type==='event').length} eventos${events.some(i=>i.type==='countdown')?' · '+events.filter(i=>i.type==='countdown').length+' fechas importantes':''}`)}>
+ const taskRow=item=><div key={item.id} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-slate-200 py-2 last:border-b-0 dark:border-slate-700">
+ <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-600" checked={item.done} disabled={busy||(item.type==='recurringTask'&&day>today)} onChange={()=>run(()=>item.type==='recurringTask'?toggleRecurringTask(uid,day,item.id):updatePlannerItem(uid,item.id,{done:!item.done}))}/><span className="min-w-0"><span className={'block break-words font-semibold '+(item.done?'line-through text-slate-500 dark:text-slate-400':'')}>{item.title}</span><RecordMeta type={recordType(item)} time={item.time} remind={item.remind}/></span></label>
+ <div className="flex max-w-full flex-wrap items-center gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' min-w-11 justify-center'} title={priorities.includes(item.id)?'Quitar prioridad':'Marcar como prioridad'} aria-label={priorityPending&&priorityOp.id===item.id?'Guardando…':priorities.includes(item.id)?'Quitar prioridad':'Priorizar'} aria-pressed={priorities.includes(item.id)} disabled={priorityPending||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>changePriority(item,!priorities.includes(item.id))}>{priorities.includes(item.id)?<FaStar className="text-amber-600 dark:text-amber-400" aria-hidden="true"/>:<FiStar aria-hidden="true"/>}</button>{deleteControl(item)}</div>{details(item)}</div>;
+ const eventRow=item=><div key={item.id} className="flex min-w-0 flex-wrap items-center gap-2 border-b border-slate-200 py-2 last:border-b-0 dark:border-slate-700"><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{item.title}</p><RecordMeta type={item.type} time={item.time} remind={item.remind}/></div><div className="flex max-w-full flex-wrap items-center gap-1">{importantControl(item)}{deleteControl(item)}</div>{details(item)}</div>;
+ const group=(label,values,render)=>(values.length>0&&<section key={label} aria-label={label} className="min-w-0 pt-2"><h3 className="text-xs font-semibold text-slate-600 dark:text-slate-400">{label} · {values.length}</h3>{values.map(render)}</section>);
+ const activitySummary=[calendarQuantity(ordinaryTasks.length,'tarea','tareas'),calendarQuantity(ordinaryEvents.length,'evento','eventos'),calendarQuantity(reminders.length,'recordatorio','recordatorios'),calendarQuantity(importantEvents.length,'fecha importante','fechas importantes'),calendarQuantity(due.length,'vencimiento','vencimientos')].filter(Boolean).join(' · ')||'Sin actividades';
+ const taskList=<CollapsibleSection {...sectionProps('tasks',FaListUl,'Tareas y eventos',activitySummary)}>
  {!choosingPriorities&&priorityStatus}
- {!tasks.length&&!events.length&&!due.length&&<p className="text-sm text-slate-500 dark:text-slate-300">No hay tareas ni eventos para este día.</p>}
- {tasks.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3 dark:border-slate-700">
- <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-sm"><input type="checkbox" checked={item.done} disabled={busy||(item.type==='recurringTask'&&day>today)} onChange={()=>run(()=>item.type==='recurringTask'?toggleRecurringTask(uid,day,item.id):updatePlannerItem(uid,item.id,{done:!item.done}))}/><span className={item.done?'line-through break-words':'break-words'}>{item.title}{item.type==='recurringTask'?' · Recurrente':''}{item.time?' · '+item.time:''}</span></label>
- <div className="flex max-w-full flex-wrap gap-1"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES+' min-w-11 justify-center'} title={priorities.includes(item.id)?'Quitar prioridad':'Marcar como prioridad'} aria-label={priorityPending&&priorityOp.id===item.id?'Guardando…':priorities.includes(item.id)?'Quitar prioridad':'Priorizar'} aria-pressed={priorities.includes(item.id)} disabled={priorityPending||!daysReady||(!priorities.includes(item.id)&&priorities.length>=3)} onClick={()=>changePriority(item,!priorities.includes(item.id))}>{priorities.includes(item.id)?<FaStar className="text-amber-600 dark:text-amber-400" aria-hidden="true"/>:<FiStar aria-hidden="true"/>}</button>{deleteControl(item)}</div>{details(item)}</div>)}
- {events.map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="break-words">{item.title} · {kinds[item.type]}{item.time?' · '+item.time:''}</span><div className="flex max-w-full flex-wrap items-center gap-1">{importantControl(item)}{deleteControl(item)}</div>{details(item)}</div>)}
+ {!tasks.length&&!events.length&&!due.length&&<p className={muted}>{query?'No hay actividades que coincidan con tu búsqueda.':'No hay tareas ni eventos para este día.'}</p>}
+ {group('Tareas',ordinaryTasks,taskRow)}
+ {group('Eventos',ordinaryEvents,eventRow)}
+ {group('Recordatorios',reminders,taskRow)}
+ {group('Fechas importantes',importantEvents,eventRow)}
  {financeError&&<p className="text-xs text-amber-600">No se pudieron cargar los vencimientos financieros.</p>}
- {due.map(item=><div key={item.id} className="border-t border-slate-200 py-2 text-sm dark:border-slate-700"><Link className="font-semibold text-purple-700 dark:text-purple-300" to="/transacciones" state={{transactionId:item.sourceId||item.id,openEditor:true}}>{item.title||'Vencimiento'}</Link><p className="text-xs">Vencimiento financiero · solo lectura</p></div>)}</CollapsibleSection>;
+ {group('Vencimientos',due,item=><div key={item.id} className="border-b border-slate-200 py-2 last:border-b-0 dark:border-slate-700"><Link className="break-words text-sm font-semibold text-purple-700 dark:text-purple-300" to="/transacciones" state={{transactionId:item.sourceId||item.id,openEditor:true}}>{item.title||'Vencimiento'}</Link><RecordMeta type="due"/><p className="text-xs text-slate-500 dark:text-slate-400">Solo lectura</p></div>)}</CollapsibleSection>;
  return <main id="personal-planner" className="relative min-h-screen max-w-full bg-slate-50 px-3 pt-5 pb-24 font-sans text-slate-900 dark:bg-gray-900 dark:text-slate-100 sm:px-5 lg:px-8">
  <div className="mx-auto w-full max-w-7xl">
  <header className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 px-1">
