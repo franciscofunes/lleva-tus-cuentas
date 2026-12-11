@@ -394,6 +394,37 @@ test('important date is a direct creation action and its panel collapses indepen
  fireEvent.click(within(dialog).getByRole('button',{name:'Agregar fecha importante'}));
  await waitFor(()=>expect(createPlannerItem).toHaveBeenCalledWith('qa',expect.objectContaining({type:'countdown',title:'Vacaciones'})));
 });
+test('important date titles and actions occupy separate full-width rows, including history',async()=>{
+ watchPlannerItems.mockImplementation((uid,next)=>{next([
+  {id:'upcoming-layout',type:'countdown',date:'2099-12-18',title:'Pagar aguinaldo de diciembre',notes:'Revisar importe'},
+  {id:'past-layout',type:'countdown',date:'2000-12-11',title:'Servicio de mantenimiento anterior',notes:'Conservar comprobante'},
+ ]);return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=within(document.getElementById('planner-important'));
+ function assertDateLayout(title,date){
+  const label=panel.getByText(title,{exact:true});
+  const header=label.parentElement.parentElement;
+  const row=header.parentElement;
+  const actions=header.nextElementSibling;
+  expect(row).toHaveClass('grid','grid-cols-1','min-w-0');
+  expect(header).toHaveClass('flex','min-w-0');
+  expect(label.parentElement).toHaveClass('flex-1','min-w-0');
+  expect(label).toHaveClass('break-words');
+  expect(header.querySelector('time')).toHaveAttribute('datetime',date);
+  expect(actions).toHaveClass('flex-wrap','min-w-0');
+  expect(within(actions).getByRole('button',{name:'Volver a evento'})).toBeEnabled();
+  expect(within(actions).getByRole('button',{name:'Editar'})).toBeEnabled();
+  expect(within(actions).getByRole('button',{name:'Eliminar'})).toBeEnabled();
+  expect(actions.nextElementSibling.tagName).toBe('DETAILS');
+  expect(within(actions.nextElementSibling).getByText('Ver notas')).toHaveClass('min-h-[44px]');
+  return actions;
+ }
+ const actions=assertDateLayout('Pagar aguinaldo de diciembre','2099-12-18');
+ fireEvent.click(panel.getByRole('button',{name:/Ver historial/}));
+ assertDateLayout('Servicio de mantenimiento anterior','2000-12-11');
+ fireEvent.click(within(actions).getByRole('button',{name:'Volver a evento'}));
+ await waitFor(()=>expect(updatePlannerItem).toHaveBeenCalledWith('qa','upcoming-layout',{type:'event'},'countdown'));
+});
 test('an existing event can be marked important without creating a duplicate',async()=>{
  const today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
  watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'trip',type:'event',date:day,title:'Viaje'}]);return ()=>{};});
