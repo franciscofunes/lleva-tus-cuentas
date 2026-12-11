@@ -595,6 +595,7 @@ test('task and event actions cannot squeeze the title in Today or Agenda',()=>{
 });
 
 test('a day with an event and no tasks can be prioritized without creating a task',async()=>{
+ createPlannerItem.mockClear();updatePlannerItem.mockClear();
  const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
  watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'event-priority',type:'event',title:'Turno médico',date:day,time:'10:00'},{id:'date-priority',type:'countdown',title:'Fecha especial',date:day},{id:'habit-priority',type:'habit',title:'Leer',date:day,weekdays:[1,2,3,4,5,6,7]},{id:'goal-priority',type:'goal',title:'Meta del día',date:day}]);return ()=>{};});
  let publish;
