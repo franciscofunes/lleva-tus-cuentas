@@ -57,3 +57,15 @@ test('analytics export is allowlisted and excludes derived exposures when amount
  expect(visible.analytics.currencies[0]).toMatchObject({annualGrossInterest:60,largestInstitutionSharePct:100,hhi:10000});
  expect(buildPortfolioAiContext([position],[],{includeAnalytics:false},now)).not.toHaveProperty('analytics');
 });
+
+test('historical metrics require reconciliation and respect amount privacy',()=>{
+ const position={...p,category:'Cuenta remunerada',trackingMode:'DAILY_RATE',balance:1100};
+ const rows=[{positionId:p.id,currency:'USD',capturedAt:new Date('2025-01-01'),balance:1000},{positionId:p.id,currency:'USD',capturedAt:new Date('2026-01-01'),balance:1100,changeType:'earning',observedEarning:100,confirmedEarning:100}];
+ const visible=buildPortfolioAiContext([position],rows,{includeAmounts:true},now).positions[0].historicalReturns;
+ expect(visible.xirr.valuePct).toBeCloseTo(10);
+ expect(visible.twr.valuePct).toBeCloseTo(10);
+ const hidden=buildPortfolioAiContext([position],rows,{},now).positions[0].historicalReturns;
+ expect(hidden.xirr).toEqual({status:'hidden',valuePct:null,reason:null});
+ expect(hidden.periodGain).toBeNull();
+ expect(buildPortfolioAiContext([position],rows,{includeReconciliation:false},now).positions[0]).not.toHaveProperty('historicalReturns');
+});
