@@ -92,3 +92,22 @@ test('classic reminder groups distinguish overdue, today, future and completed w
  const groups=classicReminderGroups([task('a','2026-12-05'),task('b','2026-12-06'),task('c','2026-12-07'),task('d','2026-12-05',true),{...task('e','2026-12-06'),remind:false},{...task('f','2026-12-06'),type:'habit'}],'2026-12-06');
  assert.deepEqual(Object.values(groups).map(group=>group.map(item=>item.id)),[['a'],['b'],['c'],['d']]);
 });
+
+import {priorityItemsForDay} from '../src/utils/personalPlanner.js';
+test('daily priorities include scheduled events, dates, reminders, habits and goals, and exclude other dates',()=>{
+ const day='2026-12-11',items=[
+ {id:'task',type:'task',date:day,done:false},
+ {id:'reminder',type:'task',date:day,remind:true},
+ {id:'event',type:'event',date:day},
+ {id:'date',type:'countdown',date:day},
+ {id:'habit',type:'habit',date:'2026-12-01',weekdays:[5]},
+ {id:'goal',type:'goal',date:day},
+ {id:'future',type:'event',date:'2026-12-12'},
+ {id:'off',type:'habit',date:'2026-12-01',weekdays:[6]},
+ ];
+ const records={[day]:{habitIds:['habit'],priorities:['event','date','habit','goal']}};
+ assert.deepEqual(priorityItemsForDay(items,day,records).map(i=>i.id),['task','reminder','event','date','habit','goal']);
+ assert.equal(priorityItemsForDay(items,day,records).find(i=>i.id==='habit').done,true);
+ assert.deepEqual(activePriorityIds(items,day,records[day]),['event','date','habit']);
+ assert.deepEqual(activePriorityIds(items,day,{priorities:['future','off','deleted','event','event','goal']}),['event','goal']);
+});

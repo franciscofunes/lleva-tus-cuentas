@@ -31,7 +31,10 @@ export const recurringTaskScheduled = (item,day) => item.type==='recurringTask' 
 export const taskOccursOn = (item,day) => item.type==='task' ? item.date===day : recurringTaskScheduled(item,day);
 export const taskDoneOn = (item,day,records={}) => item.type==='recurringTask' ? (records[day]?.recurringTaskIds||[]).includes(item.id) : !!item.done;
 export const tasksForDay = (items,day,records={}) => items.filter(item=>taskOccursOn(item,day)).map(item=>({...item,done:taskDoneOn(item,day,records)})).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
-export const activePriorityIds = (items,day,record={}) => (record.priorities||[]).filter(id=>items.some(item=>item.id===id&&taskOccursOn(item,day))).slice(0,3);
+// Priorities reference existing planner items and belong to a specific local day.
+export const priorityOccursOn = (item,day) => validPlannerDay(day) && (taskOccursOn(item,day) || (['event','countdown','goal'].includes(item.type)&&item.date===day) || (item.type==='habit'&&validPlannerDay(item.date)&&habitScheduled(item,day)));
+export const priorityItemsForDay = (items,day,records={}) => items.filter(item=>priorityOccursOn(item,day)).map(item=>({...item,done:item.type==='habit'?(records[day]?.habitIds||[]).includes(item.id):taskOccursOn(item,day)?taskDoneOn(item,day,records):!!item.done})).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+export const activePriorityIds = (items,day,record={}) => [...new Set(record.priorities||[])].filter(id=>items.some(item=>item.id===id&&priorityOccursOn(item,day))).slice(0,3);
 export const localClock = (date=new Date()) => String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0');
 // null records means day history is not available: do not announce an already
 // completed recurring task or habit based on missing data.
@@ -101,7 +104,7 @@ export function checkTaskEntry(entries,id,done){
 // Explicit desired state makes retries idempotent; stale deleted/rescheduled
 // IDs do not consume one of the three slots.
 export function priorityChange(previous,id,activeIds,desired){
- if(typeof desired!=='boolean'||!Array.isArray(activeIds)||!activeIds.includes(id))throw Error('La tarea no está programada para ese día.');
+ if(typeof desired!=='boolean'||!Array.isArray(activeIds)||!activeIds.includes(id))throw Error('La actividad no está programada para ese día.');
  const old=[...new Set((Array.isArray(previous)?previous:[]).filter(value=>activeIds.includes(value)))];
  if(!desired)return old.filter(value=>value!==id);
  if(old.includes(id))return old;

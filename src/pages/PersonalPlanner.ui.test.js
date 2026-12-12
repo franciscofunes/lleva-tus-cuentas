@@ -178,12 +178,12 @@ test('recurring task priority follows the live day listener after acknowledged w
  expect(await screen.findByText('Prioridad guardada.')).toBeInTheDocument();
  expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'recurring',['recurring'],true,[]);
  act(()=>publish({[day]:{priorities:['recurring'],habitIds:['h']}}));
- expect(screen.getByText('1 de 3 tareas priorizadas')).toBeInTheDocument();
+ expect(screen.getByText('1 de 3 actividades priorizadas')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Quitar prioridad'}));
  await screen.findByText('Prioridad quitada.');
  expect(setPlannerPriority).toHaveBeenLastCalledWith('qa',day,'recurring',['recurring'],false,['recurring']);
  act(()=>publish({[day]:{priorities:[],habitIds:['h']}}));
- expect(screen.getByText('0 de 3 tareas priorizadas')).toBeInTheDocument();
+ expect(screen.getByText('0 de 3 actividades priorizadas')).toBeInTheDocument();
 });
 test('pending or failed priority does not disable Add and provides inline recovery',async()=>{
  priorityFixture();let reject;
@@ -288,7 +288,7 @@ test('quota failure is distinct from a rule denial and does not claim a priority
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
  expect(await screen.findByRole('alert')).toHaveTextContent('429');
- expect(screen.getByText('0 de 3 tareas priorizadas')).toBeInTheDocument();
+ expect(screen.getByText('0 de 3 actividades priorizadas')).toBeInTheDocument();
  expect(screen.queryByText('Prioridad guardada.')).not.toBeInTheDocument();
 });
 
@@ -592,4 +592,28 @@ test('task and event actions cannot squeeze the title in Today or Agenda',()=>{
   }
  };
  verify();fireEvent.click(screen.getByRole('button',{name:'Agenda'}));verify();
+});
+
+test('a day with an event and no tasks can be prioritized without creating a task',async()=>{
+ createPlannerItem.mockClear();updatePlannerItem.mockClear();
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'event-priority',type:'event',title:'Turno médico',date:day,time:'10:00'},{id:'date-priority',type:'countdown',title:'Fecha especial',date:day},{id:'habit-priority',type:'habit',title:'Leer',date:day,weekdays:[1,2,3,4,5,6,7]},{id:'goal-priority',type:'goal',title:'Meta del día',date:day}]);return ()=>{};});
+ let publish;
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{publish=next;next({});return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=within(document.getElementById('planner-priorities'));
+ expect(panel.queryByRole('button',{name:'Crear tarea'})).not.toBeInTheDocument();
+ fireEvent.click(panel.getByRole('button',{name:'Elegir prioridades'}));
+ for(const title of ['Turno médico','Fecha especial','Leer','Meta del día'])expect(panel.getByRole('button',{name:'Priorizar: '+title})).toBeEnabled();
+ const eventGroup=within(screen.getByRole('region',{name:'Eventos',exact:true}));
+ fireEvent.click(eventGroup.getByRole('button',{name:'Priorizar actividad: Turno médico'}));
+ // Calling the service does not mean the asynchronous save has settled.
+ expect(await screen.findByText('Prioridad guardada.')).toBeInTheDocument();
+ expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'event-priority',expect.arrayContaining(['event-priority','date-priority','habit-priority','goal-priority']),true,[]);
+ act(()=>publish({[day]:{priorities:['event-priority','date-priority','habit-priority']}}));
+ expect(panel.getByRole('button',{name:'Quitar prioridad: Turno médico'})).toHaveAttribute('aria-pressed','true');
+ expect(panel.getByRole('button',{name:'Priorizar: Meta del día'})).toBeDisabled();
+ await waitFor(()=>expect(eventGroup.getByRole('button',{name:'Quitar prioridad actividad: Turno médico'})).toBeEnabled());
+ expect(createPlannerItem).not.toHaveBeenCalled();
+ expect(updatePlannerItem).not.toHaveBeenCalled();
 });
