@@ -411,3 +411,19 @@ test('one pending close uses compact controls without redundant filters or zero-
  expect(service.savePortfolioReconciliation).not.toHaveBeenCalled();
  expect(within(dialog).getByTestId('bulk-close-actions')).toHaveClass('sticky','bottom-0');
 });
+
+test('analytics is a separate collapsible dashboard and respects Portfolio privacy',async()=>{
+ mount();
+ await getWorkspace();
+ const section=document.getElementById('portfolio-analytics');
+ expect(section).toBeInTheDocument();
+ const toggle=within(section).getByRole('button',{name:/Análisis financiero/});
+ expect(toggle).toHaveAttribute('aria-expanded','false');
+ expect(screen.queryByTestId('portfolio-analytics-dashboard')).not.toBeInTheDocument();
+ fireEvent.click(toggle);
+ expect(toggle).toHaveAttribute('aria-expanded','true');
+ expect(screen.getByTestId('portfolio-analytics-dashboard')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Ocultar importes de la pantalla'}));
+ expect(within(section).getByText(/Análisis oculto por privacidad/)).toBeInTheDocument();
+ expect(screen.queryByTestId('portfolio-analytics-dashboard')).not.toBeInTheDocument();
+});

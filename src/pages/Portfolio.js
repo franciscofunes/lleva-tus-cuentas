@@ -14,6 +14,7 @@ import { FaChevronDown } from 'react-icons/fa';
 import CollapsibleSection from '../components/CollapsibleSection';
 import InfoTooltip from '../components/InfoTooltip';
 import PortfolioCharts from '../components/PortfolioCharts';
+import PortfolioAnalyticsDashboard from '../components/PortfolioAnalyticsDashboard';
 import { buildPortfolioAnalytics, projectPortfolioPosition } from '../utils/portfolioAnalytics';
 import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
 import GenericModal from '../components/GenericModal';
@@ -207,7 +208,7 @@ function Portfolio() {
 	const [hideValues, setHideValues] = useState(() => {
 		try { return JSON.parse(localStorage.getItem('ltc:portfolio:view:guest') || '{}').hideValues || false; } catch { return false; }
 	});
-	const [collapsedSections, setCollapsedSections] = useState({ overview:false, summary:false, charts:false, positions:false });
+	const [collapsedSections, setCollapsedSections] = useState({ overview:false, summary:false, charts:false, positions:false, analytics:true });
 	const [expandedPositionIds, setExpandedPositionIds] = useState({});
 	const [preferencesLoadedFor, setPreferencesLoadedFor] = useState(null);
 	
@@ -218,9 +219,9 @@ function Portfolio() {
 		try {
 			const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
 			setHideValues(Boolean(saved.hideValues));
-			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false, ...(saved.collapsedSections || {}) });
+			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false, analytics:true, ...(saved.collapsedSections || {}) });
 		} catch {
-			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false });
+			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false, analytics:true });
 		} finally {
 			setPreferencesLoadedFor(user.uid);
 		}
@@ -988,6 +989,13 @@ function Portfolio() {
 					<PortfolioCharts positions={positions} snapshots={snapshots} hideValues={hideValues} />
 				</CollapsibleSection>
 
+				</div>
+				<div className='mt-5'>
+					<CollapsibleSection id='portfolio-analytics' eyebrow='Análisis' title='Análisis financiero'
+						description='Concentración, liquidez, vencimientos y calidad de tus datos.'
+						collapsed={collapsedSections.analytics} onToggle={()=>togglePortfolioSection('analytics')} className='min-w-0'>
+						<PortfolioAnalyticsDashboard key={user.uid} analytics={analytics} positions={positions} hideValues={hideValues}/>
+					</CollapsibleSection>
 				</div>
 				</>}
 				<div className='mt-5' data-testid='portfolio-tools-spacing'>
