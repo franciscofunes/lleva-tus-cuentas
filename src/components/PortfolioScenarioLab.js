@@ -64,7 +64,7 @@ function ScenarioContent({positions}){
     </form>
     {attempted&&result.ok&&<section aria-label='Comparación de escenarios' className={panel+' space-y-3'}>
       <h3 className='font-bold'>Actual vs. hipotético · {result.days} días</h3>
-      {!result.comparisonComplete&&<p className='rounded-lg border border-amber-300 p-3 text-sm text-amber-800 dark:border-amber-800 dark:text-amber-200'>Proyección parcial: hay activos sin modelo o saldo válido. Se muestran intereses del subconjunto cubierto; no se calcula una diferencia total ni saldo final.</p>}
+      {!result.comparisonComplete&&<p className='rounded-lg border border-amber-300 p-3 text-sm text-amber-800 dark:border-amber-800 dark:text-amber-200'>Proyección parcial: hay activos sin modelo o saldo válido. Se muestran intereses del subconjunto cubierto; no se calcula una diferencia total y el saldo final de un escenario incompleto no está disponible.</p>}
       <div className='grid grid-cols-3 gap-2 text-xs font-bold'><span>Indicador</span><span className='text-right'>Actual</span><span className='text-right'>Hipotético</span></div>
       {[
         ['Saldo conocido inicial',format(result.before.balance),format(result.after.balance)],

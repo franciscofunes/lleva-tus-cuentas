@@ -40,7 +40,7 @@ export function simulatePortfolioScenario(positions=[],spec={},now=new Date()){
     const rate=validRate(spec.rate);
     if(rate===null||!rateTypes.includes(spec.rateType))return error('Ingresá una tasa TNA, TEA o APY válida.');
     if(oneTime>src.balance)return error('El costo inicial supera el saldo disponible.');
-    src.balance=round(Number(src.balance)-oneTime);
+    src.balance=Number(src.balance)-oneTime;
     src.annualRate=rate;src.rateType=spec.rateType;
     if(spec.rateType==='TNA'&&[360,365].includes(spec.dayBasis))src.interestCalculationBasis=String(spec.dayBasis);
   }else{
@@ -52,7 +52,7 @@ export function simulatePortfolioScenario(positions=[],spec={},now=new Date()){
     if(mode==='transfer'){
       const dest=scenario.find(p=>p.id===spec.destinationId);
       if(!canScenarioTransferTo(dest)||dest.id===src.id)return error('Elegí otra cuenta o efectivo con saldo válido en la misma moneda.');
-      dest.balance=round(Number(dest.balance)+credited);
+      dest.balance=Number(dest.balance)+credited;
     }else{
       const rate=validRate(spec.rate);
       if(rate===null||!rateTypes.includes(spec.rateType)||!['Cuenta remunerada','Plazo fijo'].includes(spec.category))return error('Ingresá el tipo de producto y una tasa válida.');
@@ -77,7 +77,7 @@ export function simulatePortfolioScenario(positions=[],spec={},now=new Date()){
         interestCalculationBasis:spec.dayBasis===360?'360':'365',maxInterestBearingBalance:cap,
         maturityDate,liquidity:spec.category==='Plazo fijo'?'Al vencimiento':spec.liquidity});
     }
-    src.balance=round(Number(src.balance)-amount);
+    src.balance=Number(src.balance)-amount;
   }
   const summarize=assets=>{
     const analytics=buildPortfolioAnalytics(assets,[],now).currencies[0];
@@ -102,6 +102,7 @@ export function simulatePortfolioScenario(positions=[],spec={},now=new Date()){
   const recurringCost=monthlyFee*days*12/365;
   const totalCost=oneTime+recurringCost;
   const comparisonComplete=before.complete&&after.complete;
+  if(after.projectedBalance!==null&&recurringCost>after.projectedBalance)return error('Los costos mensuales superan el saldo final proyectado. Reducí el costo o el horizonte.');
   const netProjectedBalance=after.projectedBalance===null?null:after.projectedBalance-recurringCost;
   // The initial fee is already removed from scenario principal; never subtract
   // it again from ending balance. Net gain is relative to the original capital.
@@ -111,7 +112,7 @@ export function simulatePortfolioScenario(positions=[],spec={},now=new Date()){
       netEndingBalance:comparisonComplete?netProjectedBalance-before.projectedBalance:null,
       liquidityPercentagePoints:compareMetric(before.immediateLiquidityPct,after.immediateLiquidityPct),
       concentrationPercentagePoints:compareMetric(before.concentrationPct,after.concentrationPct)},
-    changes:scenario.filter(p=>p.id===newId||Number(p.balance)!==Number(initial.find(q=>q.id===p.id)?.balance)||p.annualRate!==initial.find(q=>q.id===p.id)?.annualRate||p.rateType!==initial.find(q=>q.id===p.id)?.rateType)
+    changes:scenario.filter(p=>p.id===newId||validBalance(p.balance)!==validBalance(initial.find(q=>q.id===p.id)?.balance)||p.annualRate!==initial.find(q=>q.id===p.id)?.annualRate||p.rateType!==initial.find(q=>q.id===p.id)?.rateType)
       .map(p=>({id:p.id,name:p.name,previousBalance:validBalance(initial.find(q=>q.id===p.id)?.balance),balance:validBalance(p.balance),rate:p.annualRate,rateType:p.rateType})),
   };
 }
