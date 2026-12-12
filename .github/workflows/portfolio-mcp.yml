@@ -1,0 +1,28 @@
+name: Portfolio MCP checks
+on:
+  pull_request:
+    paths:
+      - 'scripts/mcp/**'
+      - 'src/utils/portfolioAiContext*'
+      - 'docs/portfolio-mcp.md'
+      - '.github/workflows/portfolio-mcp.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/mcp/**'
+      - 'src/utils/portfolioAiContext*'
+      - 'docs/portfolio-mcp.md'
+      - '.github/workflows/portfolio-mcp.yml'
+permissions:
+  contents: read
+jobs:
+  local-mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/mcp/portfolio-context.cjs
+      - run: node --check scripts/mcp/portfolio-server.cjs
+      - run: node --test scripts/mcp/portfolio-mcp.test.cjs

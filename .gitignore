@@ -36,3 +36,8 @@ yarn-error.log*
 
 # Firebase messaging service worker is bundled from installed dependencies.
 /public/ltc-push-sw.js
+
+# Private MCP exports; prefer storing exports outside the repository.
+/.ltc-private/
+/ltc-portfolio-ai-v2-*.json
+/ltc-portfolio-ai-v2-*.md
