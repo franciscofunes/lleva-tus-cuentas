@@ -4,6 +4,8 @@ import { reconcilePortfolioPeriod } from './portfolioReconciliation';
 // A deterministic, read-only scenario engine. Rates are recorded inputs,
 // not current verified quotes. Never interpret published fund returns as rates.
 const numeric = parsePublishedReturn;
+const scenarioNotes=new Set(['unsupported_asset','non_comparable_rate_type','fund_return_not_contractual_rate','cap_limits_eligible_balance','effective_rate_on_initial_eligible_notional','stops_at_maturity_no_renewal','assumed_365_day_basis']);
+export const isPortfolioReviewIssue=code=>!scenarioNotes.has(code);
 const validBalance = value => { const n=numeric(value); return n!==null&&n>=0?n:null; };
 const token = value => typeof value==='string'?value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' '):'';
 const DAY=86400000;
@@ -159,7 +161,7 @@ export function buildPortfolioAnalytics(positions=[],snapshots=[],now=new Date()
       hhi:complete&&balance>0?concentration.reduce((sum,i)=>sum+i.sharePct*i.sharePct,0):null,
       liquidityBalances:buckets,immediateLiquidityPct:pct(buckets.immediate,balance),
       maturitySchedule:known.filter(p=>p.liquidity.daysToMaturity!==null).map(p=>({index:p.index,daysToMaturity:p.liquidity.daysToMaturity,balance:p.balance})).sort((a,b)=>a.daysToMaturity-b.daysToMaturity),
-      positionsNeedingReview:items.filter(p=>p.issues.length).length};
+      positionsNeedingReview:items.filter(p=>p.issues.some(isPortfolioReviewIssue)).length};
   });
   return {methodologyVersion:'1.0.0',asOf:new Date(dateMs(now)??0).toISOString(),staleAfterDays,
     currencies,positions:perPosition,unallocatedCurrencyCount:perPosition.filter(p=>!p.currency).length};

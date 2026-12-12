@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {Link} from 'react-router-dom';
+import {isPortfolioReviewIssue as isReview} from '../utils/portfolioAnalytics';
 
 const liquidityLabels={
   immediate:'Inmediata',one_to_three_days:'Hasta 3 días (según registro)',
@@ -22,8 +23,6 @@ const issueLabels={
   insufficient_history:'Historial insuficiente para conciliar',fees_unknown:'Comisiones no informadas',
   fee_period_unknown:'Comisiones sin periodicidad informada',
 };
-const scenarioNotes=new Set(['unsupported_asset','non_comparable_rate_type','fund_return_not_contractual_rate','cap_limits_eligible_balance','effective_rate_on_initial_eligible_notional','stops_at_maturity_no_renewal','assumed_365_day_basis']);
-const isReview=code=>!scenarioNotes.has(code);
 const panel='min-w-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900/70';
 const muted='text-xs leading-relaxed text-slate-600 dark:text-slate-300';
 const labelStyle='text-sm font-semibold text-slate-900 dark:text-slate-100';

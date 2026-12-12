@@ -15,7 +15,7 @@ import CollapsibleSection from '../components/CollapsibleSection';
 import InfoTooltip from '../components/InfoTooltip';
 import PortfolioCharts from '../components/PortfolioCharts';
 import PortfolioAnalyticsDashboard from '../components/PortfolioAnalyticsDashboard';
-import { buildPortfolioAnalytics, projectPortfolioPosition } from '../utils/portfolioAnalytics';
+import { buildPortfolioAnalytics, projectPortfolioPosition, isPortfolioReviewIssue } from '../utils/portfolioAnalytics';
 import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
 import GenericModal from '../components/GenericModal';
 import LocalScreenshotOcr from '../components/LocalScreenshotOcr';
@@ -1015,7 +1015,7 @@ function Portfolio() {
 						metrics={[
 							{ id: 'positions', icon: FaWallet, label: 'Posiciones', value: privateCount(portfolioMeta.positions) },
 							{ id: 'currencies', icon: FaChartLine, label: 'Monedas', value: privateCount(portfolioMeta.currencies) },
-							{ id: 'earnings', icon: FaRegClock, label: 'Requieren revisión', value: privateCount(analytics.positions.filter(item=>item.issues.length>0).length) },
+							{ id: 'earnings', icon: FaRegClock, label: 'Requieren revisión', value: privateCount(analytics.positions.filter(item=>item.issues.some(isPortfolioReviewIssue)).length) },
 						]}
 					/>
 				</div>
