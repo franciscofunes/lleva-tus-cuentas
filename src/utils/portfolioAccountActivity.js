@@ -1,4 +1,5 @@
 import { readMixedMovement, hasRecordedInterest, recordedInterest } from './portfolioMovement';
+import { projectPortfolioPosition } from './portfolioAnalytics';
 /**
  * Presentation-only interpretation of user-recorded portfolio verifications.
  *
@@ -51,7 +52,7 @@ export const summarizeAccountActivity = (position = {}, snapshots = []) => {
     reportedEarnings: Number.isFinite(validNumber(position.realizedEarnings))
       ? Number(position.realizedEarnings) : null,
     dailyEstimate: position.trackingMode === 'DAILY_RATE'
-      ? finite(validNumber(position.balance)) * finite(validNumber(position.annualRate)) / 36500
+      ? projectPortfolioPosition(position,1).grossInterest
       : null,
   };
   rows.forEach((row, index) => {
