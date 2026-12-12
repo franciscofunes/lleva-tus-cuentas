@@ -13,3 +13,10 @@ export function evolutionProgress(data={}){
  return {xp,completed,weekly,index,level,next,percent:next?Math.floor((xp-level.xp)*100/(next.xp-level.xp)):100,achievements};
 }
 export function validChallengeAward(award){return !!award&&award.base===10&&Number.isInteger(award.bonus)&&award.bonus>=0&&award.bonus<=10&&award.xp===award.base+award.bonus;}
+
+/** A read-only summary of saved quiz evidence, never an AI mastery estimate. */
+export function learningEvidence(rows,habitId){
+ const validDay=day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+'T12:00:00Z'))&&new Date(day+'T12:00:00Z').toISOString().slice(0,10)===day;
+ const entries=(Array.isArray(rows)?rows:[]).filter(r=>r&&r.habitId===habitId&&r.mode==='quiz'&&validDay(r.day)&&typeof r.question==='string'&&r.question.trim()&&typeof r.answer==='string'&&r.answer.trim()&&typeof r.feedback==='string'&&r.feedback.trim()).sort((a,b)=>b.day.localeCompare(a.day));
+ return {completed:entries.length,days:new Set(entries.map(r=>r.day)).size,lastDay:entries[0]?.day||null,recent:entries.slice(0,5)};
+}
