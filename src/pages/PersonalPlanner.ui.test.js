@@ -617,3 +617,40 @@ test('a day with an event and no tasks can be prioritized without creating a tas
  expect(createPlannerItem).not.toHaveBeenCalled();
  expect(updatePlannerItem).not.toHaveBeenCalled();
 });
+
+test('daily habit priority and challenge remain distinct direct actions in a stable compact row',async()=>{
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([
+  {id:'learn',type:'habit',title:'Aprender algo nuevo',date:day,weekdays:[1,2,3,4,5,6,7]},
+  {id:'exercise',type:'habit',title:'Hacer ejercicio',date:day,weekdays:[1,2,3,4,5,6,7]}
+ ]);return ()=>{};});
+ let publish;
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{publish=next;next({[day]:{habitIds:['learn']}});return ()=>{};});
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=within(document.getElementById('planner-habits'));
+ const checkbox=panel.getByRole('checkbox',{name:'Aprender algo nuevo'});
+ const row=checkbox.closest('label').parentElement;
+ const rowControls=within(row);
+ expect(row).toHaveClass('grid','grid-cols-[minmax(0,1fr)_44px_64px]');
+ const star=rowControls.getByRole('button',{name:'Priorizar actividad: Aprender algo nuevo'});
+ expect(star).toHaveClass('w-11','h-11','shrink-0');
+ expect(star).toHaveAttribute('aria-pressed','false');
+ expect(star).not.toHaveTextContent('Priorizar');
+ const challenge=rowControls.getByRole('button',{name:'Desafío de Aprender algo nuevo'});
+ expect(challenge).toHaveTextContent('Desafío');
+ expect(challenge).toHaveClass('min-h-11','w-16');
+ expect(panel.queryByRole('button',{name:'Desafío de Hacer ejercicio'})).not.toBeInTheDocument();
+ fireEvent.click(star);
+ await screen.findByText('Prioridad guardada.');
+ expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'learn',expect.arrayContaining(['learn','exercise']),true,[]);
+ expect(screen.queryByRole('dialog',{name:'Desafío de hábito'})).not.toBeInTheDocument();
+ act(()=>publish({[day]:{habitIds:['learn'],priorities:['learn']}}));
+ const selected=rowControls.getByRole('button',{name:'Quitar prioridad actividad: Aprender algo nuevo'});
+ expect(selected).toHaveAttribute('aria-pressed','true');
+ expect(selected).toHaveClass('w-11','h-11','shrink-0');
+ expect(selected).not.toHaveTextContent('Quitar prioridad');
+ expect(checkbox).toBeChecked();
+ fireEvent.click(challenge);
+ expect(await screen.findByRole('dialog',{name:'Desafío de hábito'})).toBeInTheDocument();
+ expect(setPlannerPriority).toHaveBeenCalledTimes(1);
+});
