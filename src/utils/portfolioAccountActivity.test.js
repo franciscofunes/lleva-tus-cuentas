@@ -6,7 +6,7 @@ import {
 const at = (day, hh, mm) => new Date(`2026-10-${day}T${hh}:${mm}:00-03:00`);
 const position = {
   id:'mercado-pago', balance:10500.53, currency:'USD',
-  annualRate:1.8, trackingMode:'DAILY_RATE', realizedEarnings:-498.93,
+  annualRate:1.8, rateType:'TNA', trackingMode:'DAILY_RATE', realizedEarnings:-498.93,
 };
 
 const examples = [

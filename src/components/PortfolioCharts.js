@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { AreaChart } from '@tremor/react';
 import CollapsibleSection from './CollapsibleSection';
+import { projectPortfolioPosition } from '../utils/portfolioAnalytics';
 
 const compactAxisValue = (value) =>
   new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 2 }).format(Number(value || 0));
@@ -52,9 +53,8 @@ const PortfolioCharts = ({ positions, snapshots, hideValues = false }) => {
 
 	const simulation = useMemo(() => {
 		if (!selectedPosition) return [];
-		const principal = Number(selectedPosition.balance || 0);
-		const rate = Number(selectedPosition.annualRate || 0) / 100;
-		return [1, 3, 6, 12].map((months) => ({ period: `${months}m`, Proyectado: principal * Math.pow(1 + rate / 12, months) }));
+		const now = new Date();
+		return [1,3,6,12].map(months=>({period:`${months}m`,Proyectado:projectPortfolioPosition(selectedPosition,months*365/12,now).projectedBalance})).filter(row=>row.Proyectado!==null);
 	}, [selectedPosition]);
 
 
@@ -96,8 +96,8 @@ const PortfolioCharts = ({ positions, snapshots, hideValues = false }) => {
 					</select>
 				</div>
 				{selectedPosition && <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Saldo</p><p className='text-lg font-extrabold text-slate-900 dark:text-white'>{privateMoney(selectedPosition.balance, currency)}</p></div><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Tasa cargada</p><p className='text-lg font-extrabold text-green-700 dark:text-green-400'>{privatePercent(selectedPosition.annualRate)} {selectedPosition.rateType || ''}</p></div><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Ganado informado</p><p className='text-lg font-extrabold text-slate-900 dark:text-white'>{privateMoney(selectedPosition.realizedEarnings, currency)}</p></div><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Último cambio</p><p className='text-lg font-extrabold text-slate-900 dark:text-white'>{privateMoney(selectedPosition.lastEarning, currency)}</p></div></div>}
-				<div className='min-w-0'><p className='font-extrabold text-slate-900 dark:text-white'>Evolución real del saldo</p>{assetHistory.length >= 2 ? <AreaChart className='mt-3 h-52 min-w-0' data={assetHistory} index='date' categories={['Saldo']} colors={['indigo']} valueFormatter={(value) => hideValues ? '••••' : compactAxisValue(value)} showLegend={false} yAxisWidth={72} /> : <div className='py-5 text-center text-sm font-medium text-slate-600 dark:text-slate-300'>Confirmá el saldo en distintas fechas para construir este histórico.</div>}</div>
-				<div className='min-w-0 border-t border-slate-200 pt-5 dark:border-slate-700'><p className='font-extrabold text-slate-900 dark:text-white'>Simulación de crecimiento</p><p className='text-sm font-medium text-slate-600 dark:text-slate-300'>Proyección matemática manteniendo constante la tasa actual; no es rendimiento garantizado.</p>{simulation.length > 0 && <AreaChart className='mt-2 h-48' data={simulation} index='period' categories={['Proyectado']} colors={['indigo']} valueFormatter={(value) => hideValues ? '••••' : compactAxisValue(value)} showLegend={false} yAxisWidth={72} />}</div>
+				<div className='min-w-0'><p className='font-extrabold text-slate-900 dark:text-white'>Evolución real del saldo</p>{hideValues ? <p className='mt-3 text-sm text-slate-600 dark:text-slate-300'>Gráfico oculto por privacidad.</p> : assetHistory.length >= 2 ? <AreaChart className='mt-3 h-52 min-w-0' data={assetHistory} index='date' categories={['Saldo']} colors={['indigo']} valueFormatter={(value) => hideValues ? '••••' : compactAxisValue(value)} showLegend={false} yAxisWidth={72} /> : <div className='py-5 text-center text-sm font-medium text-slate-600 dark:text-slate-300'>Confirmá el saldo en distintas fechas para construir este histórico.</div>}</div>
+				<div className='min-w-0 border-t border-slate-200 pt-5 dark:border-slate-700'><p className='font-extrabold text-slate-900 dark:text-white'>Simulación de crecimiento</p><p className='text-sm font-medium text-slate-600 dark:text-slate-300'>Escenario bruto con tasa registrada constante: TNA simple, TEA/APY efectiva; sin costos, aportes ni renovación al vencimiento. No es rendimiento garantizado.</p>{hideValues ? <p className='mt-3 text-sm text-slate-600 dark:text-slate-300'>Gráfico oculto por privacidad.</p> : simulation.length > 0 ? <AreaChart className='mt-2 h-48' data={simulation} index='period' categories={['Proyectado']} colors={['indigo']} valueFormatter={(value) => hideValues ? '••••' : compactAxisValue(value)} showLegend={false} yAxisWidth={72} /> : <p className='mt-3 text-sm text-slate-600 dark:text-slate-300'>Sin proyección comparable con los datos cargados.</p>}</div>
 				</div>
 			</CollapsibleSection>
 		</section>

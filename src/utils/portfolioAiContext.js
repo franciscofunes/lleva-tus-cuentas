@@ -1,7 +1,8 @@
 import { reconcilePortfolioPeriod } from './portfolioReconciliation';
+import { buildPortfolioAnalytics } from './portfolioAnalytics';
 import { parsePublishedReturn, MONTHS_IN_ORDER } from './portfolioPublishedReturns';
 
-export const AI_CONTEXT_VERSION = '2.0.0';
+export const AI_CONTEXT_VERSION = '2.1.0';
 export const AI_TARGETS = ['ChatGPT','Claude','Gemini','Perplexity','Otro'];
 export const AI_PURPOSES = {
   overview:'Analizá la composición, liquidez, concentración y calidad de datos.',
@@ -13,7 +14,7 @@ export const AI_PURPOSES = {
 };
 export const DEFAULT_AI_CONTEXT_OPTIONS = Object.freeze({
   target:'ChatGPT',purpose:'overview',includeAmounts:false,includeNames:false,
-  includeSources:false,includeFundData:true,includeReconciliation:true,history:'none',allowWeb:false,
+  includeSources:false,includeFundData:true,includeReconciliation:true,includeAnalytics:true,history:'none',allowWeb:false,
 });
 const number = parsePublishedReturn;
 const text = value => typeof value === 'string' && value.trim() ? value.trim().slice(0,500) : null;
@@ -40,7 +41,7 @@ const publicUrl = value => {
 };
 const numericMap = (source,keys) => Object.fromEntries(keys.map(key=>[key,number(source?.[key])]).filter(([,v])=>v!==null));
 const years = source => Object.keys(source||{}).filter(k=>/^(19\d\d|20\d\d|2100)$/.test(k)).sort();
-const category = v => known(v,['Cuenta remunerada','FCI','Plazo fijo','Cash','Efectivo','Efectivo sin rendimiento','Cuenta bancaria','Bono','ON','Acción','ETF','CEDEAR','Cripto','Otro']);
+const category = v => known(v,['Cuenta remunerada','FCI','Plazo fijo','Cash','Crypto / staking','Carry trade','Efectivo','Efectivo sin rendimiento','Cuenta bancaria','Bono','ON','Acción','ETF','CEDEAR','Cripto','Otro']);
 const tracking = v => known(v,['MANUAL','DAILY_RATE','NAV','MATURITY']);
 const changeType = v => known(v,['earning','deposit','withdrawal','mixed','valuation','adjustment','unclassified']) || 'unclassified';
 const liquidity = v => known(v,['Inmediata','Diaria','24 hs','48 hs','72 hs','T+0','T+1','T+2','T+3','Al vencimiento','Vencimiento','Restringida']);
@@ -121,7 +122,25 @@ export function buildPortfolioAiContext(positions=[],snapshots=[],options={},now
     }
     return position;
   });
+  const analytics = o.includeAnalytics===true ? buildPortfolioAnalytics(assets,includeReconciliation?rows:[],now) : null;
+  const analyticsExport = analytics ? {
+    methodologyVersion:analytics.methodologyVersion,staleAfterDays:analytics.staleAfterDays,
+    assumptions:'Gross scenario; TNA simple without reinvestment, TEA/APY effective equivalent; no fees, taxes, FX or renewal. Coverage uses known balances only.',
+    currencies:analytics.currencies.map(c=>({currency:c.currency,positionCount:c.positionCount,knownBalanceCount:c.knownBalanceCount,
+      projectedPositionCount:c.projectedPositionCount,projectionCoveragePct:money(c.projectedBalanceCoveragePct),annualGrossInterest:money(c.annualGrossInterest),monthlyGrossInterest:money(c.monthlyGrossInterest),
+      coveredBalanceAnnualYieldPct:money(c.coveredBalanceAnnualYieldPct),largestInstitutionSharePct:money(c.largestInstitutionSharePct),hhi:money(c.hhi),
+      liquidityBalances:Object.fromEntries(Object.entries(c.liquidityBalances).map(([key,v])=>[key,money(v)])),
+      concentration:c.concentration.map((g,i)=>({institution:names?g.institution:'institution-'+(i+1),balance:money(g.balance),sharePct:money(g.sharePct)})),
+      unknownInstitutionBalance:money(c.unknownInstitutionBalance),immediateLiquidityPct:money(c.immediateLiquidityPct)})),
+    positions:analytics.positions.map(p=>({assetId:assetKey(p.index),rateMethod:p.rate.method,annualEquivalentPct:p.rate.annualEquivalentPct,
+      annualGrossInterest:money(p.annual.grossInterest),monthlyGrossInterest:money(p.monthly.grossInterest),eligibleBalance:money(p.annual.eligibleBalance),
+      daysApplied:p.annual.daysApplied,liquidityBucket:p.liquidity.bucket,daysToMaturity:p.liquidity.daysToMaturity,
+      rateAgeDays:p.rateAgeDays,balanceAgeDays:p.balanceAgeDays,
+      issues:p.issues.filter(i=>includeReconciliation||!['needs_review','insufficient_history'].includes(i))})),
+    unallocatedCurrencyCount:analytics.unallocatedCurrencyCount,
+  } : null;
   return {
+    ...(analyticsExport?{analytics:analyticsExport}:{}),
     schema:'ltc.portfolio.ai-context',schemaVersion:AI_CONTEXT_VERSION,generatedAt,
     locale:'es-AR',analysisRequest:{target,purpose,instruction:AI_PURPOSES[purpose],allowWeb:o.allowWeb===true},
     privacy:{amountsIncluded:amounts,namesIncluded:names,sourceLinksIncluded:sources,notesAndAccountIdentifiersIncluded:false},

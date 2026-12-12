@@ -1,5 +1,6 @@
 import { firestore } from '../shared/config/firebase/firebase.config';
 import { mixedMovement, hasRecordedInterest, recordedInterest } from '../utils/portfolioMovement';
+import { projectPortfolioPosition } from '../utils/portfolioAnalytics';
 
 const positions = (userId) =>
 	firestore.collection('users').doc(userId).collection('portfolioPositions');
@@ -109,7 +110,7 @@ const snapshotPayload = (position, overrides = {}, capturedAt = new Date()) => (
 		nav: overrides.nav == null ? (position.nav == null ? null : Number(position.nav)) : Number(overrides.nav),
 		reportedEarnings: overrides.reportedEarnings == null ? null : Number(overrides.reportedEarnings),
 		shares: position.shares == null ? null : Number(position.shares),
-		expectedEarning: Number(overrides.expectedEarning || 0),
+		expectedEarning: overrides.expectedEarning === null ? null : Number(overrides.expectedEarning || 0),
 		observedEarning: Number(overrides.observedEarning || 0),
 		changeType: overrides.changeType || 'unclassified',
 		cashFlow: Number(overrides.cashFlow || 0),
@@ -151,7 +152,6 @@ export const verifyPortfolioPosition = async (userId, reviewedPosition, balance,
 	if (reviewedFields.some(key=>!sameValue(position[key],reviewedPosition[key])) || timestamp(position.updatedAt)!==timestamp(reviewedPosition.updatedAt)) throw new Error('La posición cambió. Cerrá y volvé a abrir la verificación.');
 	const now = new Date();
 	const previousBalance = Number(position.balance || 0);
-	const annualRate = Number(position.annualRate || 0) / 100;
 	const isNav = position.trackingMode === 'NAV' || position.category === 'FCI';
 	const navValue = metadata.nav === '' || metadata.nav == null ? null : Number(metadata.nav);
 	const shares = position.shares == null || position.shares === '' ? null : Number(position.shares);
@@ -189,8 +189,8 @@ export const verifyPortfolioPosition = async (userId, reviewedPosition, balance,
 	const confirmedEarning = mixed ? mixed.confirmedEarning : changeType === 'earning' ? observedEarning : 0;
 	const cashFlow = mixed ? mixed.cashFlow : changeType === 'deposit' ? Math.max(observedEarning, 0) : changeType === 'withdrawal' ? Math.min(observedEarning, 0) : 0;
 	const expectedEarning = !isNav && position.trackingMode === 'DAILY_RATE'
-		? previousBalance * annualRate / 365
-		: 0;
+		? projectPortfolioPosition(position,1,now).grossInterest
+		: null;
 
 	const snapshot = snapshotPayload(position, {
 		balance: nextBalance,

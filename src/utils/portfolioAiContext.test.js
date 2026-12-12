@@ -45,3 +45,15 @@ test('Markdown carries the same JSON and guards its fence; optional web instruct
  expect(context.analysisRequest).toMatchObject({target:'Claude',purpose:'risk',allowWeb:true});
  expect(md).toContain('fuentes oficiales');
 });
+
+test('analytics export is allowlisted and excludes derived exposures when amounts are hidden',()=>{
+ const position={...p,category:'Cuenta remunerada',trackingMode:'DAILY_RATE',rateType:'TNA',annualRate:6,maxInterestBearingBalance:'Sin tope'};
+ const hidden=buildPortfolioAiContext([position],[],{},now);
+ expect(hidden.analytics.currencies[0]).toMatchObject({annualGrossInterest:null,largestInstitutionSharePct:null,hhi:null,projectionCoveragePct:null});
+ expect(hidden.analytics.positions[0]).toMatchObject({assetId:'asset-001',annualGrossInterest:null,annualEquivalentPct:6});
+ expect(serializePortfolioAiContext(hidden)).not.toContain('private-doc-123');
+ expect(serializePortfolioAiContext(hidden)).not.toContain('Example Bank');
+ const visible=buildPortfolioAiContext([position],[],{includeAmounts:true,includeNames:true},now);
+ expect(visible.analytics.currencies[0]).toMatchObject({annualGrossInterest:60,largestInstitutionSharePct:100,hhi:10000});
+ expect(buildPortfolioAiContext([position],[],{includeAnalytics:false},now)).not.toHaveProperty('analytics');
+});

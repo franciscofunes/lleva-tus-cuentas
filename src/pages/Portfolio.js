@@ -14,6 +14,7 @@ import { FaChevronDown } from 'react-icons/fa';
 import CollapsibleSection from '../components/CollapsibleSection';
 import InfoTooltip from '../components/InfoTooltip';
 import PortfolioCharts from '../components/PortfolioCharts';
+import { buildPortfolioAnalytics, projectPortfolioPosition } from '../utils/portfolioAnalytics';
 import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
 import GenericModal from '../components/GenericModal';
 import LocalScreenshotOcr from '../components/LocalScreenshotOcr';
@@ -235,8 +236,8 @@ function Portfolio() {
 	}, [user?.uid, preferenceKey, preferencesLoadedFor, hideValues, collapsedSections]);
 
 	const togglePortfolioSection = (section) => setCollapsedSections((current) => ({ ...current, [section]: !current[section] }));
-	const privateMoney = (value, currency) => hideValues ? '••••••' : money(value, currency);
-	const privatePercent = (value, suffix = '%') => hideValues ? '••••' : `${Number(value || 0).toFixed(2)}${suffix}`;
+	const privateMoney = (value, currency) => hideValues ? '••••••' : value==null ? 'No disponible' : money(value, currency);
+	const privatePercent = (value, suffix = '%') => hideValues ? '••••' : value==null ? 'No disponible' : `${Number(value).toFixed(2)}${suffix}`;
 	const privateReportedRate = (raw) => hideValues ? '••••' : formattedPublishedReturn(parsePublishedReturn(raw));
 	const reportedRateTone = (raw) => hideValues ? 'text-slate-900 dark:text-slate-50' : publishedReturnTone(parsePublishedReturn(raw));
 	const privateCount = (value) => hideValues ? '••' : value;
@@ -330,17 +331,14 @@ function Portfolio() {
 		return acc;
 	}, {}), [positions, snapshots]);
 
-	const totals = useMemo(() => {
-		return positions.reduce((acc, position) => {
-			const currency = position.currency || 'ARS';
-			const balance = Number(position.balance || 0);
-			const annualRate = Number(position.annualRate || 0) / 100;
-			if (!acc[currency]) acc[currency] = { balance: 0, annual: 0 };
-			acc[currency].balance += balance;
-			acc[currency].annual += balance * annualRate;
-			return acc;
-		}, {});
-	}, [positions]);
+	const analytics = useMemo(()=>buildPortfolioAnalytics(positions,snapshots),[positions,snapshots]);
+	const analyticsById = useMemo(()=>new Map(analytics.positions.map(p=>[p.id,p])),[analytics]);
+	const totals = useMemo(()=>Object.fromEntries(analytics.currencies.map(c=>[c.currency,{
+		balance:c.balance,annual:c.annualGrossInterest,monthly:c.monthlyGrossInterest,
+		coveragePct:c.projectedBalanceCoveragePct,projectedPositionCount:c.projectedPositionCount,
+		positionCount:c.positionCount,knownBalanceCount:c.knownBalanceCount,
+		coveredBalanceAnnualYieldPct:c.coveredBalanceAnnualYieldPct,
+	}])),[analytics]);
 
 	const portfolioMeta = useMemo(() => ({
 		positions: positions.length,
@@ -350,7 +348,7 @@ function Portfolio() {
 
 	const weightedRates = useMemo(() => {
 		return Object.entries(totals).reduce((acc, [currency, total]) => {
-			acc[currency] = total.balance > 0 ? (total.annual / total.balance) * 100 : 0;
+			acc[currency] = total.coveredBalanceAnnualYieldPct;
 			return acc;
 		}, {});
 	}, [totals]);
@@ -359,6 +357,7 @@ function Portfolio() {
 		scope: 'portfolio-current-state',
 		totals,
 		weightedRates,
+		projectionMethodology: 'Escenarios brutos sobre saldo cubierto, no tasas históricas ni rentabilidad realizada; TNA simple, TEA/APY efectiva, sin renovación de plazos fijos ni deducción de comisiones.',
 		positions: positions.map((position) => ({
 			institution: position.institution || '',
 			name: position.name || '',
@@ -805,7 +804,7 @@ function Portfolio() {
 					id='portfolio-summary'
 					eyebrow='Resumen'
 					title='Resumen por moneda'
-					description='Saldos, rendimiento estimado y tasa ponderada por moneda.'
+					description='Saldos registrados y escenarios brutos de interés por moneda.'
 					collapsed={collapsedSections.summary}
 					onToggle={() => togglePortfolioSection('summary')}
 					className='min-w-0'
@@ -815,9 +814,12 @@ function Portfolio() {
 						<div key={currency} className='min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/70'>
 							<p className='text-xs font-bold uppercase tracking-wider text-violet-700 dark:text-violet-200'>{currency}</p>
 							<p className='mt-1 break-words text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50'>{privateMoney(total.balance, currency)}</p>
-							<p className='mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400'>Estimado anual: {privateMoney(total.annual, currency)}</p>
-							<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Estimado mensual: {privateMoney(total.annual / 12, currency)}</p>
-							<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Tasa ponderada: {privatePercent(weightedRates[currency])}</p>
+							<p className='mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400'>Escenario bruto 365 días: {privateMoney(total.annual, currency)}</p>
+							<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Escenario bruto mensual: {privateMoney(total.monthly, currency)}</p>
+							<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Retorno estimado sobre saldo cubierto: {privatePercent(weightedRates[currency])}</p>
+							<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Cobertura de saldo conocido: {privatePercent(total.coveragePct)} · {privateCount(total.projectedPositionCount)}/{privateCount(total.positionCount)} posiciones</p>
+							{total.knownBalanceCount<total.positionCount && <p className='mt-1 text-xs text-amber-700 dark:text-amber-300'>Saldo parcial: hay posiciones sin saldo válido.</p>}
+							<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Sin comisiones, impuestos ni reinversión TNA; plazos fijos hasta el vencimiento. No es rentabilidad realizada.</p>
 						</div>
 					))}
 					{!Object.keys(totals).length && <div className='text-gray-500'>Todavía no cargaste posiciones.</div>}
@@ -904,10 +906,10 @@ function Portfolio() {
 										<p className='text-sm text-slate-600 dark:text-slate-300'>{position.liquidity || 'Liquidez no informada'}</p>
 										{position.category === 'FCI' || position.trackingMode === 'NAV' ? (
 											<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Valuación NAV · no es ganancia realizada</p>
-										) : parsePublishedReturn(position.annualRate) !== null ? (
-											<p className='mt-1 break-words text-sm text-slate-600 dark:text-slate-300'>≈ {privateMoney(Number(position.balance || 0) * Number(position.annualRate) / 100 / 12, position.currency)} / mes estimado</p>
+										) : analyticsById.get(position.id)?.monthly.grossInterest != null ? (
+											<p className='mt-1 break-words text-sm text-slate-600 dark:text-slate-300'>≈ {privateMoney(analyticsById.get(position.id).monthly.grossInterest, position.currency)} / mes bruto estimado</p>
 										) : (
-											<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Sin proyección: tasa no informada</p>
+											<p className='mt-1 text-xs text-slate-600 dark:text-slate-300'>Sin proyección comparable con los datos cargados</p>
 										)}
 											</>
 										)}
@@ -922,7 +924,7 @@ function Portfolio() {
 										{Boolean(expandedPositionIds[position.id]) && (
 											<section id={'portfolio-position-details-' + position.id} aria-label={'Detalles de ' + position.name}
 												className='mt-2 min-w-0 space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-sm dark:border-slate-700 dark:bg-slate-900/70'>
-										{position.trackingMode === 'DAILY_RATE' && parsePublishedReturn(position.annualRate) !== null && <p className='text-xs text-slate-600 dark:text-slate-300'>Esperado hoy: {privateMoney(Number(position.balance || 0) * Number(position.annualRate) / 100 / 365, position.currency)}</p>}
+										{position.trackingMode === 'DAILY_RATE' && <p className='text-xs text-slate-600 dark:text-slate-300'>Estimado bruto por día: {privateMoney(projectPortfolioPosition(position,1).grossInterest, position.currency)}</p>}
 										{position.trackingMode === 'MATURITY' && position.maturityDate && <p className='text-xs text-slate-600 dark:text-slate-300'>Seguimiento al vencimiento: {position.maturityDate}</p>}
 										{position.category === 'Plazo fijo' && position.depositAccruedInterest != null && <p className='text-xs text-slate-700 dark:text-slate-300'>Intereses devengados (sin acreditar): {privateMoney(position.depositAccruedInterest, position.currency)}</p>}
 										{position.category === 'Plazo fijo' && position.depositTotalInterest != null && <p className='text-xs text-slate-700 dark:text-slate-300'>Intereses totales previstos: {privateMoney(position.depositTotalInterest, position.currency)}</p>}
@@ -1005,7 +1007,7 @@ function Portfolio() {
 						metrics={[
 							{ id: 'positions', icon: FaWallet, label: 'Posiciones', value: privateCount(portfolioMeta.positions) },
 							{ id: 'currencies', icon: FaChartLine, label: 'Monedas', value: privateCount(portfolioMeta.currencies) },
-							{ id: 'earnings', icon: FaRegClock, label: 'Con ganancias', value: privateCount(positions.filter((item) => Number(item.realizedEarnings || 0) > 0).length) },
+							{ id: 'earnings', icon: FaRegClock, label: 'Requieren revisión', value: privateCount(analytics.positions.filter(item=>item.issues.length>0).length) },
 						]}
 					/>
 				</div>
