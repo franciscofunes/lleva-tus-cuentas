@@ -11,6 +11,7 @@ import PortfolioHistoryModal from '../components/PortfolioHistoryModal';
 import PortfolioReopenDialog from '../components/PortfolioReopenDialog';
 import PortfolioAccountOverview from '../components/PortfolioAccountOverview';
 import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
+import { hasRecordedInterest, recordedInterest, hasCapitalMovement } from '../utils/portfolioMovement';
 import { accountMovementType, accountMovementLabel, groupAccountEarnings, sortedAccountSnapshots } from '../utils/portfolioAccountActivity';
 import { formattedPublishedReturn, parsePublishedReturn, publishedReturnTone, summarizePublishedReturns } from '../utils/portfolioPublishedReturns';
 
@@ -46,7 +47,7 @@ export default function PortfolioDetail() {
 	const [revealedAccountFields,setRevealedAccountFields]=useState({});
 	useEffect(()=>setRevealedAccountFields({}),[positionId]);
 	const [editing,setEditing]=useState(null); const [deleting,setDeleting]=useState(null); const [reopening,setReopening]=useState(null); const [pendingAction,setPendingAction]=useState('');
-	const openEditModal = (row) => { if (pendingAction) return; setDeleting(null); setEditing({...row, reviewedSnapshot:{...row}, reviewedAccumulated:positions.find(p=>p.id===positionId)?.realizedEarnings ?? null, correctAccumulated:false, correctedAccumulated:'', correctionReason:''}); };
+	const openEditModal = (row) => { if (pendingAction) return; setDeleting(null); setEditing({...row, reviewedSnapshot:{...row}, mixedCashFlow:row.changeType==='mixed'?String(row.cashFlow??''):'', mixedInterest:row.changeType==='mixed'?String(row.confirmedEarning??''):'', reviewedAccumulated:positions.find(p=>p.id===positionId)?.realizedEarnings ?? null, correctAccumulated:false, correctedAccumulated:'', correctionReason:''}); };
 	const openDeleteModal = (row) => { if (pendingAction) return; setEditing(null); setDeleting(row); };
 	const closeHistoryModal = useCallback(() => { if (pendingAction) return; setEditing(null); setDeleting(null); }, [pendingAction]);
 	const detailPreferenceKey = user?.uid ? `ltc:portfolio:detail:${user.uid}` : 'ltc:portfolio:detail';
@@ -57,10 +58,10 @@ export default function PortfolioDetail() {
 	useEffect(() => { if(!user) return; const a=subscribePortfolioPositions(user.uid,setPositions,console.error); const b=subscribePortfolioSnapshots(user.uid,setSnapshots,console.error); const c=subscribePortfolioReconciliations(user.uid,setReconciliations,console.error); return()=>{a();b();c();}; },[user]);
 	const position=positions.find((item)=>item.id===positionId);
 	const history=useMemo(()=>sortedAccountSnapshots(snapshots.filter((item)=>item.positionId===positionId)),[snapshots,positionId]);
-	const filteredHistory=useMemo(()=>history.filter((row)=>historyFilter==='all' || (historyFilter==='earning' && accountMovementType(row)==='earning') || (historyFilter==='capital' && ['withdrawal','deposit'].includes(accountMovementType(row))) || (historyFilter==='other' && !['earning','withdrawal','deposit'].includes(accountMovementType(row)))),[history,historyFilter]);
+	const filteredHistory=useMemo(()=>history.filter((row)=>historyFilter==='all' || (historyFilter==='earning' && hasRecordedInterest(row)) || (historyFilter==='capital' && hasCapitalMovement(row)) || (historyFilter==='other' && !hasRecordedInterest(row) && !hasCapitalMovement(row))),[history,historyFilter]);
 	const grouped=useMemo(()=>groupAccountEarnings(history,mode),[history,mode]);
-	const monthly=useMemo(()=>Object.values(history.reduce((acc,row)=>{ const d=asDate(row.capturedAt); const month=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; if(!acc[month]) acc[month]={month,rows:[],amount:0}; acc[month].rows.push(row); if(row.changeType==='earning') acc[month].amount += Number(row.confirmedEarning ?? row.observedEarning ?? 0); return acc; },{})).sort((a,b)=>b.month.localeCompare(a.month)),[history]);
-	const total=history.reduce((sum,item)=>sum+(accountMovementType(item)==='earning' ? Number(item.confirmedEarning ?? item.observedEarning ?? 0) : 0),0);
+	const monthly=useMemo(()=>Object.values(history.reduce((acc,row)=>{ const d=asDate(row.capturedAt); const month=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; if(!acc[month]) acc[month]={month,rows:[],amount:0}; acc[month].rows.push(row); if(hasRecordedInterest(row)) acc[month].amount += recordedInterest(row); return acc; },{})).sort((a,b)=>b.month.localeCompare(a.month)),[history]);
+	const total=history.reduce((sum,item)=>sum+recordedInterest(item),0);
 	const isFci = Boolean(position && (position.category === 'FCI' || position.trackingMode === 'NAV'));
 	const isRemunerated = Boolean(position && !isFci && (position.category === 'Cuenta remunerada' || position.trackingMode === 'DAILY_RATE'));
 	const valuationHistory = useMemo(() => {
@@ -250,7 +251,7 @@ export default function PortfolioDetail() {
 								return <div key={item.month} className='flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/70 sm:flex-row sm:items-center'>
 									<div className='min-w-0'>
 										<p className='font-bold text-slate-900 dark:text-slate-50'>{new Date(`${item.month}-01T12:00:00`).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}</p>
-										<p className='mt-1 text-sm text-slate-700 dark:text-slate-200'>{money(item.amount, position.currency)} confirmados · {item.rows.filter(r => r.changeType === 'earning').length} rendimiento(s)</p>
+										<p className='mt-1 text-sm text-slate-700 dark:text-slate-200'>{money(item.amount, position.currency)} confirmados · {item.rows.filter(hasRecordedInterest).length} rendimiento(s)</p>
 										<p className={`mt-1 text-xs ${saved ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>{saved?.transactionId ? 'Registrado en Transacciones' : saved ? 'Cierre guardado · pendiente de registrar en Transacciones' : 'Pendiente de cierre'}</p>
 										{!completed && <p className='mt-1 text-xs text-amber-700 dark:text-amber-300'>Mes en curso: podés seguir verificando; el cierre se habilita al finalizar el mes.</p>}
 									</div>
@@ -321,12 +322,12 @@ export default function PortfolioDetail() {
 								<div className='grid grid-cols-2 gap-x-4 gap-y-3 mt-4'>
 									<div className='min-w-0'><p className='text-xs text-slate-600 dark:text-slate-300'>Saldo</p><p className='font-semibold tabular-nums break-words'>{money(row.balance,position.currency)}</p></div>
 									<div className='min-w-0'><p className='text-xs text-slate-600 dark:text-slate-300'>Cambio</p><p className={`font-semibold tabular-nums break-words ${movementTone(row)}`}>{movementValue(row,position.currency)}</p></div>
-									<div className='min-w-0'><p className='text-xs text-slate-600 dark:text-slate-300'>Tipo</p><p className='font-medium break-words'>{accountMovementLabel(accountMovementType(row))}</p></div>
+									<div className='min-w-0'><p className='text-xs text-slate-600 dark:text-slate-300'>Tipo</p><p className='font-medium break-words'>{accountMovementLabel(accountMovementType(row))}{row.changeType==='mixed' && <span className='block text-xs'>Capital: {money(row.cashFlow,position.currency)} · Interés: {money(recordedInterest(row),position.currency)}</span>}</p></div>
 									<div className='min-w-0'><p className='text-xs text-slate-600 dark:text-slate-300'>Esperado</p><p className='font-medium tabular-nums break-words'>{money(row.expectedEarning,position.currency)}</p></div>
 								</div>
 								{row.note && <p className='mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 break-words'>{row.note}</p>}
 							</article>)}</div>
-							<div className='mt-4 hidden md:block overflow-x-auto'><table className='w-full min-w-[760px] text-sm'><thead><tr className='text-left text-gray-500'><th className='py-2 pr-4'>Fecha</th><th className='pr-4'>Saldo</th><th className='pr-4'>Cambio</th><th className='pr-4'>Tipo</th><th className='pr-4'>Esperado</th><th className='text-right'>Acciones</th></tr></thead><tbody>{[...filteredHistory].reverse().map(row=><tr key={row.id} className='border-t dark:border-slate-700'><td className='py-3 pr-4 whitespace-nowrap'>{asDate(row.capturedAt).toLocaleString('es-AR')}</td><td className='pr-4 whitespace-nowrap'>{money(row.balance,position.currency)}</td><td className={`pr-4 whitespace-nowrap ${movementTone(row)}`}>{movementValue(row,position.currency)}</td><td className='pr-4 whitespace-nowrap'>{accountMovementLabel(accountMovementType(row))}</td><td className='pr-4 whitespace-nowrap'>{money(row.expectedEarning,position.currency)}</td><td><div className='flex justify-end gap-2'><button type='button' onClick={()=>openEditModal(row)} className={historyEditButtonClass} aria-label='Editar verificación'><FaPencilAlt /></button><button type='button' onClick={()=>openDeleteModal(row)} className={historyDeleteButtonClass} aria-label='Eliminar verificación'><FaTrashAlt /></button></div></td></tr>)}</tbody></table></div>
+							<div className='mt-4 hidden md:block overflow-x-auto'><table className='w-full min-w-[760px] text-sm'><thead><tr className='text-left text-gray-500'><th className='py-2 pr-4'>Fecha</th><th className='pr-4'>Saldo</th><th className='pr-4'>Cambio</th><th className='pr-4'>Tipo</th><th className='pr-4'>Esperado</th><th className='text-right'>Acciones</th></tr></thead><tbody>{[...filteredHistory].reverse().map(row=><tr key={row.id} className='border-t dark:border-slate-700'><td className='py-3 pr-4 whitespace-nowrap'>{asDate(row.capturedAt).toLocaleString('es-AR')}</td><td className='pr-4 whitespace-nowrap'>{money(row.balance,position.currency)}</td><td className={`pr-4 whitespace-nowrap ${movementTone(row)}`}>{movementValue(row,position.currency)}</td><td className='pr-4 whitespace-nowrap'>{accountMovementLabel(accountMovementType(row))}{row.changeType==='mixed' && <span className='block text-xs'>Capital: {money(row.cashFlow,position.currency)} · Interés: {money(recordedInterest(row),position.currency)}</span>}</td><td className='pr-4 whitespace-nowrap'>{money(row.expectedEarning,position.currency)}</td><td><div className='flex justify-end gap-2'><button type='button' onClick={()=>openEditModal(row)} className={historyEditButtonClass} aria-label='Editar verificación'><FaPencilAlt /></button><button type='button' onClick={()=>openDeleteModal(row)} className={historyDeleteButtonClass} aria-label='Eliminar verificación'><FaTrashAlt /></button></div></td></tr>)}</tbody></table></div>
 						</>
 					)}
 				</CollapsibleSection>

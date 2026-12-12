@@ -1,4 +1,5 @@
 import { firestore } from '../shared/config/firebase/firebase.config';
+import { mixedMovement, hasRecordedInterest, recordedInterest } from '../utils/portfolioMovement';
 
 const positions = (userId) =>
 	firestore.collection('users').doc(userId).collection('portfolioPositions');
@@ -125,7 +126,7 @@ const timestamp = value => value?.toDate ? value.toDate().getTime() : value == n
 const sameValue = (a,b) => (a ?? null) === (b ?? null);
 const finiteAmount = value => value != null && String(value).trim() !== '' && Number.isFinite(Number(value));
 const checkClassification = (type, delta) => {
-	if (!['earning','deposit','withdrawal','adjustment','unclassified','valuation'].includes(type)) throw new Error('Clasificación inválida.');
+	if (!['earning','deposit','withdrawal','adjustment','unclassified','valuation','mixed'].includes(type)) throw new Error('Clasificación inválida.');
 	if (type === 'earning' && delta < 0 || type === 'deposit' && delta <= 0 || type === 'withdrawal' && delta >= 0) throw new Error('La clasificación no coincide con el cambio de saldo. Revisá el movimiento.');
 };
 const monthForSnapshot = row => {
@@ -183,8 +184,10 @@ export const verifyPortfolioPosition = async (userId, reviewedPosition, balance,
 
 	checkClassification(changeType, observedEarning);
 	if (!isNav && changeType === 'valuation') throw new Error('La valuación requiere evidencia de NAV.');
-	const confirmedEarning = changeType === 'earning' ? observedEarning : 0;
-	const cashFlow = changeType === 'deposit' ? Math.max(observedEarning, 0) : changeType === 'withdrawal' ? Math.min(observedEarning, 0) : 0;
+	const mixed = changeType === 'mixed' ? mixedMovement(observedEarning,metadata.mixedCashFlow,metadata.mixedInterest) : null;
+	if (changeType === 'mixed' && !mixed) throw new Error('Ingresá capital con signo e intereses positivos que sumen el cambio de saldo.');
+	const confirmedEarning = mixed ? mixed.confirmedEarning : changeType === 'earning' ? observedEarning : 0;
+	const cashFlow = mixed ? mixed.cashFlow : changeType === 'deposit' ? Math.max(observedEarning, 0) : changeType === 'withdrawal' ? Math.min(observedEarning, 0) : 0;
 	const expectedEarning = !isNav && position.trackingMode === 'DAILY_RATE'
 		? previousBalance * annualRate / 365
 		: 0;
@@ -206,8 +209,8 @@ export const verifyPortfolioPosition = async (userId, reviewedPosition, balance,
 		balance: nextBalance,
 		lastEarning: isNav
 			? (reportedEarnings == null ? Number(position.lastEarning || 0) : reportedEarnings - previousReportedEarnings)
-			: (changeType === 'earning' ? observedEarning : 0),
-		...(!isNav && changeType === 'earning' ? { realizedEarnings: previousReportedEarnings + observedEarning } : {}),
+			: confirmedEarning,
+		...(!isNav && (changeType === 'earning' || changeType === 'mixed') ? { realizedEarnings: previousReportedEarnings + confirmedEarning } : {}),
 		...(isNav && reportedEarnings != null ? { realizedEarnings: reportedEarnings } : {}),
 		...(isNav ? { nav: navValue, navDate: now.toISOString().slice(0, 10) } : {}),
 		lastVerifiedAt: now,
@@ -234,7 +237,9 @@ export const updatePortfolioSnapshot = (userId, snapshotId, data) => {
 		const original = data.reviewedSnapshot;
 		if (original && (['positionId','balance','observedEarning','changeType','cashFlow','confirmedEarning','note'].some(key=>!sameValue(row[key],original[key])) || timestamp(row.updatedAt)!==timestamp(original.updatedAt) || timestamp(row.capturedAt)!==timestamp(original.capturedAt))) throw new Error('La verificación cambió. Cerrá y volvé a abrir la revisión.');
 		const type = data.changeType || 'unclassified';
-		const changed = type !== (row.changeType || 'unclassified');
+		const mixed = type === 'mixed' ? mixedMovement(row.observedEarning,data.mixedCashFlow,data.mixedInterest) : null;
+		if (type === 'mixed' && !mixed) throw new Error('Ingresá capital con signo e intereses positivos que sumen el cambio de saldo.');
+		const changed = type !== (row.changeType || 'unclassified') || Boolean(mixed && (mixed.cashFlow !== row.cashFlow || mixed.confirmedEarning !== row.confirmedEarning));
 		const correctTotal = data.correctAccumulated === true;
 		const positionRef = positions(userId).doc(row.positionId);
 		const positionDoc = await transaction.get(positionRef);
@@ -249,7 +254,7 @@ export const updatePortfolioSnapshot = (userId, snapshotId, data) => {
 			const delta = Number(row.observedEarning);
 			checkClassification(type,delta);
 			if (type === 'valuation') throw new Error('La valuación requiere evidencia de NAV.');
-			Object.assign(patch,{changeType:type, confirmedEarning:type==='earning'?delta:0,cashFlow:['deposit','withdrawal'].includes(type)?delta:0});
+			Object.assign(patch,{changeType:type, confirmedEarning:mixed?mixed.confirmedEarning:type==='earning'?delta:0,cashFlow:mixed?mixed.cashFlow:['deposit','withdrawal'].includes(type)?delta:0});
 		}
 		if (correctTotal) {
 			if (!original || !finiteAmount(data.correctedAccumulated) || !String(data.correctionReason || '').trim()) throw new Error('Ingresá el acumulado corregido y el motivo de la revisión.');
@@ -291,8 +296,8 @@ export const isCompletedPortfolioMonth = (month, today = new Date()) => {
 
 export const savePortfolioReconciliation = (userId, position, month, snapshotRows, { createOnly = false } = {}) => {
 	if (!isCompletedPortfolioMonth(month)) throw new Error('Esperá a que termine el mes para cerrarlo.');
-	const earningRows = snapshotRows.filter((row) => row.changeType === 'earning');
-	const amount = earningRows.reduce((sum, row) => sum + Number(row.confirmedEarning ?? row.observedEarning ?? 0), 0);
+	const earningRows = snapshotRows.filter(hasRecordedInterest);
+	const amount = earningRows.reduce((sum, row) => sum + recordedInterest(row), 0);
 	const snapshotIds = earningRows.map((row) => row.id).sort();
 	const id = `${position.id}_${month}`;
 	const reconciliationRef = reconciliations(userId).doc(id);

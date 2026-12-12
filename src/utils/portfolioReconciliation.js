@@ -1,3 +1,4 @@
+import { readMixedMovement } from './portfolioMovement';
 // Read-only reconciliation of the observed period, never lifetime earnings.
 // The first observation is an opening valuation, not a movement in the period.
 const number = value => {
@@ -56,6 +57,12 @@ export function reconcilePortfolioPeriod(position = {}, snapshots = []) {
       }
       if (type === 'deposit') result.deposits += observed;
       else result.withdrawals -= observed;
+    } else if (type === 'mixed') {
+      const mixed = readMixedMovement(row);
+      if (isFund || !mixed) { flag('earning_classification_mismatch',row); continue; }
+      result.creditedEarnings += mixed.confirmedEarning;
+      result.deposits += Math.max(0,mixed.cashFlow);
+      result.withdrawals += Math.max(0,-mixed.cashFlow);
     } else if (type === 'earning') {
       if (isFund || earning === null || earning < 0 || !close(earning,observed) || (flow !== null && !close(flow,0))) {
         flag('earning_classification_mismatch',row); continue;

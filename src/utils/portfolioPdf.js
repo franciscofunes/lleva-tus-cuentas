@@ -109,6 +109,7 @@ export const buildPortfolioPdf = (positions = [], snapshots = []) => {
     text('Saldo registrado: ' + amount(s.balance) + ' ' + display(s.currency) +
       ' | Tasa registrada: ' + amount(s.annualRate) + '%', { indent: 2 });
     if (s.changeType) text('Clasificación: ' + display(s.changeType) + ' | Fuente: ' + display(s.source), { indent: 2 });
+    if (s.changeType === 'mixed') text('Capital neto registrado: ' + amount(s.cashFlow) + ' | Interés registrado: ' + amount(s.confirmedEarning), { indent: 2 });
   });
 
   const pages = pdf.internal.getNumberOfPages();

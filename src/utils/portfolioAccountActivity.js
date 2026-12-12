@@ -1,3 +1,4 @@
+import { readMixedMovement, hasRecordedInterest, recordedInterest } from './portfolioMovement';
 /**
  * Presentation-only interpretation of user-recorded portfolio verifications.
  *
@@ -19,11 +20,12 @@ export const sortedAccountSnapshots = (rows = []) =>
     || String(a?.id || '').localeCompare(String(b?.id || '')));
 
 export const accountMovementType = (row) =>
-  ['earning', 'deposit', 'withdrawal', 'adjustment', 'valuation'].includes(row?.changeType)
+  ['earning', 'deposit', 'withdrawal', 'adjustment', 'valuation', 'mixed'].includes(row?.changeType)
     ? row.changeType : 'unclassified';
 
 export const accountMovementLabel = (type) => ({
   earning: 'Rendimiento registrado',
+  mixed: 'Capital + rendimiento',
   deposit: 'Aporte de capital',
   withdrawal: 'Retiro de capital',
   adjustment: 'Ajuste de saldo',
@@ -67,7 +69,15 @@ export const summarizeAccountActivity = (position = {}, snapshots = []) => {
       }
     }
     const type = accountMovementType(row);
-    if (type === 'earning') {
+    if (type === 'mixed') {
+      const mixed = readMixedMovement(row);
+      if (!mixed) { summary.unclassifiedCount += 1; return; }
+      summary.userTaggedEarnings += mixed.confirmedEarning;
+      summary.deposits += Math.max(0,mixed.cashFlow);
+      summary.withdrawals += Math.max(0,-mixed.cashFlow);
+      summary.earningCount += 1;
+      summary.capitalCount += 1;
+    } else if (type === 'earning') {
       const amount = validNumber(row.confirmedEarning);
       const taggedAmount = Number.isFinite(amount) ? amount : change;
       if (Number.isFinite(taggedAmount)) summary.userTaggedEarnings += taggedAmount;
@@ -127,11 +137,7 @@ export const groupAccountEarnings = (snapshots = [], mode = 'day') => {
     if (!periods.has(key)) periods.set(key, { date: period, earning: 0, expected: 0, checks: 0 });
     const aggregate = periods.get(key);
     aggregate.checks += 1;
-    if (accountMovementType(row) === 'earning') {
-      const confirmed = validNumber(row.confirmedEarning);
-      const observed = validNumber(row.observedEarning);
-      aggregate.earning += finite(Number.isFinite(confirmed) ? confirmed : observed);
-    }
+    if (hasRecordedInterest(row)) aggregate.earning += finite(recordedInterest(row));
     const expected = validNumber(row.expectedEarning);
     if (Number.isFinite(expected)) {
       const dayKey = startOfPeriod(capturedAt, 'day').getTime();

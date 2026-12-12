@@ -15,6 +15,7 @@ const changeTypes = [
 	{ value: 'earning', label: 'Rendimiento' },
 	{ value: 'deposit', label: 'Aporte' },
 	{ value: 'withdrawal', label: 'Retiro' },
+	{ value: 'mixed', label: 'Aporte o retiro + interés' },
 	{ value: 'adjustment', label: 'Ajuste' },
 ];
 
@@ -146,6 +147,11 @@ export default function PortfolioHistoryModal({
 									</select>
 								</div>
 							)}
+							{!isFci && item.changeType==='mixed' && <div className='space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700'>
+								<p className='text-xs'>Ambos importes deben sumar el cambio observado. Un retiro lleva signo negativo.</p>
+								<label className='block text-sm font-semibold'>Capital con signo ({currency})<input type='number' step='any' required disabled={busy} value={item.mixedCashFlow ?? ''} onChange={e=>onChange({...item,mixedCashFlow:e.target.value})} className='mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900'/></label>
+								<label className='block text-sm font-semibold'>Interés acreditado ({currency})<input type='number' step='any' min='0' required disabled={busy} value={item.mixedInterest ?? ''} onChange={e=>onChange({...item,mixedInterest:e.target.value})} className='mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900'/></label>
+							</div>}
 							{!isFci && item.reviewedSnapshot && <div className='space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700'>
 								<p className='text-sm font-semibold'>Acumulado informado</p>
 								<p className='text-sm'>Anterior: {item.reviewedAccumulated == null ? 'No informado' : money(item.reviewedAccumulated,currency)}</p>
