@@ -11,6 +11,7 @@ import PortfolioHistoryModal from '../components/PortfolioHistoryModal';
 import PortfolioReopenDialog from '../components/PortfolioReopenDialog';
 import PortfolioAccountOverview from '../components/PortfolioAccountOverview';
 import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
+import {PositionHistoricalReturns} from '../components/PortfolioHistoricalReturns';
 import { hasRecordedInterest, recordedInterest, hasCapitalMovement } from '../utils/portfolioMovement';
 import { accountMovementType, accountMovementLabel, groupAccountEarnings, sortedAccountSnapshots } from '../utils/portfolioAccountActivity';
 import { formattedPublishedReturn, parsePublishedReturn, publishedReturnTone, summarizePublishedReturns } from '../utils/portfolioPublishedReturns';
@@ -51,7 +52,7 @@ export default function PortfolioDetail() {
 	const openDeleteModal = (row) => { if (pendingAction) return; setEditing(null); setDeleting(row); };
 	const closeHistoryModal = useCallback(() => { if (pendingAction) return; setEditing(null); setDeleting(null); }, [pendingAction]);
 	const detailPreferenceKey = user?.uid ? `ltc:portfolio:detail:${user.uid}` : 'ltc:portfolio:detail';
-	const [openSections,setOpenSections]=useState({ overview:true, earnings:true, account:false, monthly:true, history:true });
+	const [openSections,setOpenSections]=useState({ overview:true, earnings:true, account:false, monthly:true, history:true, performance:false });
 	useEffect(()=>{ if(!user) return; try { const saved=JSON.parse(localStorage.getItem(detailPreferenceKey) || '{}'); if(saved.openSections) setOpenSections((current)=>({...current,...saved.openSections})); } catch {} },[user,detailPreferenceKey]);
 	useEffect(()=>{ if(!user) return; localStorage.setItem(detailPreferenceKey,JSON.stringify({openSections})); },[user,detailPreferenceKey,openSections]);
 	const toggleSection=(key)=>setOpenSections((current)=>({...current,[key]:!current[key]}));
@@ -138,6 +139,9 @@ export default function PortfolioDetail() {
 						</div>
 					)}
 					<PortfolioPeriodReconciliation position={position} snapshots={history} />
+				</CollapsibleSection>
+				<CollapsibleSection id='portfolio-historical-performance' title='Rentabilidad histórica' description='XIRR, TWR y tasa de referencia del período conciliado.' collapsed={!openSections.performance} onToggle={()=>toggleSection('performance')} className='mt-5'>
+					<PositionHistoricalReturns key={position.id} position={position} snapshots={history}/>
 				</CollapsibleSection>
 				<CollapsibleSection
 					id='portfolio-earnings'
