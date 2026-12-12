@@ -101,7 +101,7 @@ export default function PortfolioHistoryModal({
 								? 'Confirmá esta acción. No se puede deshacer.'
 								: isFci
 									? 'El NAV, las cuotapartes y la valuación se conservan como evidencia. Solo podés modificar la nota.'
-									: 'El saldo, la fecha y el cambio observado se conservan como evidencia. Podés editar la clasificación y la nota.'}
+									: 'El saldo, la fecha y el cambio observado se conservan como evidencia. Podés editar la clasificación y revisar el acumulado informado.'}
 						</p>
 					</div>
 					<button type='button' onClick={onClose} disabled={busy}
@@ -146,6 +146,17 @@ export default function PortfolioHistoryModal({
 									</select>
 								</div>
 							)}
+							{!isFci && item.reviewedSnapshot && <div className='space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700'>
+								<p className='text-sm font-semibold'>Acumulado informado</p>
+								<p className='text-sm'>Anterior: {item.reviewedAccumulated == null ? 'No informado' : money(item.reviewedAccumulated,currency)}</p>
+								<p className='text-xs text-slate-600 dark:text-slate-300'>Reclasificar no permite inferir automáticamente el acumulado de toda la vida de la inversión. Si tenés evidencia, podés corregirlo manualmente. El saldo y las transacciones no cambian.</p>
+								<label className='flex items-center gap-2 text-sm font-semibold'><input type='checkbox' checked={Boolean(item.correctAccumulated)} disabled={busy} onChange={event=>onChange({...item,correctAccumulated:event.target.checked})}/> Corregir también el acumulado informado</label>
+								{item.correctAccumulated && <>
+									<label className='block text-sm font-semibold'>Nuevo acumulado ({currency})<input type='number' step='any' required disabled={busy} value={item.correctedAccumulated} onChange={event=>onChange({...item,correctedAccumulated:event.target.value})} className='mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900'/></label>
+									<label className='block text-sm font-semibold'>Motivo y evidencia<textarea required rows={2} disabled={busy} value={item.correctionReason} onChange={event=>onChange({...item,correctionReason:event.target.value})} className='mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900'/></label>
+								</>}
+								<p className='text-xs text-slate-600 dark:text-slate-300'>Si el mes ya tiene un cierre, primero reabrilo desde Cierre mensual.</p>
+							</div>}
 							<div>
 								<label htmlFor='portfolio-history-note' className='block text-sm font-semibold'>Nota</label>
 								<textarea id='portfolio-history-note' value={item.note || ''}

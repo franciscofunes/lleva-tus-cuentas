@@ -97,8 +97,7 @@ export const reorderPortfolioPositions = async (userId, orderedPositions) => {
 	return batch.commit();
 };
 
-export const createPortfolioSnapshot = (userId, position, overrides = {}) =>
-	snapshots(userId).add({
+const snapshotPayload = (position, overrides = {}, capturedAt = new Date()) => ({
 		positionId: position.id,
 		institution: position.institution,
 		name: position.name,
@@ -116,10 +115,40 @@ export const createPortfolioSnapshot = (userId, position, overrides = {}) =>
 		confirmedEarning: Number(overrides.confirmedEarning || 0),
 		note: overrides.note || '',
 		source: overrides.source || 'manual',
-		capturedAt: new Date(),
+		capturedAt,
 	});
 
-export const verifyPortfolioPosition = async (userId, position, balance, metadata = {}) => {
+export const createPortfolioSnapshot = (userId, position, overrides = {}) =>
+	snapshots(userId).add(snapshotPayload(position, overrides));
+
+const timestamp = value => value?.toDate ? value.toDate().getTime() : value == null ? null : new Date(value).getTime();
+const sameValue = (a,b) => (a ?? null) === (b ?? null);
+const finiteAmount = value => value != null && String(value).trim() !== '' && Number.isFinite(Number(value));
+const checkClassification = (type, delta) => {
+	if (!['earning','deposit','withdrawal','adjustment','unclassified','valuation'].includes(type)) throw new Error('Clasificación inválida.');
+	if (type === 'earning' && delta < 0 || type === 'deposit' && delta <= 0 || type === 'withdrawal' && delta >= 0) throw new Error('La clasificación no coincide con el cambio de saldo. Revisá el movimiento.');
+};
+const monthForSnapshot = row => {
+	const date = new Date(timestamp(row.capturedAt) ?? NaN);
+	if (!Number.isFinite(date.getTime())) throw new Error('La verificación no tiene una fecha válida.');
+	return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+};
+const guardOpenSnapshotMonth = async (transaction,userId,row) => {
+	const month = monthForSnapshot(row);
+	const close = await transaction.get(reconciliations(userId).doc(`${row.positionId}_${month}`));
+	if (close.exists) throw new Error('Este mes tiene un cierre guardado. Primero reabrí el cierre para corregirlo.');
+};
+
+export const verifyPortfolioPosition = async (userId, reviewedPosition, balance, metadata = {}) => {
+	const positionRef = positions(userId).doc(reviewedPosition.id);
+	const snapshotRef = snapshots(userId).doc();
+	return firestore.runTransaction(async transaction => {
+	const fresh = await transaction.get(positionRef);
+	if (!fresh.exists) throw new Error('La posición ya no existe.');
+	const position = { ...fresh.data(), id: reviewedPosition.id };
+	const reviewedFields = ['balance','currency','annualRate','trackingMode','category','shares','nav','realizedEarnings','lastEarning'];
+	if (reviewedFields.some(key=>!sameValue(position[key],reviewedPosition[key])) || timestamp(position.updatedAt)!==timestamp(reviewedPosition.updatedAt)) throw new Error('La posición cambió. Cerrá y volvé a abrir la verificación.');
+	const now = new Date();
 	const previousBalance = Number(position.balance || 0);
 	const annualRate = Number(position.annualRate || 0) / 100;
 	const isNav = position.trackingMode === 'NAV' || position.category === 'FCI';
@@ -152,13 +181,15 @@ export const verifyPortfolioPosition = async (userId, position, balance, metadat
 		throw new Error('Ingresá un valor válido para lo ganado informado.');
 	}
 
+	checkClassification(changeType, observedEarning);
+	if (!isNav && changeType === 'valuation') throw new Error('La valuación requiere evidencia de NAV.');
 	const confirmedEarning = changeType === 'earning' ? observedEarning : 0;
 	const cashFlow = changeType === 'deposit' ? Math.max(observedEarning, 0) : changeType === 'withdrawal' ? Math.min(observedEarning, 0) : 0;
 	const expectedEarning = !isNav && position.trackingMode === 'DAILY_RATE'
 		? previousBalance * annualRate / 365
 		: 0;
 
-	await createPortfolioSnapshot(userId, position, {
+	const snapshot = snapshotPayload(position, {
 		balance: nextBalance,
 		expectedEarning,
 		observedEarning,
@@ -169,7 +200,7 @@ export const verifyPortfolioPosition = async (userId, position, balance, metadat
 		note: metadata.note || '',
 		nav: navValue,
 		reportedEarnings,
-	});
+	}, now);
 
 	const positionUpdate = {
 		balance: nextBalance,
@@ -178,11 +209,13 @@ export const verifyPortfolioPosition = async (userId, position, balance, metadat
 			: (changeType === 'earning' ? observedEarning : 0),
 		...(!isNav && changeType === 'earning' ? { realizedEarnings: previousReportedEarnings + observedEarning } : {}),
 		...(isNav && reportedEarnings != null ? { realizedEarnings: reportedEarnings } : {}),
-		...(isNav ? { nav: navValue, navDate: new Date().toISOString().slice(0, 10) } : {}),
-		lastVerifiedAt: new Date(),
-		updatedAt: new Date(),
+		...(isNav ? { nav: navValue, navDate: now.toISOString().slice(0, 10) } : {}),
+		lastVerifiedAt: now,
+		updatedAt: now,
 	};
-	return positions(userId).doc(position.id).update(positionUpdate);
+	transaction.set(snapshotRef, snapshot);
+	transaction.update(positionRef, positionUpdate);
+	});
 };
 
 export const subscribePortfolioSnapshots = (userId, onData, onError) =>
@@ -192,17 +225,54 @@ export const subscribePortfolioSnapshots = (userId, onData, onError) =>
 	);
 
 
-export const updatePortfolioSnapshot = (userId, snapshotId, data) =>
-	snapshots(userId).doc(snapshotId).update({
-		changeType: data.changeType || 'unclassified',
-		confirmedEarning: Number(data.changeType === 'earning' ? data.observedEarning : 0),
-		cashFlow: Number(data.changeType === 'deposit' ? Math.max(Number(data.observedEarning || 0), 0) : data.changeType === 'withdrawal' ? Math.min(Number(data.observedEarning || 0), 0) : 0),
-		note: data.note || '',
-		updatedAt: new Date(),
+export const updatePortfolioSnapshot = (userId, snapshotId, data) => {
+	const ref = snapshots(userId).doc(snapshotId);
+	return firestore.runTransaction(async transaction => {
+		const fresh = await transaction.get(ref);
+		if (!fresh.exists) throw new Error('La verificación ya no existe.');
+		const row = fresh.data();
+		const original = data.reviewedSnapshot;
+		if (original && (['positionId','balance','observedEarning','changeType','cashFlow','confirmedEarning','note'].some(key=>!sameValue(row[key],original[key])) || timestamp(row.updatedAt)!==timestamp(original.updatedAt) || timestamp(row.capturedAt)!==timestamp(original.capturedAt))) throw new Error('La verificación cambió. Cerrá y volvé a abrir la revisión.');
+		const type = data.changeType || 'unclassified';
+		const changed = type !== (row.changeType || 'unclassified');
+		const correctTotal = data.correctAccumulated === true;
+		const positionRef = positions(userId).doc(row.positionId);
+		const positionDoc = await transaction.get(positionRef);
+		if (!positionDoc.exists) throw new Error('La posición ya no existe.');
+		const position = positionDoc.data();
+		const isNav = position.category === 'FCI' || position.trackingMode === 'NAV';
+		if (isNav && (changed || correctTotal)) throw new Error('Las valuaciones NAV solo permiten editar la nota.');
+		if (changed || correctTotal) await guardOpenSnapshotMonth(transaction,userId,row);
+		const patch = { note: data.note || '', updatedAt: new Date() };
+		if (changed) {
+			if (!finiteAmount(row.observedEarning)) throw new Error('Falta el cambio observado.');
+			const delta = Number(row.observedEarning);
+			checkClassification(type,delta);
+			if (type === 'valuation') throw new Error('La valuación requiere evidencia de NAV.');
+			Object.assign(patch,{changeType:type, confirmedEarning:type==='earning'?delta:0,cashFlow:['deposit','withdrawal'].includes(type)?delta:0});
+		}
+		if (correctTotal) {
+			if (!original || !finiteAmount(data.correctedAccumulated) || !String(data.correctionReason || '').trim()) throw new Error('Ingresá el acumulado corregido y el motivo de la revisión.');
+			if (!sameValue(position.realizedEarnings,data.reviewedAccumulated)) throw new Error('El acumulado cambió. Volvé a abrir la revisión.');
+			const previous = position.realizedEarnings;
+			const next = Number(data.correctedAccumulated);
+			const reason = String(data.correctionReason).trim();
+			patch.note = [patch.note, 'Corrección manual de acumulado: '+(previous ?? 'N/D')+' → '+next+' '+position.currency+'. Motivo: '+reason].filter(Boolean).join('\n');
+			transaction.update(positionRef,{realizedEarnings:next,updatedAt:patch.updatedAt});
+		}
+		transaction.update(ref,patch);
 	});
+};
 
-export const deletePortfolioSnapshot = (userId, snapshotId) =>
-	snapshots(userId).doc(snapshotId).delete();
+export const deletePortfolioSnapshot = (userId, snapshotId) => {
+	const ref = snapshots(userId).doc(snapshotId);
+	return firestore.runTransaction(async transaction => {
+		const fresh = await transaction.get(ref);
+		if (!fresh.exists) throw new Error('La verificación ya no existe.');
+		await guardOpenSnapshotMonth(transaction,userId,fresh.data());
+		transaction.delete(ref);
+	});
+};
 
 
 export const subscribePortfolioReconciliations = (userId, onData, onError) =>

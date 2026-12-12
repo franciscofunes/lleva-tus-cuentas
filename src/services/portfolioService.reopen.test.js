@@ -3,7 +3,7 @@ import {
   isCompletedPortfolioMonth,
   reopenPortfolioReconciliation,
   registerReconciliationTransaction,
-  savePortfolioReconciliation,
+  savePortfolioReconciliation, verifyPortfolioPosition, updatePortfolioSnapshot, deletePortfolioSnapshot,
 } from './portfolioService';
 
 jest.mock('../shared/config/firebase/firebase.config', () => ({
@@ -155,4 +155,48 @@ test('bulk registration refuses amount changed since review',async()=>{
  docs.set(pathFor('portfolioReconciliations',id),{...reconciliationData,month:'2026-10',transactionId:null,amount:12});
  await expect(registerReconciliationTransaction('user-1',{id,...reconciliationData,month:'2026-10'},{requireReviewedAmount:true})).rejects.toThrow(/cambió/);
  expect(docs.size).toBe(1);
+});
+
+const positionData = {institution:'Example',name:'Account',category:'Cuenta remunerada',currency:'USD',balance:1000,realizedEarnings:15,trackingMode:'DAILY_RATE',annualRate:3};
+const historicalRow = {positionId:'position-1',currency:'USD',capturedAt:new Date('2026-11-15T12:00:00Z'),balance:900,observedEarning:-100,changeType:'earning',confirmedEarning:-100,cashFlow:0,note:'Legacy'};
+const pRef=pathFor('portfolioPositions','position-1');
+const sRef=pathFor('portfolioSnapshots','old-snapshot');
+test('verification writes snapshot and position atomically without turning withdrawals into losses',async()=>{
+ docs.set(pRef,{...positionData});
+ await verifyPortfolioPosition('user-1',{id:'position-1',...positionData},900,{changeType:'withdrawal'});
+ expect(docs.get(pRef)).toMatchObject({balance:900,realizedEarnings:15,lastEarning:0});
+ expect(docs.get(pathFor('portfolioSnapshots','generated-transaction'))).toMatchObject({balance:900,observedEarning:-100,cashFlow:-100,confirmedEarning:0});
+ expect(firestore.runTransaction).toHaveBeenCalledTimes(1);
+});
+test('stale verification or invalid sign leaves both documents untouched',async()=>{
+ docs.set(pRef,{...positionData});
+ await expect(verifyPortfolioPosition('user-1',{id:'position-1',...positionData,balance:999},900,{changeType:'withdrawal'})).rejects.toThrow(/cambió/);
+ await expect(verifyPortfolioPosition('user-1',{id:'position-1',...positionData},900,{changeType:'earning'})).rejects.toThrow(/clasificación/);
+ expect(docs.size).toBe(1);
+ expect(docs.get(pRef)).toEqual(positionData);
+});
+test('reviewed correction uses stored delta, preserves balance, optionally replaces accumulated total with reason',async()=>{
+ docs.set(pRef,{...positionData});docs.set(sRef,{...historicalRow});
+ await updatePortfolioSnapshot('user-1','old-snapshot',{reviewedSnapshot:historicalRow,changeType:'withdrawal',observedEarning:999,note:'Bank statement',correctAccumulated:true,reviewedAccumulated:15,correctedAccumulated:'115',correctionReason:'Statement confirms 115'});
+ expect(docs.get(pRef)).toMatchObject({balance:1000,realizedEarnings:115});
+ expect(docs.get(sRef)).toMatchObject({balance:900,observedEarning:-100,changeType:'withdrawal',cashFlow:-100,confirmedEarning:0});
+ expect(docs.get(sRef).note).toContain('15 → 115 USD');
+});
+test('note-only edit does not rewrite historical financial fields; reclassification preserves total unless opted in',async()=>{
+ docs.set(pRef,{...positionData});docs.set(sRef,{...historicalRow});
+ await updatePortfolioSnapshot('user-1','old-snapshot',{reviewedSnapshot:historicalRow,changeType:'earning',note:'Reviewed'});
+ expect(docs.get(sRef)).toMatchObject({confirmedEarning:-100,cashFlow:0,note:'Reviewed'});
+ await updatePortfolioSnapshot('user-1','old-snapshot',{reviewedSnapshot:docs.get(sRef),changeType:'withdrawal',note:'Reviewed'});
+ expect(docs.get(pRef)).toEqual(positionData);
+ expect(docs.get(sRef)).toMatchObject({confirmedEarning:0,cashFlow:-100});
+});
+test('saved monthly close blocks financial edits and deletion; stale total blocks correction',async()=>{
+ docs.set(pRef,{...positionData});docs.set(sRef,{...historicalRow});
+ docs.set(pathFor('portfolioReconciliations',reconciliationId),{...reconciliationData});
+ await expect(updatePortfolioSnapshot('user-1','old-snapshot',{changeType:'withdrawal',note:'Review'})).rejects.toThrow(/reabrí/);
+ await expect(deletePortfolioSnapshot('user-1','old-snapshot')).rejects.toThrow(/reabrí/);
+ docs.delete(pathFor('portfolioReconciliations',reconciliationId));
+ await expect(updatePortfolioSnapshot('user-1','old-snapshot',{reviewedSnapshot:historicalRow,changeType:'withdrawal',correctAccumulated:true,reviewedAccumulated:12,correctedAccumulated:115,correctionReason:'Statement'})).rejects.toThrow(/acumulado cambió/);
+ expect(docs.get(sRef)).toEqual(historicalRow);
+ expect(docs.get(pRef)).toEqual(positionData);
 });

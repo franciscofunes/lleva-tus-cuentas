@@ -46,7 +46,7 @@ export default function PortfolioDetail() {
 	const [revealedAccountFields,setRevealedAccountFields]=useState({});
 	useEffect(()=>setRevealedAccountFields({}),[positionId]);
 	const [editing,setEditing]=useState(null); const [deleting,setDeleting]=useState(null); const [reopening,setReopening]=useState(null); const [pendingAction,setPendingAction]=useState('');
-	const openEditModal = (row) => { if (pendingAction) return; setDeleting(null); setEditing({...row}); };
+	const openEditModal = (row) => { if (pendingAction) return; setDeleting(null); setEditing({...row, reviewedSnapshot:{...row}, reviewedAccumulated:positions.find(p=>p.id===positionId)?.realizedEarnings ?? null, correctAccumulated:false, correctedAccumulated:'', correctionReason:''}); };
 	const openDeleteModal = (row) => { if (pendingAction) return; setEditing(null); setDeleting(row); };
 	const closeHistoryModal = useCallback(() => { if (pendingAction) return; setEditing(null); setDeleting(null); }, [pendingAction]);
 	const detailPreferenceKey = user?.uid ? `ltc:portfolio:detail:${user.uid}` : 'ltc:portfolio:detail';
@@ -104,8 +104,8 @@ export default function PortfolioDetail() {
 			setPendingAction('');
 		}
 	};
-	const saveVerification = async () => { if(!editing || pendingAction) return; setPendingAction('save'); try { await updatePortfolioSnapshot(user.uid, editing.id, editing); toast.success('Verificación actualizada'); setEditing(null); } catch(error) { console.error(error); toast.error('No se pudo actualizar la verificación'); } finally { setPendingAction(''); } };
-	const removeVerification = async () => { if(!deleting || pendingAction) return; setPendingAction('delete'); try { await deletePortfolioSnapshot(user.uid, deleting.id); toast.success('Verificación eliminada'); setDeleting(null); } catch(error) { console.error(error); toast.error('No se pudo eliminar la verificación'); } finally { setPendingAction(''); } };
+	const saveVerification = async () => { if(!editing || pendingAction) return; setPendingAction('save'); try { await updatePortfolioSnapshot(user.uid, editing.id, editing); toast.success('Verificación actualizada'); setEditing(null); } catch(error) { console.error(error); toast.error(error.message || 'No se pudo actualizar la verificación'); } finally { setPendingAction(''); } };
+	const removeVerification = async () => { if(!deleting || pendingAction) return; setPendingAction('delete'); try { await deletePortfolioSnapshot(user.uid, deleting.id); toast.success('Verificación eliminada'); setDeleting(null); } catch(error) { console.error(error); toast.error(error.message || 'No se pudo eliminar la verificación'); } finally { setPendingAction(''); } };
 	const copyValue = async (label,value) => { try { await navigator.clipboard.writeText(String(value)); toast.success(`${label} copiado`); } catch (error) { toast.error(`No se pudo copiar ${label.toLowerCase()}`); } };
 	if(user===null) return <Navigate to='/' />;
 	if(!position) return <main className='min-h-screen dark:bg-gray-900 p-6 dark:text-white'><Link to='/portfolio'>← Portfolio</Link><p className='mt-6 text-gray-500'>Cargando posición…</p></main>;
