@@ -50,6 +50,12 @@ jest.mock('../services/portfolioService', () => ({
   verifyPortfolioPosition:jest.fn(),
   deletePortfolioPosition:jest.fn(),
 }));
+// Keep the full connections UI in this integration suite, but isolate its
+// authenticated network boundary just like the existing portfolio service.
+jest.mock('../services/portfolioConnectionsService', () => ({
+  portfolioConnectionRequest:jest.fn(),
+}));
+const connectionsService = require('../services/portfolioConnectionsService');
 const service = require('../services/portfolioService');
 const fixtures=[
   {id:'remunerada-1', institution:'Banco sintético',name:'Cuenta remunerada USD',
@@ -64,6 +70,7 @@ const fixtures=[
 
 beforeEach(() => {
   jest.clearAllMocks();
+  connectionsService.portfolioConnectionRequest.mockResolvedValue({available:false});
   try { localStorage.clear(); } catch { /* jsdom may restrict storage */ }
   service.subscribePortfolioPositions.mockImplementation((uid,onData) => {onData(fixtures);return jest.fn();});
   service.subscribePortfolioSnapshots.mockImplementation((uid,onData) => {onData([]);return jest.fn();});
@@ -426,4 +433,22 @@ test('analytics is a separate collapsible dashboard and respects Portfolio priva
  fireEvent.click(screen.getByRole('button',{name:'Ocultar importes de la pantalla'}));
  expect(within(section).getByText(/Análisis oculto por privacidad/)).toBeInTheDocument();
  expect(screen.queryByTestId('portfolio-analytics-dashboard')).not.toBeInTheDocument();
+});
+
+test('AI integrations remain lazy and show disabled backend without granting access', async () => {
+  mount();
+  await getWorkspace();
+  const section=document.getElementById('portfolio-connections');
+  const toggle=within(section).getByRole('button',{name:/Integraciones IA/});
+  expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect(connectionsService.portfolioConnectionRequest).not.toHaveBeenCalled();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded','true');
+  await within(section).findByText(/Las conexiones remotas todavía no están habilitadas/);
+  expect(connectionsService.portfolioConnectionRequest).toHaveBeenCalledTimes(1);
+  expect(connectionsService.portfolioConnectionRequest).toHaveBeenCalledWith({action:'list'},expect.objectContaining({signal:expect.anything()}));
+  expect(within(section).queryByRole('button',{name:'Autorizar cliente'})).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(within(section).queryByTestId('portfolio-ai-connections')).not.toBeInTheDocument();
+  expect(service.updatePortfolioPosition).not.toHaveBeenCalled();
 });
