@@ -85,6 +85,7 @@ export default function PortfolioAiContextModal({positions,snapshots,privacyHidd
       <button type='button' className={button} disabled={!consent} onClick={()=>download('json')}>Descargar JSON</button>
       <button type='button' className={button+' sm:col-span-2'} disabled={!consent||sharing} onClick={share}>{sharing?'Compartiendo…':'Compartir archivo'}</button>
     </div>
+    <p className='text-xs text-slate-600 dark:text-slate-300'>¿Usás un asistente compatible con MCP local? Descargá JSON y consultá la <a href='https://github.com/franciscofunes/lleva-tus-cuentas/blob/main/docs/portfolio-mcp.md' target='_blank' rel='noopener noreferrer' className='font-semibold text-violet-700 underline dark:text-violet-300'>guía de conexión de solo lectura</a>. No es una conexión en vivo; los permisos del archivo se vuelven a confirmar al configurar el servidor.</p>
     {feedback&&<p role='status' className='text-sm text-slate-600 dark:text-slate-300'>{feedback}</p>}
   </div>} dialogLabel='Exportar para otras IA' closeModal={onClose}/>;
 }
