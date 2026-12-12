@@ -10,6 +10,7 @@ import { deletePortfolioSnapshot, isCompletedPortfolioMonth, registerReconciliat
 import PortfolioHistoryModal from '../components/PortfolioHistoryModal';
 import PortfolioReopenDialog from '../components/PortfolioReopenDialog';
 import PortfolioAccountOverview from '../components/PortfolioAccountOverview';
+import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
 import { accountMovementType, accountMovementLabel, groupAccountEarnings, sortedAccountSnapshots } from '../utils/portfolioAccountActivity';
 import { formattedPublishedReturn, parsePublishedReturn, publishedReturnTone, summarizePublishedReturns } from '../utils/portfolioPublishedReturns';
 
@@ -135,6 +136,7 @@ export default function PortfolioDetail() {
 							<div className='min-w-0'><p className='text-xs text-slate-600 dark:text-slate-300'>Verificaciones</p><p className='text-xl font-bold tabular-nums'>{history.length}</p></div>
 						</div>
 					)}
+					<PortfolioPeriodReconciliation position={position} snapshots={history} />
 				</CollapsibleSection>
 				<CollapsibleSection
 					id='portfolio-earnings'

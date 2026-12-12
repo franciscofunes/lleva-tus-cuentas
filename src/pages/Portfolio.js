@@ -14,6 +14,7 @@ import { FaChevronDown } from 'react-icons/fa';
 import CollapsibleSection from '../components/CollapsibleSection';
 import InfoTooltip from '../components/InfoTooltip';
 import PortfolioCharts from '../components/PortfolioCharts';
+import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
 import GenericModal from '../components/GenericModal';
 import LocalScreenshotOcr from '../components/LocalScreenshotOcr';
 import LitaAssistantPanel from '../components/LitaAssitantPanel';
@@ -939,13 +940,14 @@ function Portfolio() {
 												{performanceByPosition[position.id] && (
 													<div className='mt-2 text-sm'>
 														<p className={performanceByPosition[position.id].change >= 0 ? 'text-green-600 dark:text-green-500' : 'text-red-500'}>
-															{position.category === 'FCI' || position.trackingMode === 'NAV' ? 'Variación de valuación' : 'Variación del saldo (incluye transferencias)'}: {privateMoney(performanceByPosition[position.id].change, position.currency)}
+															{position.category === 'FCI' || position.trackingMode === 'NAV' ? 'Variación de valuación (puede incluir capital)' : 'Variación del saldo (incluye transferencias)'}: {privateMoney(performanceByPosition[position.id].change, position.currency)}
 														</p>
 														<p className='text-xs text-slate-600 dark:text-slate-300'>{privateCount(performanceByPosition[position.id].count)} snapshots</p>
 													</div>
 												)}
 											</>
 										)}
+											<PortfolioPeriodReconciliation position={position} snapshots={snapshots} hideValues={hideValues} />
 											</section>
 										)}
 									</div>
