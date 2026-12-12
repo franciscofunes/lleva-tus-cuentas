@@ -1,0 +1,20 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import {fireEvent,render,screen} from '@testing-library/react';
+import PortfolioAiContextModal from './PortfolioAiContextModal';
+jest.mock('./GenericModal',()=>({__esModule:true,default:({component})=><div role="dialog">{component}</div>}));
+const p={id:'private-id',name:'Bank product',currency:'USD',balance:1234,category:'Cuenta remunerada'};
+test('requires consent, resets it when selection changes, and respects privacy mode',()=>{
+ render(<PortfolioAiContextModal positions={[p]} snapshots={[]} privacyHidden={true} onClose={()=>{}}/>);
+ const copy=screen.getByRole('button',{name:'Copiar Markdown para IA'});
+ expect(copy).toBeDisabled();
+ expect(screen.getByLabelText('Incluir saldos e importes reales')).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Ver contenido exacto'}));
+ expect(screen.getByLabelText('Contenido de exportación').value).not.toContain('1234');
+ fireEvent.click(screen.getByLabelText('Confirmo que quiero compartir los datos seleccionados con otra aplicación.'));
+ expect(copy).toBeEnabled();
+ fireEvent.click(screen.getByLabelText('Incluir nombres de productos e instituciones'));
+ expect(copy).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Ver contenido exacto'}));
+ expect(screen.getByLabelText('Contenido de exportación').value).toContain('Bank product');
+});
