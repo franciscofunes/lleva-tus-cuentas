@@ -22,6 +22,7 @@ import PaymentSuccess from './pages/PaymentSuccess';
 import PaymentFailed from './pages/PaymentFailed';
 import Portfolio from './pages/Portfolio';
 import PortfolioDetail from './pages/PortfolioDetail';
+import PortfolioOAuthConsent from './pages/PortfolioOAuthConsent';
 import Banks from './pages/Banks';
 import PersonalPlanner from './pages/PersonalPlanner';
 import PushSettings from './pages/PushSettings';
@@ -49,6 +50,7 @@ root.render(
 						<Route path='/registrarse' element={<SignUp />} />
 						<Route path='/ingresar' element={<LogIn />} />
 						<Route path='/recupero' element={<ForgotPassword />} />
+						<Route path='/integraciones/autorizar' element={<ProtectedRoute><PortfolioOAuthConsent /></ProtectedRoute>} />
 						<Route element={<ProtectedRoute><FinancialPageLayout /></ProtectedRoute>}>
 							<Route path='/transacciones' element={<Dashboard />} />
 							<Route path='/portfolio' element={<Portfolio />} />
