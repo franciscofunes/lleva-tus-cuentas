@@ -191,6 +191,8 @@ function Portfolio() {
 	const [verifyTarget, setVerifyTarget] = useState(null);
 	const [verifyBalance, setVerifyBalance] = useState('');
 	const [verifyChangeType, setVerifyChangeType] = useState('earning');
+	const [mixedCashFlow,setMixedCashFlow] = useState('');
+	const [mixedInterest,setMixedInterest] = useState('');
 	const [verifyNote, setVerifyNote] = useState('');
 	const [verifyNav, setVerifyNav] = useState('');
 	const [verifyReportedEarnings, setVerifyReportedEarnings] = useState('');
@@ -528,6 +530,7 @@ function Portfolio() {
 		setVerifyTarget(position);
 		setVerifyBalance(String(position.balance || ''));
 		setVerifyChangeType('unclassified');
+		setMixedCashFlow(''); setMixedInterest('');
 		setVerifyNote('');
 		setVerifyNav(isNav ? String(position.nav ?? '') : '');
 		setVerifyReportedEarnings(isNav ? String(position.realizedEarnings ?? 0) : '');
@@ -542,6 +545,7 @@ function Portfolio() {
 		try {
 			await verifyPortfolioPosition(user.uid, verifyTarget, verifyBalance, {
 				changeType: verifyChangeType,
+				mixedCashFlow, mixedInterest,
 				note: verifyNote,
 				nav: verifyNav,
 				reportedEarnings: isNav ? verifyReportedEarnings : undefined,
@@ -1070,7 +1074,13 @@ function Portfolio() {
 								<label className={portfolioDialog.label + ' mt-4'}>Saldo actual
 									<input autoFocus className={portfolioDialog.field + ' mt-1'} type='number' step='0.01' min='0' value={verifyBalance} onChange={(event) => setVerifyBalance(event.target.value)} placeholder='Saldo actual' />
 								</label>
-								<label className={portfolioDialog.label + ' mt-3'}>¿Qué explica el cambio de saldo?<select className={portfolioDialog.field + ' mt-1'} value={verifyChangeType} onChange={(event) => setVerifyChangeType(event.target.value)}><option value='unclassified'>Sin clasificar (no se suma a ganancias)</option><option value='earning'>Rendimiento acreditado</option><option value='deposit'>Aporte</option><option value='withdrawal'>Retiro</option><option value='adjustment'>Ajuste</option></select></label>
+								<label className={portfolioDialog.label + ' mt-3'}>¿Qué explica el cambio de saldo?<select className={portfolioDialog.field + ' mt-1'} value={verifyChangeType} onChange={(event) => setVerifyChangeType(event.target.value)}><option value='unclassified'>Sin clasificar (no se suma a ganancias)</option><option value='earning'>Rendimiento acreditado</option><option value='deposit'>Aporte</option><option value='withdrawal'>Retiro</option><option value='mixed'>Aporte o retiro + interés</option><option value='adjustment'>Ajuste</option></select></label>
+								{verifyChangeType==='mixed' && <div className='mt-3 space-y-2 rounded-xl border border-slate-300 p-3 dark:border-slate-600'>
+									<p className='text-xs'>Ingresá el capital neto (positivo si aportaste, negativo si retiraste) y el interés acreditado. Ambos deben sumar el cambio de saldo.</p>
+									<label className={portfolioDialog.label}>Capital con signo ({verifyTarget.currency})<input className={portfolioDialog.field+' mt-1'} type='number' step='any' value={mixedCashFlow} onChange={e=>setMixedCashFlow(e.target.value)}/></label>
+									<label className={portfolioDialog.label}>Interés acreditado ({verifyTarget.currency})<input className={portfolioDialog.field+' mt-1'} type='number' step='any' min='0' value={mixedInterest} onChange={e=>setMixedInterest(e.target.value)}/></label>
+									<p className='text-xs'>Cambio registrado: {privateMoney(Number(verifyBalance)-Number(verifyTarget.balance),verifyTarget.currency)} · Suma ingresada: {privateMoney(Number(mixedCashFlow)+Number(mixedInterest),verifyTarget.currency)}</p>
+								</div>}
 							</>
 						)}
 

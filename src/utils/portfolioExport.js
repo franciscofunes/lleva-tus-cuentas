@@ -77,9 +77,9 @@ export const buildPortfolioExportSheets = (positions = [], snapshots = []) => {
     ]),
   ];
   const snapshotsSheet = [
-    ['Institución','Producto','Moneda','Saldo','Tasa anual %','Fuente registro','Fecha'],
+    ['Institución','Producto','Moneda','Saldo','Tasa anual %','Fuente registro','Fecha','Clasificación','Cambio observado','Capital neto','Interés acreditado'],
     ...history.map(s => [s.institution, s.name, s.currency,
-      Number(s.balance || 0), Number(s.annualRate || 0), s.source, date(s.capturedAt)]),
+      Number(s.balance || 0), Number(s.annualRate || 0), s.source, date(s.capturedAt),s.changeType,s.observedEarning ?? null,s.cashFlow ?? null,s.confirmedEarning ?? null]),
   ];
   const totals = new Map();
   assets.forEach(asset => {

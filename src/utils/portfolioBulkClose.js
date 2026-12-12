@@ -1,3 +1,4 @@
+import { hasRecordedInterest, recordedInterest } from './portfolioMovement';
 import { isCompletedPortfolioMonth } from '../services/portfolioService';
 
 const eligiblePosition = p => p.category !== 'FCI' && p.trackingMode !== 'NAV';
@@ -6,7 +7,7 @@ const monthOf = row => {
   const date = row.capturedAt?.toDate ? row.capturedAt.toDate() : new Date(row.capturedAt);
   return Number.isFinite(date.getTime()) ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}` : '';
 };
-const earningAmount = row => Number(row.confirmedEarning ?? row.observedEarning ?? 0);
+const earningAmount = recordedInterest;
 
 // The same local calendar month and earning-only sum as PortfolioDetail.
 // Never derive realized earnings from balances, rates or published NAV returns.
@@ -16,7 +17,7 @@ export function buildBulkCloseRows({positions=[], snapshots=[], reconciliations=
   const groups = new Map();
   for (const row of snapshots) {
     const position=eligible.get(row.positionId),month=monthOf(row);
-    if (!position || !isCompletedPortfolioMonth(month,today) || row.changeType!=='earning') continue;
+    if (!position || !isCompletedPortfolioMonth(month,today) || !hasRecordedInterest(row)) continue;
     const id=`${position.id}_${month}`;
     if (!groups.has(id)) groups.set(id,{id,position,month,rows:[]});
     groups.get(id).rows.push(row);
