@@ -1,4 +1,5 @@
 import { auditPortfolioEarnings } from './portfolioEarningsAudit';
+import { reconcilePortfolioPeriod } from './portfolioReconciliation';
 import { exportCsvRows } from './exportCsvRows';
 // Excel requires explicit cell coordinates. Without r="A1" (etc.) some
 // spreadsheet readers silently discard data, especially on large exports.
@@ -97,11 +98,21 @@ export const buildPortfolioExportSheets = (positions = [], snapshots = []) => {
     ['Totales por moneda', 'Saldo registrado'],
     ...[...totals].map(([currency, balance]) => [currency, balance]),
   ];
+  const reconciliation = [
+    ['Institución','Producto','Moneda','Estado','Inicio período','Fin período','Saldo inicial','Saldo final','Aportes','Retiros','Intereses clasificados','Valuación NAV','Ajustes','Sin explicar','Ganancia período','Acumulado informado','Alertas'],
+    ...assets.map(p => {
+      const r = reconcilePortfolioPeriod(p, history);
+      const valid = r.openingBalance !== null;
+      return [p.institution,p.name,p.currency,r.status,r.periodStart,r.periodEnd,r.openingBalance,r.closingBalance,
+        valid ? r.deposits : null,valid ? r.withdrawals : null,valid ? r.creditedEarnings : null,valid ? r.valuationChange : null,valid ? r.adjustments : null,r.unexplainedChange,r.periodGain,r.reportedLifetimeEarnings,r.issues.map(i=>i.code).join(', ')];
+    }),
+  ];
   return {
     Posiciones: records,
     'FCI mensual': funds,
     Historial: snapshotsSheet,
     'Información LTC$': metadata,
+    'Conciliación': reconciliation,
   };
 };
 
