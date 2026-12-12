@@ -40,7 +40,7 @@ const publicUrl = value => {
 };
 const numericMap = (source,keys) => Object.fromEntries(keys.map(key=>[key,number(source?.[key])]).filter(([,v])=>v!==null));
 const years = source => Object.keys(source||{}).filter(k=>/^(19\d\d|20\d\d|2100)$/.test(k)).sort();
-const category = v => known(v,['Cuenta remunerada','FCI','Plazo fijo','Efectivo','Efectivo sin rendimiento','Cuenta bancaria','Bono','ON','Acción','ETF','CEDEAR','Cripto','Otro']);
+const category = v => known(v,['Cuenta remunerada','FCI','Plazo fijo','Cash','Efectivo','Efectivo sin rendimiento','Cuenta bancaria','Bono','ON','Acción','ETF','CEDEAR','Cripto','Otro']);
 const tracking = v => known(v,['MANUAL','DAILY_RATE','NAV','MATURITY']);
 const changeType = v => known(v,['earning','deposit','withdrawal','mixed','valuation','adjustment','unclassified']) || 'unclassified';
 const liquidity = v => known(v,['Inmediata','Diaria','24 hs','48 hs','72 hs','T+0','T+1','T+2','T+3','Al vencimiento','Vencimiento','Restringida']);
@@ -57,7 +57,7 @@ export function buildPortfolioAiContext(positions=[],snapshots=[],options={},now
   const rows=(Array.isArray(snapshots)?snapshots:[]).filter(s=>s&&typeof s==='object');
   const generatedAt=date(now);
   const lower=generatedAt ? new Date(generatedAt).getTime()-90*86400000 : Infinity;
-  const ids=new Map(assets.filter(p=>p.id!=null).map((p,i)=>[p.id,p]));
+  const ids=new Map(assets.filter(p=>p.id!=null).map(p=>[p.id,p]));
   const byPosition=new Map();
   rows.forEach((s,i)=>{
     if(!ids.has(s.positionId)) return;
