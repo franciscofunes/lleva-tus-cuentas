@@ -93,3 +93,7 @@ Read-only per-position XIRR (ACT/365, UTC date buckets, investor signs: opening/
 ### Phase 6.1 — Local MCP snapshot bridge (#338)
 
 Use the [local MCP guide](portfolio-mcp.md) to connect an explicitly selected AI Context v2.2 JSON to a compatible local stdio client. Five read-only tools, strict output allowlist, separate opt-in flags for amounts, names and history. No network or Firebase credentials. Snapshot only; remote OAuth, live data and revocation remain phase 6.2. No deployment required for the local script.
+
+### Phase 6.2b.1 — AI integrations consent management
+
+Portfolio → Integraciones IA is an initially collapsed section for registered client permissions and revocation. Uses Lita's Firebase-authenticated mcp-consent endpoint, never sends a caller UID, stores no OAuth tokens and does not grant anything without explicit confirmation. Amounts/names start unchecked, even when editing; privacy mode blocks authorization but allows revocation. Authorizations expire after 30 days and require a fresh upstream token. An unavailable/disabled backend is displayed as such; the local MCP and manual exports remain available. The provider's OAuth account linking/consent and token issuance are not implemented by this screen. Before enabling, deploy Lita's matching backend, merge and audit the deny-only firestore.rules.mcpConsent fragment, isolate IAM and verify with two test accounts. No rules or production flags are changed by this PR.
