@@ -2,6 +2,23 @@
 <html lang="es">
 	<head>
 		<meta charset="utf-8" />
+        <script>
+          // OAuth challenge is moved out of the query before loading assets.
+          // This is not a credential store and never auto-approves a challenge.
+          if (location.pathname === '/integraciones/autorizar') {
+            var referrer = document.createElement('meta');
+            referrer.name = 'referrer'; referrer.content = 'no-referrer'; document.head.appendChild(referrer);
+            if (location.search) {
+              var q = new URLSearchParams(location.search);
+              var login = q.getAll('login_challenge'), consent = q.getAll('consent_challenge');
+              var valid = login.length + consent.length === 1 && !location.hash;
+              var phase = login.length ? 'login_challenge' : 'consent_challenge';
+              var challenge = (login.length ? login[0] : consent[0]) || '';
+              var fragment = valid && /^[A-Za-z0-9._~-]{16,4096}$/.test(challenge) ? '#' + phase + '=' + encodeURIComponent(challenge) : '';
+              history.replaceState(history.state, '', location.pathname + fragment);
+            }
+          }
+        </script>
 		<link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/favicon.svg" />
 		<link rel="icon" type="image/x-icon" sizes="any" href="%PUBLIC_URL%/favicon.ico" />
 		<link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/apple-touch-icon.png" />
