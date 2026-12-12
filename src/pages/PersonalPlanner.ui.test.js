@@ -607,11 +607,13 @@ test('a day with an event and no tasks can be prioritized without creating a tas
  for(const title of ['Turno médico','Fecha especial','Leer','Meta del día'])expect(panel.getByRole('button',{name:'Priorizar: '+title})).toBeEnabled();
  const eventGroup=within(screen.getByRole('region',{name:'Eventos',exact:true}));
  fireEvent.click(eventGroup.getByRole('button',{name:'Priorizar actividad: Turno médico'}));
- await waitFor(()=>expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'event-priority',expect.arrayContaining(['event-priority','date-priority','habit-priority','goal-priority']),true,[]));
+ // Calling the service does not mean the asynchronous save has settled.
+ expect(await screen.findByText('Prioridad guardada.')).toBeInTheDocument();
+ expect(setPlannerPriority).toHaveBeenCalledWith('qa',day,'event-priority',expect.arrayContaining(['event-priority','date-priority','habit-priority','goal-priority']),true,[]);
  act(()=>publish({[day]:{priorities:['event-priority','date-priority','habit-priority']}}));
  expect(panel.getByRole('button',{name:'Quitar prioridad: Turno médico'})).toHaveAttribute('aria-pressed','true');
  expect(panel.getByRole('button',{name:'Priorizar: Meta del día'})).toBeDisabled();
- expect(eventGroup.getByRole('button',{name:'Quitar prioridad actividad: Turno médico'})).toBeEnabled();
+ await waitFor(()=>expect(eventGroup.getByRole('button',{name:'Quitar prioridad actividad: Turno médico'})).toBeEnabled());
  expect(createPlannerItem).not.toHaveBeenCalled();
  expect(updatePlannerItem).not.toHaveBeenCalled();
 });
