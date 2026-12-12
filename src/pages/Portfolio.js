@@ -24,6 +24,7 @@ import { parsePortfolioMarkdown } from '../utils/portfolioMarkdown';
 import { preparePortfolioOcrText } from '../utils/localPortfolioOcr';
 import { preparePortfolioExport, buildPortfolioLlmMarkdown } from '../utils/portfolioExport';
 import PortfolioExportReady from '../components/PortfolioExportReady';
+import PortfolioAiContextModal from '../components/PortfolioAiContextModal';
 import PortfolioBulkClose from '../components/PortfolioBulkClose';
 import { FaRegCalendarCheck } from 'react-icons/fa';
 import { auditPortfolioEarnings } from '../utils/portfolioEarningsAudit';
@@ -153,6 +154,8 @@ function Portfolio() {
 	const positionsRef = useRef([]);
 	const [snapshots, setSnapshots] = useState([]);
 	const [preparedPortfolioExport, setPreparedPortfolioExport] = useState(null);
+	const [showAiContext,setShowAiContext] = useState(false);
+	useEffect(()=>setShowAiContext(false),[user?.uid]);
 	const preparedPortfolioExportRef = useRef(null);
 	const clearPreparedPortfolioExport = useCallback(() => {
 		const previous = preparedPortfolioExportRef.current;
@@ -997,6 +1000,7 @@ function Portfolio() {
 						actions={[
 							{ id: 'excel', type: 'excel', label: 'Exportar archivos', onClick: openPortfolioExport, disabled: loading || !positions.length },
 							{ id: 'markdown', type: 'markdown', label: 'Copiar para Lita', onClick: copyLlmPrompt, disabled: !positions.length },
+							{ id: 'ai-context', type: 'markdown', label: 'Exportar para otras IA', onClick: ()=>setShowAiContext(true), disabled: loading || !positions.length },
 						]}
 						metrics={[
 							{ id: 'positions', icon: FaWallet, label: 'Posiciones', value: privateCount(portfolioMeta.positions) },
@@ -1155,6 +1159,7 @@ function Portfolio() {
 
 			{showBulkClose && !hideValues && <PortfolioBulkClose key={user.uid} uid={user.uid} onClose={()=>setShowBulkClose(false)}/>}
 			<PortfolioExportReady prepared={preparedPortfolioExport} onClose={clearPreparedPortfolioExport} />
+			{showAiContext && <PortfolioAiContextModal key={user.uid} positions={positions} snapshots={snapshots} privacyHidden={hideValues} onClose={()=>setShowAiContext(false)}/>}
 
 			{showLita && (
 				<LitaAssistantPanel
