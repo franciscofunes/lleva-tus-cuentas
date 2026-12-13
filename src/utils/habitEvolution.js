@@ -20,3 +20,43 @@ export function learningEvidence(rows,habitId){
  const entries=(Array.isArray(rows)?rows:[]).filter(r=>r&&r.habitId===habitId&&r.mode==='quiz'&&validDay(r.day)&&typeof r.question==='string'&&r.question.trim()&&typeof r.answer==='string'&&r.answer.trim()&&typeof r.feedback==='string'&&r.feedback.trim()).sort((a,b)=>b.day.localeCompare(a.day));
  return {completed:entries.length,days:new Set(entries.map(r=>r.day)).size,lastDay:entries[0]?.day||null,recent:entries.slice(0,5)};
 }
+
+const reviewDay=day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+'T00:00:00Z'))&&new Date(day+'T00:00:00Z').toISOString().slice(0,10)===day;
+const normalizeConcept=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+// Mirrors Lita's educational-only guard. Keep in sync with habitScoring.ts.
+const sensitiveReview=/salud|medic|vitamin|peso|dieta|calor[ií]a|ejercicio|gimnas|entren|aliment|ansiedad|depres|terapia|sue[nñ]o|dorm|ayuno|relig|oraci[oó]n|alcohol|adicci|embaraz|dolor|health|weight|workout|diet|sleep|drug|pill|fitness|mental|food|running|correr|caminar/i;
+export function localReviewDay(date=new Date()){
+ return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+/** Read-only projection of persisted observations. Never infer from XP or feedback. */
+export function buildReviewQueue(rows,habitId,today){
+ if(!reviewDay(today)||typeof habitId!=='string'||!habitId)return [];
+ const groups=new Map(),seen=new Set();
+ const ordered=(Array.isArray(rows)?rows:[]).filter(r=>r&&r.habitId===habitId&&reviewDay(r.day)&&r.day<=today).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,128);
+ for(const row of ordered){
+  if(row.mode!=='quiz'||row.knowledgeDay!==row.day||typeof row.title!=='string'||typeof row.question!=='string'||!row.question.trim()||typeof row.answer!=='string'||!row.answer.trim()||typeof row.feedback!=='string'||!row.feedback.trim()||typeof row.knowledgeObservation!=='string'||row.knowledgeObservation.length>2000||!['daily','weekly'].includes(row.frequency)||!reviewDay(row.period)||sensitiveReview.test(row.title+' '+row.question+' '+row.answer))continue;
+  const id=row.frequency+'-'+row.period;
+  if(seen.has(id))continue;
+  try{
+   const o=JSON.parse(row.knowledgeObservation);
+   if(!o||typeof o.concept!=='string'||typeof o.quote!=='string'||!['demonstrated','partial','misconception'].includes(o.status))continue;
+   const concept=o.concept.trim(),quote=o.quote.trim(),key=normalizeConcept(concept);
+   if(!key||concept.length>80||quote.length<12||quote.length>240||!row.answer.includes(quote)||!(' '+normalizeConcept(quote)+' ').includes(' '+key+' ')||sensitiveReview.test(concept+' '+quote))continue;
+   seen.add(id);
+   const group=groups.get(key)||{key,concept,days:new Map()};
+   const previous=group.days.get(row.day);
+   group.days.set(row.day,previous===false?false:o.status==='demonstrated');
+   groups.set(key,group);
+  }catch{/* Invalid stored observation is not evidence. */}
+ }
+ return Array.from(groups.values()).map(group=>{
+  const dates=Array.from(group.days.entries()).sort((a,b)=>b[0].localeCompare(a[0]));
+  const lastDay=dates[0][0],firstNegative=dates.findIndex(([,positive])=>!positive);
+  const confirmedDays=firstNegative<0?dates.length:firstNegative;
+  const reinforce=confirmedDays===0;
+  const intervalDays=reinforce?1:[3,7,15,30][Math.min(confirmedDays-1,3)];
+  const date=new Date(lastDay+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+intervalDays);
+  const dueDay=date.toISOString().slice(0,10);
+  return {key:group.key,concept:group.concept,lastDay,confirmedDays,reinforce,intervalDays,dueDay,due:dueDay<=today};
+ }).sort((a,b)=>a.dueDay.localeCompare(b.dueDay)||Number(b.reinforce)-Number(a.reinforce)||a.concept.localeCompare(b.concept));
+}
