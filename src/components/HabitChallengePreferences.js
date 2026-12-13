@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {watchPlannerItems} from '../services/personalPlannerService';
 import {loadHabitChallengePreference,saveHabitChallengePreference} from '../services/habitChallengeService';
-const field='mt-1 min-h-[44px] w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900';
+const field='mt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 min-h-[44px] w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-900';
 const modes=[['auto','Automático'],['quiz','Conocimientos'],['reflection','Reflexión personal'],['action','Desafío práctico'],['off','Desactivado']];
 function HabitPreferenceFields({uid,habitId}){
  const [state,setState]=useState({loading:true}),[retry,setRetry]=useState(0);
@@ -24,8 +24,8 @@ function HabitPreferenceFields({uid,habitId}){
   <p role="status" className="text-xs text-slate-600 dark:text-slate-300">{state.saving?'Guardando…':state.saved?'Preferencia guardada.':'Se aplica al próximo desafío nuevo y se sincroniza con tu cuenta.'}</p>
  </div>;
 }
-export default function HabitChallengePreferences({uid}){
- const [state,setState]=useState({loading:true}),[selected,setSelected]=useState(''),[retry,setRetry]=useState(0);
+export default function HabitChallengePreferences({uid,initialHabitId=''}){
+ const [state,setState]=useState({loading:true}),[selected,setSelected]=useState(initialHabitId),[retry,setRetry]=useState(0);
  useEffect(()=>{let active=true;if(!uid){setState({items:[]});return undefined;}setState({loading:true});let stop;try{stop=watchPlannerItems(uid,rows=>{if(active)setState({items:rows.filter(item=>item.type==='habit').sort((a,b)=>a.title.localeCompare(b.title,'es'))});},()=>{if(active)setState({error:true});});}catch{if(active)setState({error:true});}return()=>{active=false;stop?.();};},[uid,retry]);
  const items=state.items||[],habitId=items.some(item=>item.id===selected)?selected:'';
  return <div className="space-y-3 border-t border-slate-200 px-4 py-3 dark:border-slate-700">
