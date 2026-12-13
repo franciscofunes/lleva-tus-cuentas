@@ -3,7 +3,7 @@ import {useSelector} from 'react-redux';
 import {Link,useLocation} from 'react-router-dom';
 import {readOAuthChallenge,verifiedOAuthRedirect} from '../utils/portfolioOAuthChallenge';
 import {portfolioOAuthRequest} from '../services/portfolioOAuthService';
-const labels={'portfolio:read':'Posiciones y tasas registradas','portfolio:amounts':'Saldos e importes reales','portfolio:names':'Nombres de instituciones'};
+const labels={'portfolio:read':'Posiciones y tasas registradas','portfolio:amounts':'Saldos e importes reales','portfolio:names':'Nombres de instituciones','portfolio:history':'Historial de movimientos y conciliación (fechas, saldos y movimientos)'};
 const button='min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 dark:border-slate-600';
 function ChallengeReview({request,uid}){
  const [view,setView]=useState(null),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState('');
@@ -12,7 +12,7 @@ function ChallengeReview({request,uid}){
   const c=new AbortController();controller.current=c;
   portfolioOAuthRequest({...request,action:'inspect'},{signal:c.signal}).then(data=>{
    if(c.signal.aborted)return;
-   if(data.phase!==request.phase||typeof data.clientId!=='string'||!Array.isArray(data.scopes)||!data.scopes.includes('portfolio:read')||data.scopes.some(s=>!Object.prototype.hasOwnProperty.call(labels,s)))throw Error('Solicitud inválida.');
+   if(data.phase!==request.phase||typeof data.clientId!=='string'||!Array.isArray(data.scopes)||!data.scopes.includes('portfolio:read')||(data.scopes.includes('portfolio:history')&&!data.scopes.includes('portfolio:amounts'))||data.scopes.some(s=>!Object.prototype.hasOwnProperty.call(labels,s)))throw Error('Solicitud inválida.');
    setView(data);
   }).catch(e=>{if(!c.signal.aborted)setError(e.message);}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
   return()=>{controller.current?.abort();};

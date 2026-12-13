@@ -105,3 +105,7 @@ Protected first-party /integraciones/autorizar receives Ory login/consent challe
 ### MCP staging routing (6.2b.4)
 
 Production Firebase builds always use the fixed production Lita origin and reject staging overrides. A staging build needs a separate Firebase project ID containing staging, plus REACT_APP_MCP_STAGING_FIREBASE_PROJECT, REACT_APP_MCP_STAGING_LTC_ORIGIN and REACT_APP_MCP_STAGING_LITA_ORIGIN. The project must match REACT_APP_PROJECT_ID, both origins must be distinct HTTPS origins and the browser must be at the configured LTC origin. Missing or mismatched staging config fails before fetching a Firebase ID token. These settings apply only to the two MCP services, not other Lita features; use synthetic data and do not use the unrelated Lita features in this preview. See the Lita staging runbook before deploying; configure all Firebase client variables for the separate project, never copy production Firebase settings into staging. Local MCP remains unchanged.
+
+### Remote historical data permission (6.2c.2)
+
+Integraciones IA now offers an independent, default-off `portfolio:history` permission. It requires `portfolio:amounts` and is cleared when amounts are deselected. Existing grants do not gain history automatically; review and reauthorize explicitly. OAuth challenge review displays the history scope and rejects a history-only request. The tool exposes recorded dates, balances, movements and reconciliation for current positions; no bank identifiers, notes or raw Firestore IDs. Remote MCP remains staging-only.

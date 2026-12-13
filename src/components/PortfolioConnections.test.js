@@ -36,3 +36,19 @@ test('disabled backend is not presented as a connected assistant',async()=>{
  expect(await screen.findByText(/todavía no están habilitadas/)).toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Autorizar cliente'})).not.toBeInTheDocument();
 });
+
+test('history requires amounts and a fresh explicit confirmation',async()=>{
+ render(<PortfolioConnections/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Autorizar cliente'}));
+ const history=screen.getByLabelText('Historial de movimientos y conciliación'),amounts=screen.getByLabelText('Saldos e importes reales');
+ expect(history).not.toBeChecked();expect(history).toBeDisabled();
+ fireEvent.click(amounts);expect(history).toBeEnabled();fireEvent.click(history);
+ fireEvent.click(screen.getByLabelText('Confirmo que autorizo este cliente con estos permisos.'));
+ fireEvent.click(amounts);expect(history).not.toBeChecked();expect(history).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Confirmar autorización'})).toBeDisabled();
+ fireEvent.click(amounts);fireEvent.click(history);
+ fireEvent.click(screen.getByLabelText('Confirmo que autorizo este cliente con estos permisos.'));
+ portfolioConnectionRequest.mockResolvedValue({available:true,connection:{...row,active:true,scopes:['portfolio:read','portfolio:amounts','portfolio:history'],expiresAt:2000000000}});
+ fireEvent.click(screen.getByRole('button',{name:'Confirmar autorización'}));
+ await waitFor(()=>expect(portfolioConnectionRequest).toHaveBeenCalledWith({action:'authorize',clientId:row.clientId,scopes:['portfolio:read','portfolio:amounts','portfolio:history'],confirmed:true},expect.anything()));
+});

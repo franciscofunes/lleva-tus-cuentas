@@ -1,27 +1,30 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {portfolioConnectionRequest} from '../services/portfolioConnectionsService';
 
-const read='portfolio:read',amounts='portfolio:amounts',names='portfolio:names';
-const scopeLabels={[read]:'Posiciones y tasas',[amounts]:'Importes reales',[names]:'Nombres de instituciones'};
+const read='portfolio:read',amounts='portfolio:amounts',names='portfolio:names',history='portfolio:history';
+const scopeLabels={[read]:'Posiciones y tasas',[amounts]:'Importes reales',[names]:'Nombres de instituciones',[history]:'Historial de movimientos'};
 const button='min-h-[44px] rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 dark:border-slate-600';
 const muted='text-xs leading-relaxed text-slate-600 dark:text-slate-300';
 function ConnectionEditor({row,onSave,disabled,hideValues}){
  const [includeAmounts,setAmounts]=useState(false);
  const [includeNames,setNames]=useState(false);
+ const [includeHistory,setHistory]=useState(false);
  const [confirmed,setConfirmed]=useState(false);
  const [editing,setEditing]=useState(false);
- const close=()=>{setEditing(false);setConfirmed(false);setAmounts(false);setNames(false);};
+ const close=()=>{setEditing(false);setConfirmed(false);setAmounts(false);setNames(false);setHistory(false);};
  return <div className='min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700'>
   <div className='flex flex-wrap items-start justify-between gap-2'><div className='min-w-0'><p className='break-all text-sm font-semibold'>{row.clientId}</p><p className={muted}>{row.active?'Autorización activa':'Sin autorización'}</p></div>{row.active&&<button type='button' className={button+' text-rose-700 dark:text-rose-300'} disabled={disabled} onClick={()=>{close();onSave({action:'revoke',clientId:row.clientId});}}>Revocar</button>}</div>
   {row.active&&<p className={muted}>{row.scopes.map(s=>scopeLabels[s]).filter(Boolean).join(' · ')} · vence {new Date(row.expiresAt*1000).toLocaleDateString('es-AR')}</p>}
   {!editing?<button type='button' className={button} disabled={disabled||hideValues} onClick={()=>setEditing(true)}>{row.active?'Cambiar permisos':'Autorizar cliente'}</button>:<fieldset disabled={disabled||hideValues} className='space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700'>
    <legend className='text-sm font-semibold'>Permisos de solo lectura</legend>
    <label className='flex min-h-[44px] items-center gap-2 text-sm'><input type='checkbox' checked disabled/> Posiciones y tasas</label>
-   <label className='flex min-h-[44px] items-center gap-2 text-sm'><input type='checkbox' checked={includeAmounts} onChange={e=>{setAmounts(e.target.checked);setConfirmed(false);}}/> Saldos e importes reales</label>
+   <label className='flex min-h-[44px] items-center gap-2 text-sm'><input type='checkbox' checked={includeAmounts} onChange={e=>{setAmounts(e.target.checked);if(!e.target.checked)setHistory(false);setConfirmed(false);}}/> Saldos e importes reales</label>
    <label className='flex min-h-[44px] items-center gap-2 text-sm'><input type='checkbox' checked={includeNames} onChange={e=>{setNames(e.target.checked);setConfirmed(false);}}/> Nombres de instituciones</label>
+   <label className='flex min-h-[44px] items-center gap-2 text-sm'><input type='checkbox' checked={includeHistory} disabled={!includeAmounts} onChange={e=>{setHistory(e.target.checked);setConfirmed(false);}}/> Historial de movimientos y conciliación</label>
+   <p className={muted}>El historial incluye fechas, saldos y movimientos registrados. Requiere habilitar importes reales; no incluye notas ni identificadores bancarios.</p>
    <p className={muted}>Válido durante 30 días. Cambiar permisos invalida tokens anteriores; el proveedor deberá emitir uno nuevo. El cliente puede conservar datos ya recibidos.</p>
    <label className='flex min-h-[44px] items-center gap-2 text-sm'><input type='checkbox' checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Confirmo que autorizo este cliente con estos permisos.</label>
-   <div className='flex flex-wrap gap-2'><button type='button' className={button+' bg-violet-600 text-white'} disabled={!confirmed||disabled||hideValues} onClick={()=>{const scopes=[read,...(includeAmounts?[amounts]:[]),...(includeNames?[names]:[])];close();onSave({action:'authorize',clientId:row.clientId,scopes,confirmed:true});}}>Confirmar autorización</button><button type='button' className={button} onClick={close}>Cancelar</button></div>
+   <div className='flex flex-wrap gap-2'><button type='button' className={button+' bg-violet-600 text-white'} disabled={!confirmed||disabled||hideValues} onClick={()=>{const scopes=[read,...(includeAmounts?[amounts]:[]),...(includeNames?[names]:[]),...(includeAmounts&&includeHistory?[history]:[])];close();onSave({action:'authorize',clientId:row.clientId,scopes,confirmed:true});}}>Confirmar autorización</button><button type='button' className={button} onClick={close}>Cancelar</button></div>
   </fieldset>}
  </div>;
 }
