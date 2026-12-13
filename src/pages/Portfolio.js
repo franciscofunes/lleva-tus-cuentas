@@ -17,6 +17,7 @@ import PortfolioCharts from '../components/PortfolioCharts';
 import PortfolioAnalyticsDashboard from '../components/PortfolioAnalyticsDashboard';
 import PortfolioScenarioLab from '../components/PortfolioScenarioLab';
 import PortfolioHistoricalReturns from '../components/PortfolioHistoricalReturns';
+import PortfolioConnections from '../components/PortfolioConnections';
 import { buildPortfolioAnalytics, projectPortfolioPosition, isPortfolioReviewIssue } from '../utils/portfolioAnalytics';
 import PortfolioPeriodReconciliation from '../components/PortfolioPeriodReconciliation';
 import GenericModal from '../components/GenericModal';
@@ -210,7 +211,7 @@ function Portfolio() {
 	const [hideValues, setHideValues] = useState(() => {
 		try { return JSON.parse(localStorage.getItem('ltc:portfolio:view:guest') || '{}').hideValues || false; } catch { return false; }
 	});
-	const [collapsedSections, setCollapsedSections] = useState({ overview:false, summary:false, charts:false, positions:false, analytics:true, scenario:true, performance:true });
+	const [collapsedSections, setCollapsedSections] = useState({ overview:false, summary:false, charts:false, positions:false, analytics:true, scenario:true, performance:true, connections:true });
 	const [expandedPositionIds, setExpandedPositionIds] = useState({});
 	const [preferencesLoadedFor, setPreferencesLoadedFor] = useState(null);
 	
@@ -221,9 +222,9 @@ function Portfolio() {
 		try {
 			const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
 			setHideValues(Boolean(saved.hideValues));
-			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false, analytics:true, scenario:true, performance:true, ...(saved.collapsedSections || {}) });
+			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false, analytics:true, scenario:true, performance:true, connections:true, ...(saved.collapsedSections || {}) });
 		} catch {
-			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false, analytics:true, scenario:true, performance:true });
+			setCollapsedSections({ overview:false, summary:false, charts:false, positions:false, analytics:true, scenario:true, performance:true, connections:true });
 		} finally {
 			setPreferencesLoadedFor(user.uid);
 		}
@@ -1011,6 +1012,13 @@ function Portfolio() {
 						description='XIRR, TWR y comparación con una tasa de referencia.'
 						collapsed={collapsedSections.performance} onToggle={()=>togglePortfolioSection('performance')} className='min-w-0'>
 						<PortfolioHistoricalReturns key={user.uid} positions={positions} snapshots={snapshots} hideValues={hideValues}/>
+					</CollapsibleSection>
+				</div>
+				<div className='mt-5'>
+					<CollapsibleSection id='portfolio-connections' eyebrow='Integraciones' title='Integraciones IA'
+						description='Autorizaciones de solo lectura y revocación de conexiones externas.'
+						collapsed={collapsedSections.connections} onToggle={()=>togglePortfolioSection('connections')} className='min-w-0'>
+						<PortfolioConnections key={user.uid} hideValues={hideValues}/>
 					</CollapsibleSection>
 				</div>
 				</>}

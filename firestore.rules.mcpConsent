@@ -1,0 +1,6 @@
+// Fragment only: merge into deployed rules and audit overlapping wildcard allows.
+// Server-managed consent documents must never be directly writable or readable
+// from the Firebase client SDK. Server IAM bypasses these rules.
+match /ltcMcpConsents/{consentId} {
+  allow read, write: if false;
+}
