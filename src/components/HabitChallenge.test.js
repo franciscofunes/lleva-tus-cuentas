@@ -90,3 +90,35 @@ test('missing award never invents points',async()=>{
  await screen.findByText(/No pudimos confirmar los XP/);
  expect(screen.queryByText(/\+\d+ XP/)).not.toBeInTheDocument();
 });
+
+const connectionView=()=>render(<HabitChallenge uid="qa" habit={habit} habits={[{...habit,type:'habit'},{id:'math',title:'Matemática',type:'habit'},{id:'task',title:'Tarea',type:'task'}]} day={day} completed onClose={jest.fn()} field="" primary="" secondary=""/>);
+test('cross-habit quiz selection is opt-in and sent only when generating',async()=>{
+ loadHabitChallengePreference.mockResolvedValue({mode:'quiz',frequency:'daily'});
+ requestHabitChallenge.mockResolvedValueOnce({...question,mode:'quiz'}).mockResolvedValueOnce({...question,mode:'quiz',answer:'Respuesta',feedback:'Guardado'});
+ connectionView();
+ const selector=await screen.findByLabelText('Conectar con otro hábito (opcional)');
+ expect(selector).toHaveValue('');
+ expect(selector).toBeDisabled();
+ expect(screen.queryByRole('option',{name:'Tarea'})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('checkbox'));
+ fireEvent.change(selector,{target:{value:'math'}});
+ fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
+ await screen.findByText(question.question);
+ expect(requestHabitChallenge.mock.calls[0][1]).toMatchObject({action:'open',connectionHabitId:'math'});
+ fireEvent.change(screen.getByLabelText('Tu respuesta'),{target:{value:'Respuesta'}});
+ fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));
+ await screen.findByText('Guardado');
+ expect(requestHabitChallenge.mock.calls[1][1]).not.toHaveProperty('connectionHabitId');
+});
+test('withdrawing consent resets cross-habit choice and default request is unchanged',async()=>{
+ loadHabitChallengePreference.mockResolvedValue({mode:'quiz',frequency:'daily'});
+ requestHabitChallenge.mockResolvedValue({...question,mode:'quiz'});
+ connectionView();
+ const selector=await screen.findByLabelText('Conectar con otro hábito (opcional)');
+ const consent=screen.getByRole('checkbox');
+ fireEvent.click(consent);fireEvent.change(selector,{target:{value:'math'}});
+ fireEvent.click(consent);expect(selector).toHaveValue('');expect(selector).toBeDisabled();
+ fireEvent.click(consent);fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
+ await screen.findByText(question.question);
+ expect(requestHabitChallenge.mock.calls[0][1]).not.toHaveProperty('connectionHabitId');
+});

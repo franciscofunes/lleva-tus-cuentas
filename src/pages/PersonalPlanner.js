@@ -278,7 +278,7 @@ function Planner({uid,firstName}) {
  </>}
  </div>
  </div>
- {challenge&&<HabitChallenge key={challenge.item.id+':'+challenge.day} uid={uid} habit={challenge.item} day={challenge.day} completed={challenge.completed} onClose={()=>setChallenge(null)} onReward={()=>setEvolutionRevision(n=>n+1)} onViewProgress={()=>{setChallenge(null);setShowEvolutionHistory(true);setTab('habits');setEvolutionRevision(n=>n+1);}} field={field} primary={primary} secondary={secondary}/>}
+ {challenge&&<HabitChallenge key={challenge.item.id+':'+challenge.day} uid={uid} habit={challenge.item} habits={habits} day={challenge.day} completed={challenge.completed} onClose={()=>setChallenge(null)} onReward={()=>setEvolutionRevision(n=>n+1)} onViewProgress={()=>{setChallenge(null);setShowEvolutionHistory(true);setTab('habits');setEvolutionRevision(n=>n+1);}} field={field} primary={primary} secondary={secondary}/>}
  {(!['journal','ideas'].includes(tab)||draftActive)&&ready&&<FloatingMenu actions={quickActions} isModalOpen={showForm||!!challenge}/>}
  <GenericModal show={showForm} closeModal={closeForm} dialogLabel={formTitle} component={<div className="pb-2 text-slate-900 dark:text-white">
  <CollapsibleHeading title={formTitle} />
