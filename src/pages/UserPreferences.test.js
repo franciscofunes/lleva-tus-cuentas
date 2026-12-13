@@ -77,3 +77,12 @@ test('habit preferences are lazy, per-habit, and preserve account-synced selecti
  expect(screen.queryByLabelText('Frecuencia')).not.toBeInTheDocument();
  unmount();expect(stop).toHaveBeenCalled();
 });
+
+test('preferences deep link opens settings and selects the requested existing habit',async()=>{
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'learn',title:'Aprender',type:'habit'}]);return ()=>{};});
+ loadHabitChallengePreference.mockResolvedValue({mode:'off',frequency:'weekly'});
+ render(<MemoryRouter initialEntries={['/preferencias?habitChallenge=learn#habit-challenge-preferences']}><UserPreferences/></MemoryRouter>);
+ expect(await screen.findByLabelText('Tipo')).toHaveValue('off');
+ expect(screen.getByLabelText('Hábito')).toHaveValue('learn');
+ expect(screen.queryByLabelText('Frecuencia')).not.toBeInTheDocument();
+});
