@@ -27,3 +27,14 @@ test('ambiguous challenge never calls backend',()=>{
  expect(screen.getByRole('alert')).toBeInTheDocument();
  expect(portfolioOAuthRequest).not.toHaveBeenCalled();
 });
+
+test('history scope is visible and invalid without amounts',async()=>{
+ portfolioOAuthRequest.mockResolvedValue({phase:'consent',clientId:'registered',scopes:['portfolio:read','portfolio:amounts','portfolio:history']});
+ const {unmount}=render(<MemoryRouter initialEntries={['/integraciones/autorizar#consent_challenge='+challenge]}><PortfolioOAuthConsent/></MemoryRouter>);
+ expect(await screen.findByText(/Historial de movimientos y conciliación/)).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Autorizar acceso'})).toBeDisabled();unmount();
+ portfolioOAuthRequest.mockResolvedValue({phase:'consent',clientId:'registered',scopes:['portfolio:read','portfolio:history']});
+ render(<MemoryRouter initialEntries={['/integraciones/autorizar#consent_challenge='+challenge]}><PortfolioOAuthConsent/></MemoryRouter>);
+ expect(await screen.findByRole('alert')).toHaveTextContent('Solicitud inválida');
+ expect(screen.queryByRole('button',{name:'Autorizar acceso'})).not.toBeInTheDocument();
+});
