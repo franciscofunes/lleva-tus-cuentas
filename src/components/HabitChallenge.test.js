@@ -1,7 +1,7 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
-import HabitChallenge from './HabitChallenge';
+import HabitChallenge,{HabitChallengeHistory} from './HabitChallenge';
 import {requestHabitChallenge,loadHabitChallengeHistory,loadHabitChallengePreference,saveHabitChallengePreference} from '../services/habitChallengeService';
 jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));
 const habit={id:'learn',title:'Aprender algo nuevo'},day='2026-12-06';
@@ -27,13 +27,18 @@ test('explicit consent, generation and model feedback, without automatic calls',
  expect(screen.getByText('10 XP de participación · 5 XP de aprendizaje')).toBeInTheDocument();
  expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Aprendí Redis',useHistory:true,gamify:true}),expect.anything());
 });
-test('history loads only on demand and no model call is required',async()=>{
- loadHabitChallengeHistory.mockResolvedValue([{...question,id:'a',day}]);view();
+test('history is a separate read-only dialog and does not require AI consent',async()=>{
+ loadHabitChallengeHistory.mockResolvedValue([{...question,id:'a',day}]);
+ const {unmount}=view();
  expect(loadHabitChallengeHistory).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'Más opciones'}));
- fireEvent.click(screen.getByRole('button',{name:'Historial'}));
+ expect(screen.queryByText('Más opciones')).not.toBeInTheDocument();
+ expect(screen.queryByLabelText('Tipo')).not.toBeInTheDocument();
+ expect(screen.queryByLabelText('Frecuencia')).not.toBeInTheDocument();
+ unmount();
+ render(<HabitChallengeHistory uid="qa" habit={habit} onClose={jest.fn()} secondary=""/>);
  await screen.findByText(day+' · Pendiente');
  expect(requestHabitChallenge).not.toHaveBeenCalled();
+ expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
 test('model failure does not remove habit completion',async()=>{
  requestHabitChallenge.mockRejectedValueOnce(new Error('Lita no disponible'));
@@ -42,17 +47,12 @@ test('model failure does not remove habit completion',async()=>{
  expect(screen.getByText('Hábito completado')).toBeInTheDocument();
 });
 
-test('weekly preference is saved to the account',async()=>{
- view();
- fireEvent.click(screen.getByRole('button',{name:'Más opciones'}));
- fireEvent.click(screen.getByRole('button',{name:'Configurar desafío'}));
- await waitFor(()=>expect(screen.getByLabelText('Frecuencia')).toBeEnabled());
- fireEvent.change(screen.getByLabelText('Frecuencia'),{target:{value:'weekly'}});
- await waitFor(()=>expect(screen.getByLabelText('Frecuencia')).toHaveValue('weekly'));
- expect(screen.getByText(/reflexión semanal/)).toBeInTheDocument();
- expect(saveHabitChallengePreference).toHaveBeenCalledWith('qa','learn',{mode:'auto',frequency:'weekly'});
+test('weekly preference is read from the account, not edited in the challenge',async()=>{
+ loadHabitChallengePreference.mockResolvedValue({mode:'auto',frequency:'weekly'});
+ view();expect(await screen.findByText(/Semanal · Automático/)).toBeInTheDocument();
+ expect(screen.queryByLabelText('Frecuencia')).not.toBeInTheDocument();
+ expect(saveHabitChallengePreference).not.toHaveBeenCalled();
 });
-
 test('preference read failure leaves the completed habit and requires consent before model calls',async()=>{
  loadHabitChallengePreference.mockRejectedValueOnce(new Error('offline'));
  view();
@@ -61,16 +61,15 @@ test('preference read failure leaves the completed habit and requires consent be
  expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeDisabled();
  expect(requestHabitChallenge).not.toHaveBeenCalled();
 });
-test('preference write failure keeps the previous selection',async()=>{
- saveHabitChallengePreference.mockRejectedValueOnce(new Error('offline'));
- view();fireEvent.click(screen.getByRole('button',{name:'Más opciones'}));
- fireEvent.click(screen.getByRole('button',{name:'Configurar desafío'}));
- await waitFor(()=>expect(screen.getByLabelText('Frecuencia')).toBeEnabled());
- fireEvent.change(screen.getByLabelText('Frecuencia'),{target:{value:'weekly'}});
- expect(await screen.findByRole('alert')).toHaveTextContent('No se guardó la preferencia');
- expect(screen.getByLabelText('Frecuencia')).toHaveValue('daily');
+test('disabled challenges explain the setting and offer a preferences shortcut',async()=>{
+ loadHabitChallengePreference.mockResolvedValue({mode:'off',frequency:'daily'});
+ const onPreferences=jest.fn();
+ render(<HabitChallenge uid="qa" habit={habit} day={day} completed onClose={jest.fn()} onPreferences={onPreferences} field="" primary="" secondary=""/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Ir a preferencias'}));
+ expect(onPreferences).toHaveBeenCalledTimes(1);
+ expect(screen.queryByRole('button',{name:'Abrir desafío'})).not.toBeInTheDocument();
+ expect(requestHabitChallenge).not.toHaveBeenCalled();
 });
-
 test('reopened feedback with a confirmed award is not celebrated as newly earned',async()=>{
  requestHabitChallenge.mockResolvedValueOnce({...question,answer:'Respuesta',feedback:'Guardado',award:{xp:10,base:10,bonus:0},newlyAwarded:false});
  const onViewProgress=jest.fn();
@@ -96,6 +95,7 @@ test('cross-habit quiz selection is opt-in and sent only when generating',async(
  loadHabitChallengePreference.mockResolvedValue({mode:'quiz',frequency:'daily'});
  requestHabitChallenge.mockResolvedValueOnce({...question,mode:'quiz'}).mockResolvedValueOnce({...question,mode:'quiz',answer:'Respuesta',feedback:'Guardado'});
  connectionView();
+ fireEvent.click(await screen.findByText('Conectar otro hábito (opcional)'));
  const selector=await screen.findByLabelText('Conectar con otro hábito (opcional)');
  expect(selector).toHaveValue('');
  expect(selector).toBeDisabled();
@@ -114,6 +114,7 @@ test('withdrawing consent resets cross-habit choice and default request is uncha
  loadHabitChallengePreference.mockResolvedValue({mode:'quiz',frequency:'daily'});
  requestHabitChallenge.mockResolvedValue({...question,mode:'quiz'});
  connectionView();
+ fireEvent.click(await screen.findByText('Conectar otro hábito (opcional)'));
  const selector=await screen.findByLabelText('Conectar con otro hábito (opcional)');
  const consent=screen.getByRole('checkbox');
  fireEvent.click(consent);fireEvent.change(selector,{target:{value:'math'}});
