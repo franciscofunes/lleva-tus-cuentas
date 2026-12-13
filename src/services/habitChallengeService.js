@@ -51,3 +51,11 @@ export async function loadHabitEvolution(uid,includeHistory=false,signal){
  if(!response.ok||!data.progress||!['xp','completed','weekly'].every(k=>Number.isSafeInteger(data.progress[k])&&data.progress[k]>=0)||(includeHistory&&!Array.isArray(data.awards)))throw Error(data.error||'No se pudo consultar tu progreso.');
  return data;
 }
+
+/** Owner-only on-demand history read; never contacts the AI provider. */
+export async function loadHabitReviewEvidence(uid,habitId,today){
+ current(uid);
+ if(typeof habitId!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(habitId)||typeof today!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error('Consulta inválida.');
+ const snapshot=await firestore.collection('users').doc(uid).collection('plannerHabitChallenges').doc(habitId).collection('entries').where('knowledgeDay','<=',today).orderBy('knowledgeDay','desc').limit(128).get({source:'server'});
+ current(uid);return snapshot.docs.map(doc=>({...doc.data(),id:doc.id}));
+}
