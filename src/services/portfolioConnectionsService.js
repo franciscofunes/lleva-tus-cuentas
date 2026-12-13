@@ -1,7 +1,7 @@
 import {auth} from '../shared/config/firebase/firebase.config';
-import {LITA_CHAT_LOCALHOST,LITA_CHAT_VERCEL_URL} from '../shared/constants/urls.const';
-const base=process.env.NODE_ENV==='development'?LITA_CHAT_LOCALHOST:LITA_CHAT_VERCEL_URL;
+import {currentPortfolioMcpEndpoint} from '../utils/portfolioMcpEndpoint';
 export async function portfolioConnectionRequest(action,{signal}={}){
+ const base=currentPortfolioMcpEndpoint();
  const user=auth.currentUser;
  if(!user)throw new Error('Iniciá sesión para gestionar conexiones.');
  const token=await user.getIdToken();
