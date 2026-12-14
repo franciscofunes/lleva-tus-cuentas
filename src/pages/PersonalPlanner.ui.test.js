@@ -459,6 +459,13 @@ test('habit evolution is visible with synced XP and an optional achievement disc
  fireEvent.click(within(panel).getByRole('button',{name:'Ver progreso'}));
  fireEvent.click(within(panel).getByRole('button',{name:/Logros/}));
  expect(within(panel).getByText('Primer paso')).toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:'Mi aprendizaje'}));
+ expect(within(panel).queryByText('Primer paso')).not.toBeInTheDocument();
+ expect(within(panel).getByRole('button',{name:/Logros/})).toHaveAttribute('aria-expanded','false');
+ expect(within(panel).getByRole('button',{name:'Mi aprendizaje'})).toHaveAttribute('aria-expanded','true');
+ fireEvent.click(within(panel).getByRole('button',{name:'Ocultar progreso'}));
+ expect(within(panel).queryByRole('button',{name:'Mi aprendizaje'})).not.toBeInTheDocument();
+ expect(within(panel).getByText('65 XP')).toBeInTheDocument();
 });
 
 test('progress recovers via authenticated Lita endpoint and shows confirmed receipt history',async()=>{
