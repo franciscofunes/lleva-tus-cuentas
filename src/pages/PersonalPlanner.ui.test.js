@@ -694,3 +694,32 @@ test('habit stars respond immediately to consecutive taps without waiting for Fi
  expect(panel.getByRole('button',{name:'Quitar prioridad actividad: Ejercicio'})).toHaveAttribute('aria-busy','false');
  expect(panel.getByRole('button',{name:'Priorizar actividad: Aprender'})).toBeEnabled();
 });
+
+test('habits show the shared priority limit and allow releasing an otherwise hidden task',async()=>{
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([
+  {id:'learn',type:'habit',title:'Aprender',date:day,weekdays:[1,2,3,4,5,6,7]},
+  {id:'exercise',type:'habit',title:'Ejercicio',date:day,weekdays:[1,2,3,4,5,6,7]},
+  {id:'vitamins',type:'habit',title:'Vitaminas',date:day,weekdays:[1,2,3,4,5,6,7]},
+  {id:'task',type:'task',title:'Pagar factura',date:day,done:false}
+ ]);return ()=>{};});
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{next({[day]:{habitIds:['vitamins'],priorities:['task','exercise','vitamins']}});return ()=>{};});
+ let finish;
+ setPlannerPriority.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=within(document.getElementById('planner-habits'));
+ expect(panel.getByText('3 de 3 prioridades del día')).toBeInTheDocument();
+ expect(panel.getByText('Pagar factura')).toBeInTheDocument();
+ expect(panel.getByRole('button',{name:'Priorizar actividad: Aprender'})).toBeDisabled();
+ fireEvent.click(panel.getByRole('button',{name:'Liberar prioridad: Pagar factura'}));
+ expect(panel.getByRole('button',{name:'Priorizar actividad: Aprender'})).toBeEnabled();
+ fireEvent.click(panel.getByRole('button',{name:'Priorizar actividad: Aprender'}));
+ expect(panel.getByRole('button',{name:'Quitar prioridad actividad: Aprender'})).toHaveAttribute('aria-pressed','true');
+ expect(panel.queryByRole('button',{name:'Liberar prioridad: Pagar factura'})).not.toBeInTheDocument();
+ expect(panel.getByRole('checkbox',{name:'Vitaminas'})).toBeChecked();
+ expect(setPlannerPriority).toHaveBeenCalledTimes(1);
+ await act(async()=>finish());
+ await waitFor(()=>expect(setPlannerPriority).toHaveBeenCalledTimes(2));
+ expect(setPlannerPriority).toHaveBeenNthCalledWith(1,'qa',day,'task',expect.arrayContaining(['learn','exercise','vitamins','task']),false,['task','exercise','vitamins']);
+ expect(setPlannerPriority).toHaveBeenNthCalledWith(2,'qa',day,'learn',expect.arrayContaining(['learn','exercise','vitamins','task']),true,['exercise','vitamins']);
+});
