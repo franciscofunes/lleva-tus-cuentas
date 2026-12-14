@@ -1,0 +1,37 @@
+name: Portfolio calculation drift guard
+on:
+  pull_request:
+    paths:
+      - 'src/utils/portfolioPublishedReturns.js'
+      - 'src/utils/portfolioAnalytics.js'
+      - 'src/utils/portfolioMovement.js'
+      - 'src/utils/portfolioReconciliation.js'
+      - 'src/utils/portfolioHistoricalReturns.js'
+      - 'src/utils/portfolioScenario.js'
+      - 'scripts/check-portfolio-calculation-contract*'
+      - '.github/workflows/portfolio-calculation-drift.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test scripts/check-portfolio-calculation-contract.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: franciscofunes/lita-assitant
+          ref: main
+          path: upstream-lita
+          persist-credentials: false
+          sparse-checkout: portfolio-calculation-contract.json
+          sparse-checkout-cone-mode: false
+      - name: Check against merged Lita manifest
+        run: node scripts/check-portfolio-calculation-contract.mjs upstream-lita/portfolio-calculation-contract.json
