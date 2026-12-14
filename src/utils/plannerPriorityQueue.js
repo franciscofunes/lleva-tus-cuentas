@@ -5,12 +5,15 @@ export function createPlannerPriorityQueue({write,notify,formatError,slowMs=8000
  const days=new Map(),records=new Map();
  const get=day=>{if(!days.has(day))days.set(day,{ops:[],running:false,status:null});return days.get(day);};
  const project=(day,base)=>get(day).ops.reduce(apply,[...raw(base??records.get(day))]);
- const publish=day=>{const state=get(day),pending=state.ops.filter(op=>op.phase!=='ack');notify(day,{pendingIds:[...new Set(pending.map(op=>op.id))],status:pending.length?'saving':state.status?.status,slow:pending.some(op=>op.slow),id:state.status?.id??pending[0]?.id,desired:state.status?.desired,message:state.status?.message,error:state.status?.status==='error'?state.status.message:null});};
- const observe=(snapshot)=>{
+ const publish=day=>{const state=get(day),pending=state.ops.filter(op=>op.phase!=='ack');notify(day,{pendingIds:[...new Set(pending.map(op=>op.id))],status:pending.length?'saving':state.status?.status,slow:pending.some(op=>op.slow),id:state.status?.status==='error'?state.status.id:pending[0]?.id??state.status?.id,desired:state.status?.desired,message:state.status?.message,error:state.status?.status==='error'?state.status.message:null});};
+ const observe=(snapshot,start,end)=>{
+  if(start&&end)for(const day of records.keys())if(day>=start&&day<=end&&!Object.hasOwn(snapshot||{},day))records.set(day,{});
   for(const [day,record] of Object.entries(snapshot||{}))records.set(day,record);
   for(const [day,state] of days){
-   if(!Object.hasOwn(snapshot||{},day))continue;
-   const ids=raw(snapshot[day]);
+   if(!Object.hasOwn(snapshot||{},day)&&!(start&&end&&day>=start&&day<=end))continue;
+   const record=snapshot?.[day]||{};
+   records.set(day,record);
+   const ids=raw(record);
    let changed=false;
    state.ops=state.ops.filter(op=>{
     // An acknowledged overlay bridges only the gap to the next listener update.
