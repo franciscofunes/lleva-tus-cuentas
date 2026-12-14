@@ -36,7 +36,11 @@ export function createPlannerPriorityQueue({write,notify,formatError,slowMs=8000
    // cleanup and max-three check. Never pass future queued changes as observed.
    const observed=state.ops.filter(o=>o.phase==='ack').reduce(apply,[...raw(records.get(day))]);
    await write(day,op.id,op.activeIds,op.desired,observed);
-   if(op.seen||raw(records.get(day)).includes(op.id)===op.desired)state.ops=state.ops.filter(o=>o!==op);
+   // A raw snapshot can still predate earlier successful writes. In a rapid
+   // add/remove sequence, comparing only to it incorrectly drops the removal
+   // and lets the earlier acknowledged addition resurrect the star.
+   const acknowledged=state.ops.filter(o=>o.phase==='ack').reduce(apply,[...raw(records.get(day))]);
+   if(op.seen||acknowledged.includes(op.id)===op.desired)state.ops=state.ops.filter(o=>o!==op);
    else op.phase='ack';
    if(state.status?.status!=='error')state.status={status:'saved',id:op.id,desired:op.desired};
   }catch(error){
