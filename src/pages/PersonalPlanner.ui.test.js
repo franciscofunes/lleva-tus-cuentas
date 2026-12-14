@@ -154,7 +154,8 @@ test('pending journal shows confirmation wait, blocks duplicate writes, and does
  await unlockJournal();
  fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Caminar'}});
  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
- expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Quitar prioridad'})).toBeEnabled();
+ expect(screen.getByRole('button',{name:'Quitar prioridad'})).toHaveAttribute('aria-busy','true');
  expect(screen.getByText(/Esperando confirmación de Firestore/)).toBeInTheDocument();
  expect(screen.queryByText('Guardado',{exact:true})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
@@ -663,4 +664,33 @@ test('daily habit priority and challenge remain distinct direct actions in a sta
  fireEvent.click(challenge);
  expect(await screen.findByRole('dialog',{name:'Desafío de hábito'})).toBeInTheDocument();
  expect(setPlannerPriority).toHaveBeenCalledTimes(1);
+});
+
+test('habit stars respond immediately to consecutive taps without waiting for Firestore',async()=>{
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([
+  {id:'learn',type:'habit',title:'Aprender',date:day,weekdays:[1,2,3,4,5,6,7]},
+  {id:'exercise',type:'habit',title:'Ejercicio',date:day,weekdays:[1,2,3,4,5,6,7]}
+ ]);return ()=>{};});
+ let publish,finish;
+ watchPlannerDays.mockImplementation((uid,start,end,next)=>{publish=next;next({[day]:{habitIds:['learn']}});return ()=>{};});
+ setPlannerPriority.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ const panel=within(document.getElementById('planner-habits'));
+ fireEvent.click(panel.getByRole('button',{name:'Priorizar actividad: Aprender'}));
+ expect(panel.getByRole('button',{name:'Quitar prioridad actividad: Aprender'})).toHaveAttribute('aria-pressed','true');
+ expect(panel.getByRole('button',{name:'Quitar prioridad actividad: Aprender'})).toHaveAttribute('aria-busy','true');
+ fireEvent.click(panel.getByRole('button',{name:'Priorizar actividad: Ejercicio'}));
+ fireEvent.click(panel.getByRole('button',{name:'Quitar prioridad actividad: Aprender'}));
+ expect(panel.getByRole('button',{name:'Priorizar actividad: Aprender'})).toHaveAttribute('aria-pressed','false');
+ expect(panel.getByRole('button',{name:'Quitar prioridad actividad: Ejercicio'})).toHaveAttribute('aria-pressed','true');
+ expect(setPlannerPriority).toHaveBeenCalledTimes(1);
+ expect(panel.getByRole('checkbox',{name:'Aprender'})).toBeChecked();
+ await act(async()=>finish());
+ await waitFor(()=>expect(setPlannerPriority).toHaveBeenCalledTimes(3));
+ expect(setPlannerPriority).toHaveBeenNthCalledWith(2,'qa',day,'exercise',expect.arrayContaining(['learn','exercise']),true,['learn']);
+ expect(setPlannerPriority).toHaveBeenNthCalledWith(3,'qa',day,'learn',expect.arrayContaining(['learn','exercise']),false,['learn','exercise']);
+ act(()=>publish({[day]:{habitIds:['learn'],priorities:['exercise']}}));
+ expect(panel.getByRole('button',{name:'Quitar prioridad actividad: Ejercicio'})).toHaveAttribute('aria-busy','false');
+ expect(panel.getByRole('button',{name:'Priorizar actividad: Aprender'})).toBeEnabled();
 });
