@@ -109,3 +109,7 @@ Production Firebase builds always use the fixed production Lita origin and rejec
 ### Remote historical data permission (6.2c.2)
 
 Integraciones IA now offers an independent, default-off `portfolio:history` permission. It requires `portfolio:amounts` and is cleared when amounts are deselected. Existing grants do not gain history automatically; review and reauthorize explicitly. OAuth challenge review displays the history scope and rejects a history-only request. The tool exposes recorded dates, balances, movements and reconciliation for current positions; no bank identifiers, notes or raw Firestore IDs. Remote MCP remains staging-only.
+
+### Cross-repository financial calculation contract (6.2c.5)
+
+LTC is the canonical source for the six portfolio formula utilities. A dedicated PR workflow verifies their exact Git blob hashes against Lita main's `portfolio-calculation-contract.json` without running Lita code or accessing financial data. Intentional changes need a coordinated Lita sync from the reviewed LTC PR commit, followed by Lita's parity and build checks, merge, and a rerun of this LTC check. The initial guard PR requires Lita PR #88 merged first; a missing manifest fails closed rather than skipping checks. This detects source drift (including nonfunctional edits); it does not by itself prove calculations correct. See [Lita runbook](https://github.com/franciscofunes/lita-assitant/blob/main/docs/ltc-mcp-remote.md). No new runtime dependency or cloud resource.
