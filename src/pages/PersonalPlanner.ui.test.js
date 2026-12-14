@@ -154,8 +154,7 @@ test('pending journal shows confirmation wait, blocks duplicate writes, and does
  await unlockJournal();
  fireEvent.change(screen.getByLabelText('Intención'),{target:{value:'Caminar'}});
  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
- expect(screen.getByRole('button',{name:'Quitar prioridad'})).toBeEnabled();
- expect(screen.getByRole('button',{name:'Quitar prioridad'})).toHaveAttribute('aria-busy','true');
+ expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
  expect(screen.getByText(/Esperando confirmación de Firestore/)).toBeInTheDocument();
  expect(screen.queryByText('Guardado',{exact:true})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Agenda'}));
@@ -191,7 +190,8 @@ test('pending or failed priority does not disable Add and provides inline recove
  setPlannerPriority.mockImplementationOnce(()=>new Promise((resolve,r)=>{reject=r;}));
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:'Priorizar',exact:true}));
- expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Quitar prioridad'})).toBeEnabled();
+ expect(screen.getByRole('button',{name:'Quitar prioridad'})).toHaveAttribute('aria-busy','true');
  expect(screen.getByRole('button',{name:'Abrir acciones rápidas'})).toBeEnabled();
  reject({code:'permission-denied'});
  expect(await screen.findByRole('alert')).toHaveTextContent('Firestore rechazó');
