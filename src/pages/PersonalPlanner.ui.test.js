@@ -455,8 +455,17 @@ test('habit evolution is visible with synced XP and an optional achievement disc
  const panel=await screen.findByRole('region',{name:'Lita · Evolución'});
  expect(within(panel).getByText('65 XP')).toBeInTheDocument();
  expect(within(panel).getByText('Nivel 2 · Exploración')).toBeInTheDocument();
+ expect(within(panel).queryByRole('button',{name:/Logros/})).not.toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:'Ver progreso'}));
  fireEvent.click(within(panel).getByRole('button',{name:/Logros/}));
  expect(within(panel).getByText('Primer paso')).toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button',{name:'Mi aprendizaje'}));
+ expect(within(panel).queryByText('Primer paso')).not.toBeInTheDocument();
+ expect(within(panel).getByRole('button',{name:/Logros/})).toHaveAttribute('aria-expanded','false');
+ expect(within(panel).getByRole('button',{name:'Mi aprendizaje'})).toHaveAttribute('aria-expanded','true');
+ fireEvent.click(within(panel).getByRole('button',{name:'Ocultar progreso'}));
+ expect(within(panel).queryByRole('button',{name:'Mi aprendizaje'})).not.toBeInTheDocument();
+ expect(within(panel).getByText('65 XP')).toBeInTheDocument();
 });
 
 test('progress recovers via authenticated Lita endpoint and shows confirmed receipt history',async()=>{
@@ -466,6 +475,7 @@ test('progress recovers via authenticated Lita endpoint and shows confirmed rece
  render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
  const panel=await screen.findByRole('region',{name:'Lita · Evolución'});
  await within(panel).findByText('20 XP');
+ fireEvent.click(within(panel).getByRole('button',{name:'Ver progreso'}));
  fireEvent.click(within(panel).getByRole('button',{name:'Ver mis puntos'}));
  expect(await within(panel).findByText('+10 XP')).toBeInTheDocument();
  expect(loadHabitEvolution).toHaveBeenCalledWith('qa',true,expect.anything());
