@@ -25,4 +25,5 @@ jobs:
           node-version: '22'
       - run: node --check scripts/mcp/portfolio-context.cjs
       - run: node --check scripts/mcp/portfolio-server.cjs
-      - run: node --test scripts/mcp/portfolio-mcp.test.cjs
+      - run: node --check scripts/mcp/portfolio-connect.cjs
+      - run: node --test scripts/mcp/portfolio-mcp.test.cjs scripts/mcp/portfolio-connect.test.cjs scripts/mcp/portfolio-export-contract.test.cjs
