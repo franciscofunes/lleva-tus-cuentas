@@ -1,0 +1,56 @@
+// Optimistic, ordered per-day intents. Server snapshots remain authoritative.
+const raw=(record)=>Array.isArray(record?.priorities)?record.priorities:[];
+const apply=(ids,op)=>op.desired?(ids.includes(op.id)?ids:[...ids,op.id]):ids.filter(id=>id!==op.id);
+export function createPlannerPriorityQueue({write,notify,formatError,slowMs=8000}){
+ const days=new Map(),records=new Map();
+ const get=day=>{if(!days.has(day))days.set(day,{ops:[],running:false,status:null});return days.get(day);};
+ const project=(day,base)=>get(day).ops.reduce(apply,[...raw(base??records.get(day))]);
+ const publish=day=>{const state=get(day),pending=state.ops.filter(op=>op.phase!=='ack');notify(day,{pendingIds:[...new Set(pending.map(op=>op.id))],status:pending.length?'saving':state.status?.status,slow:pending.some(op=>op.slow),id:state.status?.id??pending[0]?.id,desired:state.status?.desired,message:state.status?.message,error:state.status?.status==='error'?state.status.message:null});};
+ const observe=(snapshot)=>{
+  for(const [day,record] of Object.entries(snapshot||{}))records.set(day,record);
+  for(const [day,state] of days){
+   if(!Object.hasOwn(snapshot||{},day))continue;
+   const ids=raw(snapshot[day]);
+   let changed=false;
+   state.ops=state.ops.filter(op=>{
+    // An acknowledged overlay bridges only the gap to the next listener update.
+    if(op.phase==='ack'){changed=true;return false;}
+    if(op.phase==='running'&&ids.includes(op.id)===op.desired)op.seen=true;
+    return true;
+   });
+   if(changed)publish(day);
+  }
+ };
+ const drain=async day=>{
+  const state=get(day);
+  if(state.running)return;
+  const op=state.ops.find(o=>o.phase==='queued');
+  if(!op)return;
+  state.running=true;op.phase='running';
+  const timer=setTimeout(()=>{op.slow=true;publish(day);},slowMs);
+  try{
+   // Only confirmed preceding intents are projected for the service's stale-ID
+   // cleanup and max-three check. Never pass future queued changes as observed.
+   const observed=state.ops.filter(o=>o.phase==='ack').reduce(apply,[...raw(records.get(day))]);
+   await write(day,op.id,op.activeIds,op.desired,observed);
+   if(op.seen||raw(records.get(day)).includes(op.id)===op.desired)state.ops=state.ops.filter(o=>o!==op);
+   else op.phase='ack';
+   if(state.status?.status!=='error')state.status={status:'saved',id:op.id,desired:op.desired};
+  }catch(error){
+   state.ops=state.ops.filter(o=>o!==op);
+   state.status={status:'error',id:op.id,desired:op.desired,message:formatError(error)};
+  }finally{
+   clearTimeout(timer);state.running=false;publish(day);void drain(day);
+  }
+ };
+ const toggle=(day,id,activeIds,base)=>{
+  if(!activeIds.includes(id))return false;
+  if(!records.has(day))records.set(day,base||{});
+  const state=get(day),effective=project(day),selected=effective.includes(id);
+  if(!selected&&new Set(effective.filter(value=>activeIds.includes(value))).size>=3)return false;
+  state.status=null;
+  state.ops.push({id,desired:!selected,activeIds:[...activeIds],phase:'queued',seen:false,slow:false});
+  publish(day);void drain(day);return true;
+ };
+ return {observe,project,toggle};
+}
