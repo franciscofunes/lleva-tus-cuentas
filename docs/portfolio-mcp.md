@@ -89,3 +89,5 @@ LTC_CODEX_BINARY="$(command -v codex)" node --test scripts/mcp/portfolio-codex-a
 ```
 
 The test creates and removes its own synthetic files and temporary config. It does not touch your actual Codex configuration or portfolio. To test a real signed-in assistant, use the separate local setup instructions above and explicitly select a synthetic export first. Model conversations are not part of this automated check.
+
+Codex release acceptance uncovered a legacy `tools/list` interoperability issue: clients can include optional `_meta` and an absent/null `cursor`. The local server accepts those envelope fields, ignores metadata, and returns the same fixed five-tool catalog. It does not issue continuation cursors and rejects non-null cursors, malformed metadata and arbitrary selectors. The SDK and local protocol tests cover this behavior; permissions are still enforced on every tool call.

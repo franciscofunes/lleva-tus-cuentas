@@ -83,3 +83,18 @@ test('real stdio subprocess keeps stdout JSON-RPC only and loads one selected fi
   assert.equal(failed.status,1);assert.equal(failed.stdout,'');assert.doesNotMatch(failed.stderr,/missing\.json/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('tool discovery accepts standard metadata and null pagination but never accepts selectors or continuation cursors',()=>{
+ const dispatch=createSession(prepareContext(fixture()));
+ dispatch({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25'}});
+ dispatch({jsonrpc:'2.0',method:'notifications/initialized'});
+ const list=params=>dispatch({jsonrpc:'2.0',id:2,method:'tools/list',params});
+ const expected=list({}).result;
+ for(const params of [undefined,null,{cursor:null},{_meta:null},{_meta:{progressToken:7}},{cursor:null,_meta:{progressToken:'codex-1',uid:'untrusted',path:'/ignored'}}]){
+  assert.deepEqual(list(params).result,expected);
+ }
+ assert.equal(expected.tools.length,5);assert.equal(expected.nextCursor,undefined);
+ for(const params of [[],42,{cursor:'unsupported'},{cursor:0},{_meta:'invalid'},{_meta:[]},{uid:'other'},{path:'/tmp/private'},{arguments:{}}])assert.equal(list(params).error.code,-32602);
+ const response=dispatch({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'portfolio_summary',_meta:{uid:'other',allowAmounts:true}}});
+ assert.equal(JSON.parse(response.result.content[0].text).privacy.amounts,false);
+});

@@ -31,7 +31,13 @@ function createSession(context){
   if(!['tools/list','tools/call'].includes(method))return error(id,-32601,'Method not found');
   if(state!=='ready')return error(id,-32000,'Initialize the session first');
   if(method==='tools/list'){
-   if(params!==undefined&&(!object(params)||Object.keys(params).length))return error(id,-32602,'Unexpected list arguments');
+   // MCP clients can supply optional request metadata and an absent/null
+   // pagination cursor. The fixed catalog has one page, so no continuation
+   // cursor is ever issued. Metadata is ignored, never used for authorization.
+   if(params!==undefined&&params!==null&&(!object(params)||
+    Object.keys(params).some(k=>!['_meta','cursor'].includes(k))||
+    (params._meta!=null&&!object(params._meta))||
+    params.cursor!=null))return error(id,-32602,'Unexpected list arguments');
    return result(id,{tools:TOOLS});
   }
   if(!object(params)||typeof params.name!=='string'||Object.keys(params).some(k=>!['name','arguments','_meta'].includes(k)))return error(id,-32602,'Invalid tool request');
