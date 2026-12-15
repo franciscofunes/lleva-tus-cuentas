@@ -23,7 +23,17 @@ test('explicit consent, generation and model feedback, without automatic calls',
  fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));
  await screen.findByText('Buen ejemplo. Probá explicarlo.');
  expect(screen.getByText('+15 XP')).toBeInTheDocument();
- expect(screen.getByText('¡Felicitaciones!')).toBeInTheDocument();
+ expect(screen.getByText('Recompensa obtenida')).toBeInTheDocument();
+ expect(screen.getByRole('heading',{name:'Devolución de Lita'})).toHaveFocus();
+ expect(screen.queryByLabelText('Tu respuesta')).not.toBeInTheDocument();
+ expect(screen.queryByText(question.question)).not.toBeInTheDocument();
+ const disclosure=screen.getByRole('button',{name:'Pregunta y respuesta'});
+ expect(disclosure).toHaveAttribute('aria-expanded','false');
+ fireEvent.click(disclosure);
+ expect(screen.getByText(question.question)).toBeInTheDocument();
+ expect(screen.getByText('Aprendí Redis')).toBeInTheDocument();
+ fireEvent.click(disclosure);
+ expect(screen.queryByText('Aprendí Redis')).not.toBeInTheDocument();
  expect(screen.getByText('10 XP de participación · 5 XP de aprendizaje')).toBeInTheDocument();
  expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Aprendí Redis',useHistory:true,gamify:true}),expect.anything());
 });
@@ -78,8 +88,10 @@ test('reopened feedback with a confirmed award is not celebrated as newly earned
  await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());
  fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
  await screen.findByText('Recompensa acreditada');
- expect(screen.queryByText('¡Felicitaciones!')).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button',{name:'Ver mis puntos'}));
+ expect(screen.queryByText('Recompensa obtenida')).not.toBeInTheDocument();
+ expect(screen.getByText('10 XP')).toBeInTheDocument();
+ expect(screen.queryByText('+10 XP')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Ver progreso'}));
  expect(onViewProgress).toHaveBeenCalledTimes(1);
 });
 test('missing award never invents points',async()=>{
@@ -122,4 +134,40 @@ test('withdrawing consent resets cross-habit choice and default request is uncha
  fireEvent.click(consent);fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
  await screen.findByText(question.question);
  expect(requestHabitChallenge.mock.calls[0][1]).not.toHaveProperty('connectionHabitId');
+});
+
+test('feedback failure keeps the typed answer and exposes a retry without an automatic call',async()=>{
+ requestHabitChallenge.mockResolvedValueOnce(question).mockRejectedValueOnce(new Error('Lita no disponible')).mockResolvedValueOnce({...question,answer:'Mi respuesta',feedback:'Revisá este ejemplo.',award:null});
+ view();fireEvent.click(screen.getByRole('checkbox'));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
+ const input=await screen.findByLabelText('Tu respuesta');
+ fireEvent.change(input,{target:{value:'Mi respuesta'}});
+ fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));
+ await screen.findByRole('alert');
+ expect(input).toHaveValue('Mi respuesta');
+ expect(requestHabitChallenge).toHaveBeenCalledTimes(2);
+ fireEvent.click(screen.getByRole('button',{name:'Reintentar devolución'}));
+ await screen.findByText('Revisá este ejemplo.');
+ expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Mi respuesta'}),expect.anything());
+ expect(screen.getByText(/Sin recompensa adicional/)).toBeInTheDocument();
+ expect(screen.queryByText(/\+\d+ XP/)).not.toBeInTheDocument();
+});
+test('completed feedback uses a single finish action and preserves the entire response as plain text',async()=>{
+ const onClose=jest.fn(),onViewProgress=jest.fn();
+ const feedback='Primero, distinguí los conceptos.\nDespués, probá con otro ejemplo.';
+ requestHabitChallenge.mockResolvedValueOnce({...question,answer:'Respuesta',feedback,award:null});
+ render(<HabitChallenge uid="qa" habit={habit} day={day} completed onClose={onClose} onViewProgress={onViewProgress} field="" primary="primary-test" secondary="secondary-test"/>);
+ fireEvent.click(screen.getByRole('checkbox'));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
+ await screen.findByText(/Primero, distinguí/);
+ const result=screen.getByRole('region',{name:'Resultado del desafío'});
+ expect(result.textContent).toContain(feedback);
+ expect(screen.getByRole('button',{name:'Listo'})).toHaveClass('primary-test');
+ expect(screen.getByRole('button',{name:'Ver progreso'})).not.toHaveClass('primary-test');
+ expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Listo'}));
+ expect(onClose).toHaveBeenCalledTimes(1);
+ expect(requestHabitChallenge).toHaveBeenCalledTimes(1);
 });
