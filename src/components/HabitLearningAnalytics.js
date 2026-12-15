@@ -28,8 +28,23 @@ function Evidence({uid,habitId,revision}){
   <p className={muted}>Las devoluciones de inteligencia artificial pueden contener errores. La práctica no mide dominio ni retención.</p>
  </div>;
 }
+function ReviewList({items,today,showAll,onToggle,kind}){
+ return <>
+  <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+   {(showAll?items:items.slice(0,5)).map(item=><li key={item.key} className="min-w-0 space-y-1 py-3">
+    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+     <p className="min-w-0 break-words text-sm font-semibold">{item.concept}</p>
+     <span className={item.due?'text-xs font-medium text-amber-700 dark:text-amber-300':'text-xs font-medium text-slate-600 dark:text-slate-300'}>{item.due?(item.dueDay===today?'Hoy':'Desde '+dateLabel(item.dueDay)):dateLabel(item.dueDay)}</span>
+    </div>
+    <p className={muted}>{item.reinforce?'Refuerzo sugerido':item.confirmedDays===1?'Comprensión observada una vez':'Comprensión observada en '+item.confirmedDays+' días'}</p>
+    <p className={muted}>Última evidencia: {dateLabel(item.lastDay)}</p>
+   </li>)}
+  </ul>
+  {items.length>5&&<button type="button" className={action} aria-expanded={showAll} aria-label={(showAll?'Ver menos':'Ver todos')+' los repasos '+kind} onClick={onToggle}>{showAll?'Ver menos':'Ver todos ('+items.length+')'}</button>}
+ </>;
+}
 function ReviewQueue({uid,habitId,revision}){
- const [open,setOpen]=useState(false),[state,setState]=useState({loading:true}),[retry,setRetry]=useState(0),[showAll,setShowAll]=useState(false);
+ const [open,setOpen]=useState(false),[state,setState]=useState({loading:true}),[retry,setRetry]=useState(0),[showAll,setShowAll]=useState(false),[futureOpen,setFutureOpen]=useState(false),[showAllFuture,setShowAllFuture]=useState(false);
  const today=localReviewDay();
  useEffect(()=>{
   if(!open)return undefined;
@@ -38,24 +53,21 @@ function ReviewQueue({uid,habitId,revision}){
   loadHabitReviewEvidence(uid,habitId,today).then(rows=>{if(active)setState({items:buildReviewQueue(rows,habitId,today)});},()=>{if(active)setState({error:true});});
   return()=>{active=false;};
  },[uid,habitId,revision,open,retry,today]);
- const items=state.items||[],due=items.filter(item=>item.due).length;
+ const items=state.items||[],due=items.filter(item=>item.due),future=items.filter(item=>!item.due);
  return <div className="border-t border-slate-200 pt-1 dark:border-slate-700">
   <button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className={action+' w-full justify-between text-left'}><span className="flex items-center gap-2"><FiCalendar className="shrink-0" aria-hidden="true"/> Próximos repasos</span><FiChevronDown className={open?'rotate-180':''} aria-hidden="true"/></button>
   {open&&<section aria-label="Próximos repasos" className="space-y-3 pb-2">
    {state.loading?<p role="status" className={muted}>Cargando repasos…</p>:state.error?<div role="status"><p className={muted}>No se pudieron consultar los repasos.</p><button type="button" className={action} onClick={()=>setRetry(n=>n+1)}><FiRefreshCw aria-hidden="true"/> Reintentar repasos</button></div>:!items.length?<p className={muted}>Todavía no hay observaciones de aprendizaje guardadas para este hábito. Se incorporarán al completar nuevos quizzes cuando exista evidencia suficiente.</p>:<>
-    <dl className="grid grid-cols-2 gap-2">
-     <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt className={muted}>Para repasar</dt><dd className="text-xl font-bold tabular-nums">{due}</dd></div>
-     <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt className={muted}>Más adelante</dt><dd className="text-xl font-bold tabular-nums">{items.length-due}</dd></div>
-    </dl>
-    {!due&&<p className={muted}>No hay repasos sugeridos para hoy.</p>}
-    <ul className="space-y-2">{(showAll?items:items.slice(0,5)).map(item=><li key={item.key} className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-     <div className="flex flex-wrap items-start justify-between gap-1"><p className="min-w-0 break-words text-sm font-semibold">{item.concept}</p><span className={item.due?'text-xs font-semibold text-amber-700 dark:text-amber-300':'text-xs font-medium text-slate-600 dark:text-slate-300'}>{item.due?'Repasar ahora':dateLabel(item.dueDay)}</span></div>
-     <p className={muted}>{item.reinforce?'Refuerzo sugerido':item.confirmedDays===1?'Comprensión observada una vez':'Comprensión observada en '+item.confirmedDays+' días'}</p>
-     <p className={muted}>Última evidencia: {dateLabel(item.lastDay)} · Repaso sugerido: {dateLabel(item.dueDay)}</p>
-    </li>)}</ul>
-    {items.length>5&&<button type="button" className={action} aria-expanded={showAll} onClick={()=>setShowAll(v=>!v)}>{showAll?'Ver menos':'Ver todos ('+items.length+')'}</button>}
+    <section aria-label="Para repasar" className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+     <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">Para repasar</h4><span className="text-lg font-bold tabular-nums">{due.length}</span></div>
+     {due.length>0?<><p className={muted}>Lita puede retomar estos temas en tu próximo quiz.</p><ReviewList items={due} today={today} showAll={showAll} onToggle={()=>setShowAll(v=>!v)} kind="pendientes"/></>:<p className={muted}>No hay repasos sugeridos para hoy.</p>}
+    </section>
+    {future.length>0&&<div className="rounded-lg border border-slate-200 px-3 dark:border-slate-700">
+     <button type="button" aria-expanded={futureOpen} onClick={()=>setFutureOpen(v=>!v)} className={action+' w-full justify-between text-left'}><span className="flex flex-wrap items-center gap-2">Más adelante <span className="tabular-nums text-slate-600 dark:text-slate-300">({future.length})</span></span><FiChevronDown className={futureOpen?'rotate-180':''} aria-hidden="true"/></button>
+     {futureOpen&&<ReviewList items={future} today={today} showAll={showAllFuture} onToggle={()=>setShowAllFuture(v=>!v)} kind="futuros"/>}
+    </div>}
    </>}
-   <p className={muted}>Repasos sugeridos a partir de hasta 128 observaciones. No son obligatorios; Lita puede elegir otro tema. Las observaciones pueden contener errores.</p>
+   <p className={muted}>Sugerencias basadas en hasta 128 observaciones de IA; pueden contener errores. No son obligatorias ni miden dominio.</p>
   </section>}
  </div>;
 }
