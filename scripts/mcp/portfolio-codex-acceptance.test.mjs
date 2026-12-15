@@ -23,14 +23,22 @@ function configFor(file){
  const entry=(name,args)=>'[mcp_servers.'+name+']\ncommand = '+JSON.stringify(process.execPath)+'\nargs = '+JSON.stringify(args)+'\nstartup_timeout_sec = 20\ntool_timeout_sec = 10\nrequired = true\n';
  // No real provider credentials or model turns. If a model request were
  // accidentally attempted, its explicitly configured provider is unreachable.
- return 'model = "mock-model"\nmodel_provider = "fixture"\napproval_policy = "never"\nsandbox_mode = "read-only"\nchatgpt_base_url = "http://127.0.0.1:1/backend-api"\ncli_auth_credentials_store = "file"\n[features]\nmcp_2026_07_28 = false\n[model_providers.fixture]\nname = "Synthetic fixture; no model"\nbase_url = "http://127.0.0.1:1/v1"\nwire_api = "responses"\nenv_key = "LTC_FIXTURE_MODEL_KEY"\nsupports_websockets = false\nrequest_max_retries = 0\nstream_max_retries = 0\n[analytics]\nenabled = false\n'+entry('ltc-masked',common)+entry('ltc-amounts',[...common,'--allow-amounts','--allow-history']);
+ return 'model = "mock-model"\nmodel_provider = "fixture"\napproval_policy = "never"\nsandbox_mode = "read-only"\nchatgpt_base_url = "http://127.0.0.1:1/backend-api"\ncli_auth_credentials_store = "file"\n[features]\nmcp_2026_07_28 = false\ntool_suggest = false\nrecommended_plugins = false\n[model_providers.fixture]\nname = "Synthetic fixture; no model"\nbase_url = "http://127.0.0.1:1/v1"\nwire_api = "responses"\nenv_key = "LTC_FIXTURE_MODEL_KEY"\nsupports_websockets = false\nrequest_max_retries = 0\nstream_max_retries = 0\n[analytics]\nenabled = false\n'+entry('ltc-masked',common)+entry('ltc-amounts',[...common,'--allow-amounts','--allow-history']);
 }
 function startRpc(env,cwd,fixtureRoot){
- const child=spawn(binary,['app-server','--disable-plugin-startup-tasks-for-tests','-c','features.tool_suggest=false','-c','features.recommended_plugins=false'],{cwd,env,stdio:['pipe','pipe','pipe'],windowsHide:true});
- const pending=new Map();let nextId=0,failed=false,closed=false;
- const fail=()=>{
-  failed=true;
-  for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('Codex RPC process exited or returned invalid data'));}
+ const child=spawn(binary,['app-server'],{cwd,env,stdio:['pipe','pipe','pipe'],windowsHide:true});
+ const pending=new Map();let nextId=0,failed=false,closed=false,stderr='',failure='Codex RPC unavailable';
+ // The child has only synthetic input and an allowlisted environment.
+ // Capture a bounded tail for startup failures, never for tool-call failures.
+ const scrub=value=>String(value).split(fixtureRoot).join('<fixture-dir>').split(server).join('<ltc-server>').replace(/synthetic-loopback-only-not-a-real-key/g,'<fixture-key>').replace(/[\x00-\x1f\x7f]/g,' ').slice(-1200);
+ const fail=(reason='Codex RPC process exited or returned invalid data')=>{
+  if(failed)return;
+  failed=true;failure=reason;
+  for(const p of pending.values()){
+   clearTimeout(p.timer);
+   const startup=['initialize','thread/start'].includes(p.method);
+   p.reject(Error(reason+' during '+p.method+(startup&&stderr?' — '+scrub(stderr):'')));
+  }
   pending.clear();
  };
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
@@ -45,7 +53,7 @@ function startRpc(env,cwd,fixtureRoot){
     // Tool errors and response bodies are deliberately never copied to logs.
     const startup=['initialize','thread/start'].includes(p.method);
     const detail=startup&&typeof message.error.message==='string'
-     ? message.error.message.split(fixtureRoot).join('<fixture-dir>').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,500)
+     ? scrub(message.error.message)
      : '';
     p.reject(Error('Codex RPC failed: '+p.method+' (code '+String(message.error.code)+')'+(detail?' — '+detail:'')));
    }
@@ -55,14 +63,17 @@ function startRpc(env,cwd,fixtureRoot){
    child.stdin.write(JSON.stringify({id:message.id,error:{code:-32601,message:'Not supported in fixture'}})+'\n');
   }
  });
- child.stderr.resume(); // Never publish process logs or fixture contents.
- child.stdin.on('error',fail);child.on('error',fail);child.on('exit',fail);
+ child.stderr.on('data',chunk=>{stderr=(stderr+String(chunk)).slice(-4096);});
+ child.stdin.on('error',()=>fail('Codex stdin failed'));
+ child.on('error',()=>fail('Codex process launch failed'));
+ // close follows stdio drain, so CLI argument/config diagnostics are available.
+ child.on('close',(code,signal)=>fail('Codex process closed (code '+String(code)+', signal '+String(signal)+')'));
  return {
   request(method,params){
-   if(failed||closed)return Promise.reject(Error('Codex RPC unavailable'));
+   if(failed||closed)return Promise.reject(Error(failure+(['initialize','thread/start'].includes(method)&&stderr?' — '+scrub(stderr):'')));
    const id=++nextId;
    return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending.delete(id);reject(Error('Codex RPC timed out: '+method));},30000);
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error('Codex RPC timed out: '+method+(['initialize','thread/start'].includes(method)&&stderr?' — '+scrub(stderr):'')));},30000);
     pending.set(id,{method,resolve,reject,timer});
     child.stdin.write(JSON.stringify({id,method,params})+'\n');
    });
