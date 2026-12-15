@@ -1,10 +1,10 @@
 // Real Codex app-server RPC acceptance, no model turns and no real data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {mkdtemp,writeFile,readFile,mkdir,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {tmpdir,userInfo} from 'node:os';
 import {join,resolve,isAbsolute,delimiter,dirname} from 'node:path';
 import {once} from 'node:events';
 
@@ -23,10 +23,10 @@ function configFor(file){
  const entry=(name,args)=>'[mcp_servers.'+name+']\ncommand = '+JSON.stringify(process.execPath)+'\nargs = '+JSON.stringify(args)+'\nstartup_timeout_sec = 20\ntool_timeout_sec = 10\nrequired = true\n';
  // No real provider credentials or model turns. If a model request were
  // accidentally attempted, its explicitly configured provider is unreachable.
- return 'model = "mock-model"\nmodel_provider = "fixture"\napproval_policy = "never"\nsandbox_mode = "read-only"\n[model_providers.fixture]\nname = "Synthetic fixture; no model"\nbase_url = "http://127.0.0.1:1/v1"\nwire_api = "responses"\nrequest_max_retries = 0\nstream_max_retries = 0\n[analytics]\nenabled = false\n'+entry('ltc-masked',common)+entry('ltc-amounts',[...common,'--allow-amounts','--allow-history']);
+ return 'model = "mock-model"\nmodel_provider = "fixture"\napproval_policy = "never"\nsandbox_mode = "read-only"\nchatgpt_base_url = "http://127.0.0.1:1/backend-api"\ncli_auth_credentials_store = "file"\n[features]\nmcp_2026_07_28 = false\n[model_providers.fixture]\nname = "Synthetic fixture; no model"\nbase_url = "http://127.0.0.1:1/v1"\nwire_api = "responses"\nenv_key = "LTC_FIXTURE_MODEL_KEY"\nsupports_websockets = false\nrequest_max_retries = 0\nstream_max_retries = 0\n[analytics]\nenabled = false\n'+entry('ltc-masked',common)+entry('ltc-amounts',[...common,'--allow-amounts','--allow-history']);
 }
-function startRpc(env,cwd){
- const child=spawn(binary,['app-server'],{cwd,env,stdio:['pipe','pipe','pipe'],windowsHide:true});
+function startRpc(env,cwd,fixtureRoot){
+ const child=spawn(binary,['app-server','--disable-plugin-startup-tasks-for-tests','-c','features.tool_suggest=false','-c','features.recommended_plugins=false'],{cwd,env,stdio:['pipe','pipe','pipe'],windowsHide:true});
  const pending=new Map();let nextId=0,failed=false,closed=false;
  const fail=()=>{
   failed=true;
@@ -40,7 +40,15 @@ function startRpc(env,cwd){
   try{message=JSON.parse(line);}catch{fail();return;}
   if(message.id!==undefined&&pending.has(message.id)){
    const p=pending.get(message.id);pending.delete(message.id);clearTimeout(p.timer);
-   if(message.error)p.reject(Error('Codex RPC failed: '+p.method+' (code '+String(message.error.code)+')'));
+   if(message.error){
+    // Only startup diagnostics, from the credential-free synthetic process.
+    // Tool errors and response bodies are deliberately never copied to logs.
+    const startup=['initialize','thread/start'].includes(p.method);
+    const detail=startup&&typeof message.error.message==='string'
+     ? message.error.message.split(fixtureRoot).join('<fixture-dir>').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,500)
+     : '';
+    p.reject(Error('Codex RPC failed: '+p.method+' (code '+String(message.error.code)+')'+(detail?' — '+detail:'')));
+   }
    else p.resolve(message.result);
   }else if(message.method&&message.id!==undefined){
    // No approvals, browser login, elicitation or other server-initiated action.
@@ -80,6 +88,7 @@ function data(response){
 }
 test('actual Codex app-server discovers and calls LTC read-only MCP tools without a model turn',{timeout:120000},async()=>{
  check(binary&&isAbsolute(binary),'Set LTC_CODEX_BINARY to an absolute path to pinned Codex CLI '+expectedVersion);
+ check(execFileSync(binary,['--version'],{encoding:'utf8',timeout:10000}).trim()==='codex-cli '+expectedVersion,'Unexpected Codex CLI version');
  const dir=await mkdtemp(join(tmpdir(),'ltc-codex-fixture-'));
  let rpc;
  try{
@@ -90,11 +99,11 @@ test('actual Codex app-server discovers and calls LTC read-only MCP tools withou
   await writeFile(join(codexHome,'config.toml'),configFor(file),{mode:0o600});
   // Deliberate allowlist: no inherited API keys, auth tokens, proxy variables
   // or existing user Codex home. This harness does not enforce a network sandbox.
-  const env={PATH:[dirname(process.execPath),dirname(binary),'/usr/local/bin','/usr/bin','/bin'].join(delimiter),HOME:home,USERPROFILE:home,CODEX_HOME:codexHome,TMPDIR:dir,LANG:'C.UTF-8',RUST_LOG:'warn',CODEX_APP_SERVER_DISABLE_MANAGED_CONFIG:'1',XDG_CONFIG_HOME:join(home,'.config'),XDG_CACHE_HOME:join(home,'.cache'),XDG_DATA_HOME:join(home,'.local','share')};
-  rpc=startRpc(env,workspace);
+  const env={SHELL:'/bin/bash',USER:userInfo().username,LOGNAME:userInfo().username,LTC_FIXTURE_MODEL_KEY:'synthetic-loopback-only-not-a-real-key',PATH:[dirname(process.execPath),dirname(binary),'/usr/local/bin','/usr/bin','/bin'].join(delimiter),HOME:home,USERPROFILE:home,CODEX_HOME:codexHome,TMPDIR:dir,LANG:'C.UTF-8',RUST_LOG:'warn',CODEX_APP_SERVER_DISABLE_MANAGED_CONFIG:'1',XDG_CONFIG_HOME:join(home,'.config'),XDG_CACHE_HOME:join(home,'.cache'),XDG_DATA_HOME:join(home,'.local','share')};
+  rpc=startRpc(env,workspace,dir);
   await rpc.request('initialize',{clientInfo:{name:'ltc-codex-acceptance',version:'1.0.0'}});
   rpc.notify('initialized');
-  const {thread}=await rpc.request('thread/start',{cwd:workspace,ephemeral:true});
+  const {thread}=await rpc.request('thread/start',{cwd:workspace,model:'mock-model',modelProvider:'fixture',approvalPolicy:'never',sandbox:'read-only'});
   check(typeof thread?.id==='string','Codex thread creation failed');
   for(const name of ['ltc-masked','ltc-amounts']){
    const response=await rpc.request('mcpServerStatus/list',{threadId:thread.id,serverName:name,detail:'toolsAndAuthOnly'});
