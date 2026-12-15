@@ -1,0 +1,35 @@
+name: Portfolio MCP SDK interoperability
+on:
+  pull_request:
+    paths:
+      - 'scripts/mcp/**'
+      - '.github/workflows/portfolio-mcp-sdk.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/mcp/**'
+      - '.github/workflows/portfolio-mcp-sdk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install pinned legacy-compatible SDK in isolated test directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/ltc-sdk"
+          npm install --prefix "$RUNNER_TEMP/ltc-sdk" --no-save --ignore-scripts --no-audit --no-fund @modelcontextprotocol/sdk@1.29.0
+          cp scripts/mcp/portfolio-sdk.test.mjs "$RUNNER_TEMP/ltc-sdk/"
+      - name: Verify real SDK against synthetic stdio server
+        run: node --test "$RUNNER_TEMP/ltc-sdk/portfolio-sdk.test.mjs"
