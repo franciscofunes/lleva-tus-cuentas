@@ -38,6 +38,8 @@ async function call(client,name,args={}){
 test('official SDK negotiates stdio, lists read-only tools and enforces default privacy',async()=>{
  await session([],async client=>{
   const {tools}=await client.listTools();
+  const withMeta=await client.listTools({_meta:{progressToken:'fixture-discovery'}});
+  assert.deepEqual(withMeta.tools,tools);
   assert.deepEqual(tools.map(t=>t.name).sort(),['portfolio_analytics','portfolio_history','portfolio_position','portfolio_positions','portfolio_summary']);
   assert.ok(tools.every(t=>t.annotations?.readOnlyHint===true&&t.inputSchema.additionalProperties===false));
   const s=await call(client,'portfolio_summary');
