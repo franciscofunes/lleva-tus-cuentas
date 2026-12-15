@@ -48,7 +48,8 @@ test('review evidence loads only when opened and shows real saved concept',async
  expect(loadHabitReviewEvidence).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  expect(await screen.findByText('Redis')).toBeInTheDocument();
- expect(screen.getByText('Repasar ahora')).toBeInTheDocument();
+ expect(screen.getByText(/^Desde /)).toBeInTheDocument();
+ expect(screen.getByText('Lita puede retomar estos temas en tu próximo quiz.')).toBeInTheDocument();
  expect(screen.getByText('Refuerzo sugerido')).toBeInTheDocument();
  expect(loadHabitReviewEvidence).toHaveBeenCalledWith('qa','learn',expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
 });
@@ -72,4 +73,62 @@ test('switching habit closes queue and ignores an in-flight prior habit result',
  select('read');resolve([savedReview]);
  await waitFor(()=>expect(screen.getByRole('button',{name:'Próximos repasos'})).toHaveAttribute('aria-expanded','false'));
  expect(screen.queryByText('Redis')).not.toBeInTheDocument();
+});
+
+const localDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+function observation(concept,day,status='demonstrated'){
+ const answer=concept+' permite organizar información de manera estructurada.';
+ return {...savedReview,id:concept,day,period:day,knowledgeDay:day,answer,knowledgeObservation:JSON.stringify({concept,quote:answer,status})};
+}
+test('due and upcoming topics have independent groups and opening future reviews makes no additional read',async()=>{
+ const today=localDay();
+ loadHabitChallengeHistory.mockResolvedValue([]);
+ loadHabitReviewEvidence.mockResolvedValue([savedReview,observation('SQL',today)]);
+ render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
+ open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ await screen.findByText('Redis');
+ expect(screen.getByRole('region',{name:'Para repasar'})).toHaveTextContent('Redis');
+ expect(screen.queryByText('SQL')).not.toBeInTheDocument();
+ const future=screen.getByRole('button',{name:/Más adelante/});
+ expect(future).toHaveAttribute('aria-expanded','false');
+ expect(future).toHaveTextContent('(1)');
+ fireEvent.click(future);
+ expect(screen.getByText('SQL')).toBeInTheDocument();
+ expect(screen.getByText('Comprensión observada una vez')).toBeInTheDocument();
+ expect(loadHabitReviewEvidence).toHaveBeenCalledTimes(1);
+ fireEvent.click(future);
+ expect(screen.queryByText('SQL')).not.toBeInTheDocument();
+ expect(screen.getByText('Redis')).toBeInTheDocument();
+});
+test('future-only evidence gives an explicit no-due state without hiding scheduled topics',async()=>{
+ loadHabitChallengeHistory.mockResolvedValue([]);
+ loadHabitReviewEvidence.mockResolvedValue([observation('SQL',localDay())]);
+ render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
+ open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ expect(await screen.findByText('No hay repasos sugeridos para hoy.')).toBeInTheDocument();
+ expect(screen.queryByText('Lita puede retomar estos temas en tu próximo quiz.')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:/Más adelante/}));
+ expect(screen.getByText('SQL')).toBeInTheDocument();
+});
+test('each group expands independently beyond five topics without extra evidence reads',async()=>{
+ const today=localDay();
+ const due=Array.from({length:6},(_,i)=>observation('Tema pendiente '+i,'2020-01-0'+(i+1),'partial'));
+ const future=Array.from({length:6},(_,i)=>({...observation('Tema futuro '+i,today),frequency:'weekly',period:'2020-02-0'+(i+1)}));
+ // The queue de-duplicates by frequency and period; separate periods are required.
+ loadHabitChallengeHistory.mockResolvedValue([]);
+ loadHabitReviewEvidence.mockResolvedValue([...due,...future]);
+ render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
+ open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ await screen.findByText('Tema pendiente 0');
+ expect(screen.queryByText('Tema pendiente 5')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Ver todos los repasos pendientes'}));
+ expect(screen.getByText('Tema pendiente 5')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:/Más adelante/}));
+ expect(screen.queryByText('Tema futuro 5')).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Ver todos los repasos futuros'}));
+ expect(screen.getByText('Tema futuro 5')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Ver menos los repasos pendientes'}));
+ expect(screen.queryByText('Tema pendiente 5')).not.toBeInTheDocument();
+ expect(screen.getByText('Tema futuro 5')).toBeInTheDocument();
+ expect(loadHabitReviewEvidence).toHaveBeenCalledTimes(1);
 });
