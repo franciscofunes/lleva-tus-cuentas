@@ -11,7 +11,7 @@ function focusableControls(dialog) {
  return Array.from(dialog.querySelectorAll(
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]'
  )).filter(element => {
-  if (element.matches(':disabled') || element.tabIndex < 0 || element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+  if (element.matches(':disabled') || (element.tabIndex < 0 && (element.hasAttribute('tabindex') || !element.matches('summary, [contenteditable="true"]'))) || element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
   for (let ancestor = element; ancestor && ancestor !== dialog; ancestor = ancestor.parentElement) {
    const style = window.getComputedStyle(ancestor);
    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
@@ -95,7 +95,7 @@ const GenericModal = ({ show, component: Component, closeModal, dialogLabel, mob
 			if (!next) document.body.style.overflow = originalOverflow;
 			if (!wasTop) return;
 			const target = entry.previousFocus;
-			if (target?.isConnected && (!next || next.dialog.contains(target))) target.focus();
+			if (target?.isConnected && !target.matches(':disabled') && (!next || next.dialog.contains(target))) target.focus();
 			else if (next) (focusableControls(next.dialog)[0] || next.dialog).focus();
 		};
 	}, [show]);
