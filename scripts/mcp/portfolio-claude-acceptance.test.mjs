@@ -40,7 +40,7 @@ test('actual Claude Code registers, health-checks, rejects unavailable exports a
    const safeDiagnostic=output.split(dir).join('<fixture-dir>').split(resolve('scripts/mcp')).join('<ltc-mcp>').replace(/[\x00-\x1f\x7f]/g,' ').slice(-600);
    check(allowNonzero||p.status===0,label+' failed (exit '+p.status+'): '+safeDiagnostic);
    check(!/NEVER-RETURN|SYNTHETIC-NAME|SYNTHETIC-BANK|1234\.56/.test(output),label+' printed fixture values');
-   return {stdout:p.stdout,output,status:p.status};
+   return {stdout:p.stdout,output,status:p.status,safeDiagnostic};
   };
   const cli=(args,label,options)=>run(binary,args,label,options);
   check(cli(['--version'],'Claude version').output.includes(version),'Unexpected Claude CLI version');
@@ -57,22 +57,23 @@ test('actual Claude Code registers, health-checks, rejects unavailable exports a
   for(const [name,entry] of [['ltc-masked',masked],['ltc-amounts',allowed]]){
    cli(['mcp','add-json',name,JSON.stringify(entry),'--scope','user'],'Register '+name);
    const get=cli(['mcp','get',name],'Get '+name);
-   check(/\bConnected\b/i.test(get.output)&&!/Failed to connect|Needs authentication/i.test(get.output),'Claude did not connect to '+name);
+   check(/\bConnected\b/i.test(get.output)&&!/Failed to connect|Needs authentication/i.test(get.output),'Claude did not connect to '+name+': '+get.safeDiagnostic);
   }
-  const list=cli(['mcp','list'],'List healthy connections').output;
+  const listResult=cli(['mcp','list'],'List healthy connections');
+  const list=listResult.output;
   for(const name of ['ltc-masked','ltc-amounts']){
    const line=list.split(/\r?\n/).find(line=>line.includes(name)&&/\bConnected\b/i.test(line));
-   check(line,'Missing connected status for '+name);
+   check(line,'Missing connected status for '+name+': '+listResult.safeDiagnostic);
   }
   assert.equal(readFileSync(file,'utf8'),original);
   // New CLI invocation must actually reconnect; a missing export must not
   // continue to be reported healthy merely because registration exists.
   rmSync(file);
   const broken=cli(['mcp','get','ltc-masked'],'Check missing export',{allowNonzero:true});
-  check(/Failed to connect|Connection failed|Disconnected/i.test(broken.output)&&!/\bConnected\b/i.test(broken.output),'Missing export did not fail the connection health check');
+  check(/Failed to connect|Connection failed|Disconnected/i.test(broken.output)&&!/\bConnected\b/i.test(broken.output),'Missing export did not fail the connection health check: '+broken.safeDiagnostic);
   writeFileSync(file,original,{mode:0o600});
   const recovered=cli(['mcp','get','ltc-masked'],'Reconnect restored export');
-  check(/\bConnected\b/i.test(recovered.output)&&!/Failed to connect/i.test(recovered.output),'Restored export did not reconnect');
+  check(/\bConnected\b/i.test(recovered.output)&&!/Failed to connect/i.test(recovered.output),'Restored export did not reconnect: '+recovered.safeDiagnostic);
   for(const name of ['ltc-masked','ltc-amounts'])cli(['mcp','remove',name,'--scope','user'],'Remove '+name);
   const removed=cli(['mcp','list'],'List after removal').output;
   check(!/ltc-masked|ltc-amounts/.test(removed),'Removed registrations still present');
