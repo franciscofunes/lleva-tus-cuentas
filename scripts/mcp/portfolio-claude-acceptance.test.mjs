@@ -18,9 +18,9 @@ const check=(ok,message)=>{if(!ok)throw Error(message)};
 test('actual Claude Code registers, health-checks, rejects unavailable exports and removes local MCP connections',{timeout:150000},()=>{
  check(binary&&isAbsolute(binary),'Set LTC_CLAUDE_BINARY to the absolute path to Claude Code '+version);
  const dir=mkdtempSync(join(tmpdir(),'ltc-claude-fixture-'));
- const home=join(dir,'home'),workspace=join(dir,'workspace'),config=join(home,'.claude'),file=join(dir,'synthetic.json');
+ const home=join(dir,'home'),config=join(home,'.claude'),file=join(dir,'synthetic.json');
  try{
-  mkdirSync(config,{recursive:true,mode:0o700});mkdirSync(workspace);
+  mkdirSync(config,{recursive:true,mode:0o700});
   const original=JSON.stringify(fixture);
   writeFileSync(file,original,{mode:0o600});
   // Isolated environment: no user configuration, real keys or inherited proxies.
@@ -32,8 +32,10 @@ test('actual Claude Code registers, health-checks, rejects unavailable exports a
    USER:userInfo().username,LOGNAME:userInfo().username,SHELL:'/bin/bash',LANG:'C.UTF-8',
    CI:'true',NO_COLOR:'1',TERM:'dumb',ANTHROPIC_BASE_URL:'http://127.0.0.1:1',
    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',MCP_TIMEOUT:'10000'};
+  // Claude checks user-scoped servers only in trusted directories. The
+  // disposable home is its own configuration root; never approve a real repo.
   const run=(command,args,label,{allowNonzero=false}={})=>{
-   const p=spawnSync(command,args,{cwd:workspace,env,encoding:'utf8',timeout:25000,maxBuffer:1024*1024,windowsHide:true,shell:false});
+   const p=spawnSync(command,args,{cwd:home,env,encoding:'utf8',timeout:25000,maxBuffer:1024*1024,windowsHide:true,shell:false});
    check(!p.error&&!p.signal,label+' failed to finish');
    // All inputs are synthetic. Never publish raw stdout/stderr or paths.
    const output=(p.stdout+'\n'+p.stderr).replace(ansi,'');
