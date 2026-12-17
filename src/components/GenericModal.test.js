@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import GenericModal from './GenericModal';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import GenericModal, { modalKeyboardLayout } from './GenericModal';
 
 function ModalFixture() {
   const [open, setOpen] = useState(false);
@@ -96,4 +96,80 @@ test('busy compact modal prevents dismissal via Escape and close buttons',()=>{
  expect(screen.getByRole('button',{name:'Cerrar modal'})).toBeDisabled();
  fireEvent.keyDown(document,{key:'Escape'});
  expect(close).not.toHaveBeenCalled();
+});
+
+test('collapsed disclosures and hidden controls are skipped when trapping Tab',()=>{
+ render(<GenericModal show dialogLabel="Repasos" closeModal={jest.fn()}
+  component={<div><button hidden>Oculto</button><details><summary>Más adelante</summary><button>Repaso futuro</button></details><div aria-hidden="true"><button>Decorativo</button></div><button>Listo</button></div>}/>);
+ const close=screen.getByRole('button',{name:'Cerrar'});
+ const finish=screen.getByRole('button',{name:'Listo'});
+ expect(close).toHaveFocus();
+ fireEvent.keyDown(document,{key:'Tab',shiftKey:true});
+ expect(finish).toHaveFocus();
+ fireEvent.keyDown(document,{key:'Tab'});
+ expect(close).toHaveFocus();
+});
+test('disabled close and empty content focus the dialog itself, not the background',()=>{
+ render(<GenericModal show closeDisabled dialogLabel="En curso" closeModal={jest.fn()} component={<p>Guardando</p>}/>);
+ const dialog=screen.getByRole('dialog',{name:'En curso'});
+ expect(dialog).toHaveFocus();
+ fireEvent.keyDown(document,{key:'Tab'});
+ expect(dialog).toHaveFocus();
+});
+test('programmatic focus cannot escape to the background and closing restores the trigger',async()=>{
+ render(<ModalFixture/>);
+ const trigger=screen.getByRole('button',{name:'Abrir formulario'});
+ trigger.focus();fireEvent.click(trigger);
+ const close=screen.getByRole('button',{name:'Cerrar'});
+ act(()=>trigger.focus());
+ expect(close).toHaveFocus();
+ fireEvent.keyDown(document,{key:'Escape'});
+ await waitFor(()=>expect(trigger).toHaveFocus());
+});
+test('keyboard viewport is bounded and pinch zoom remains available',()=>{
+ expect(modalKeyboardLayout({height:420.4,offsetTop:8,scale:1},800)).toEqual({height:420,top:8});
+ expect(modalKeyboardLayout({height:780,offsetTop:0,scale:1},800)).toBeNull();
+ expect(modalKeyboardLayout({height:400,offsetTop:0,scale:1.5},800)).toBeNull();
+ expect(modalKeyboardLayout({height:0},800)).toBeNull();
+});
+test('mobile keyboard resize constrains the same modal and restores normal dimensions',()=>{
+ const previousViewport=Object.getOwnPropertyDescriptor(window,'visualViewport');
+ const previousHeight=Object.getOwnPropertyDescriptor(window,'innerHeight');
+ const listeners={};
+ const viewport={height:800,offsetTop:0,scale:1,addEventListener:jest.fn((event,fn)=>{listeners[event]=fn;}),removeEventListener:jest.fn()};
+ Object.defineProperty(window,'visualViewport',{configurable:true,value:viewport});
+ Object.defineProperty(window,'innerHeight',{configurable:true,value:800});
+ try{
+  const {unmount}=render(<GenericModal show dialogLabel="Teclado" closeModal={jest.fn()} component={<label>Respuesta<textarea/></label>}/>);
+  const dialog=screen.getByRole('dialog',{name:'Teclado'});
+  const overlay=dialog.parentElement.parentElement;
+  const input=within(dialog).getByRole('textbox');
+  act(()=>{input.focus();viewport.height=405;viewport.offsetTop=4;listeners.resize();});
+  expect(overlay.style.height).toBe('405px');
+  expect(overlay.style.top).toBe('4px');
+  expect(dialog.style.maxHeight).toBe('100%');
+  expect(input).toHaveFocus();
+  act(()=>{viewport.height=800;viewport.offsetTop=0;listeners.resize();});
+  expect(overlay.style.height).toBe('');
+  expect(dialog.style.maxHeight).toBe('');
+  expect(within(dialog).getByRole('textbox')).toBe(input);
+  unmount();
+  expect(viewport.removeEventListener).toHaveBeenCalledWith('resize',expect.any(Function));
+ }finally{
+  if(previousViewport)Object.defineProperty(window,'visualViewport',previousViewport);else delete window.visualViewport;
+  if(previousHeight)Object.defineProperty(window,'innerHeight',previousHeight);else delete window.innerHeight;
+ }
+});
+test('nested dialogs retain the background scroll lock until the last modal closes',async()=>{
+ const previous=document.body.style.overflow;
+ render(<NestedModalFixture/>);
+ fireEvent.click(screen.getByRole('button',{name:'Abrir transacción'}));
+ fireEvent.click(screen.getByRole('button',{name:'Gestionar categorías'}));
+ expect(document.body.style.overflow).toBe('hidden');
+ fireEvent.keyDown(document,{key:'Escape'});
+ await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Categorías'})).not.toBeInTheDocument());
+ expect(document.body.style.overflow).toBe('hidden');
+ fireEvent.keyDown(document,{key:'Escape'});
+ await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Editar transacción'})).not.toBeInTheDocument());
+ expect(document.body.style.overflow).toBe(previous);
 });
