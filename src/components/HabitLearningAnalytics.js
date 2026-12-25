@@ -1,23 +1,32 @@
 import React,{useEffect,useState} from 'react';
 import {FiBookOpen,FiChevronDown,FiRefreshCw,FiCalendar} from 'react-icons/fi';
 import {loadHabitChallengeHistory,loadHabitReviewEvidence,loadHabitEvolution} from '../services/habitChallengeService';
-import {learningEvidence,buildReviewQueue,localReviewDay,assessmentSummary,habitAssessmentTrend} from '../utils/habitEvolution';
+import {learningEvidence,buildReviewQueue,localReviewDay,assessmentSummary,habitAssessmentTrend,habitPracticeSummary} from '../utils/habitEvolution';
 const action='flex min-h-11 items-center gap-2 text-sm font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-300';
 const muted='text-xs text-slate-600 dark:text-slate-300';
 const dateLabel=day=>new Date(day+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short',year:'numeric'});
-function Evidence({uid,habitId,revision}){
- const [state,setState]=useState({loading:true}),[retry,setRetry]=useState(0);
+const modeLabels={auto:'Automático',quiz:'Conocimientos',reflection:'Reflexión',action:'Práctico',unknown:'Tipo no disponible'};
+function Evidence({uid,habitId,revision,onPreferences}){
+ const [state,setState]=useState({loading:true}),[retry,setRetry]=useState(0),[otherOpen,setOtherOpen]=useState(false);
  useEffect(()=>{
   let active=true;
   setState({loading:true});
-  loadHabitChallengeHistory(uid,habitId).then(rows=>{if(active)setState({summary:learningEvidence(rows,habitId)});},()=>{if(active)setState({error:true});});
+  loadHabitChallengeHistory(uid,habitId).then(rows=>{if(active)setState({summary:learningEvidence(rows,habitId),practice:habitPracticeSummary(rows,habitId)});},()=>{if(active)setState({error:true});});
   return()=>{active=false;};
  },[uid,habitId,revision,retry]);
  if(state.loading)return <p role="status" className={muted}>Cargando aprendizajes…</p>;
  if(state.error)return <div role="status"><p className={muted}>No se pudo cargar tu historial de aprendizaje.</p><button type="button" className={action} onClick={()=>setRetry(n=>n+1)}><FiRefreshCw aria-hidden="true"/> Reintentar</button></div>;
- const summary=state.summary;
- if(!summary.completed)return <p className={muted}>No hay quizzes de conocimientos respondidos en los últimos 12 desafíos. Activá Conocimientos en Preferencias.</p>;
+ const summary=state.summary,practice=state.practice;
  return <div className="space-y-3">
+  <section aria-label="Desafíos respondidos" className="rounded-xl border border-slate-200 bg-white p-3 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50">
+   <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">Desafíos respondidos</h4><strong className="text-xl tabular-nums">{practice.answered}</strong></div>
+   <p className={muted}>Últimos 12 desafíos guardados de este hábito.</p>
+   {practice.answered>0&&<dl className="mt-2 grid grid-cols-2 gap-2">{Object.entries(practice.counts).filter(([,n])=>n>0).map(([mode,n])=><div key={mode}><dt className={muted}>{modeLabels[mode]}</dt><dd className="font-semibold tabular-nums">{n}</dd></div>)}</dl>}
+   {!summary.completed&&<p className={'mt-2 '+muted}>{practice.answered?'Tus respuestas sí están guardadas. Solo los desafíos de Conocimientos pueden recibir una calificación.':'No hay quizzes de conocimientos respondidos en los últimos 12 desafíos.'}</p>}
+   {onPreferences&&<button type="button" className={action+' mt-1'} onClick={()=>onPreferences(habitId)}>Configurar desafíos de este hábito</button>}
+  </section>
+  {practice.other.length>0&&<div className="rounded-lg border border-slate-200 px-3 dark:border-slate-700"><button type="button" className={action+' w-full justify-between text-left'} aria-expanded={otherOpen} onClick={()=>setOtherOpen(v=>!v)}>Otros desafíos respondidos ({practice.other.length})<FiChevronDown className={otherOpen?'rotate-180':''} aria-hidden="true"/></button>{otherOpen&&<ul className="divide-y divide-slate-200 dark:divide-slate-700">{practice.other.map((entry,i)=><li key={entry.id||entry.day+':'+i} className="space-y-1 py-3"><p className={muted}>{dateLabel(entry.day)} · {modeLabels[entry.mode]||modeLabels.unknown}</p><p className="break-words text-sm font-medium">{entry.question}</p><p className="whitespace-pre-wrap break-words text-sm">{entry.answer}</p><p className={'whitespace-pre-wrap break-words '+muted}>{entry.feedback}</p></li>)}</ul>}</div>}
+  {summary.completed>0&&<>
   <dl className="grid grid-cols-2 gap-2">
    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt className={muted}>Quizzes respondidos</dt><dd className="text-xl font-bold tabular-nums">{summary.completed}</dd></div>
    <div className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><dt className={muted}>Días de práctica</dt><dd className="text-xl font-bold tabular-nums">{summary.days}</dd></div>
@@ -25,7 +34,7 @@ function Evidence({uid,habitId,revision}){
   <p className={muted}>Última práctica: {dateLabel(summary.lastDay)} · Últimos 12 desafíos</p>
   <h4 className="text-sm font-semibold">Qué practicaste</h4>
   {summary.recent.map((entry,i)=><details key={entry.id||entry.day+':'+i} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"><summary className="min-h-11 cursor-pointer break-words text-sm font-medium leading-relaxed"><span className="block text-xs text-slate-600 dark:text-slate-300">{dateLabel(entry.day)}</span>{entry.question}</summary><p className="mt-2 text-xs font-semibold">Tu respuesta</p><p className="whitespace-pre-wrap break-words text-sm">{entry.answer}</p><p className="mt-3 text-xs font-semibold">Devolución guardada de Lita</p><p className="whitespace-pre-wrap break-words text-sm">{entry.feedback}</p></details>)}
-  <p className={muted}>Las devoluciones de inteligencia artificial pueden contener errores. La práctica no mide dominio ni retención.</p>
+  <p className={muted}>Las devoluciones de inteligencia artificial pueden contener errores. La práctica no mide dominio ni retención.</p></>}
  </div>;
 }
 function ReviewList({items,today,showAll,onToggle,kind}){
@@ -86,6 +95,7 @@ function AssessmentOverview({uid,revision,habitId}){
  <h4 className="text-sm font-semibold">Resumen de evaluaciones</h4><p className={muted}>Últimas 20 recompensas como máximo · {s.count} registros válidos</p>
  <dl className="grid grid-cols-2 gap-3">{[['XP de participación',s.participation],['XP de aprendizaje',s.learning],['Evaluaciones válidas',s.graded],['Sin calificación',s.ungraded],['Sin datos verificables',s.unknown]].map(([label,value])=><div key={label} className="min-w-0"><dt className={muted}>{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}</dl>
  {s.averages?<><h5 className="text-sm font-semibold">Promedio de criterios evaluados</h5>{[['relevance','Relevancia'],['clarity','Claridad conceptual'],['application','Aplicación práctica']].map(([key,label])=><div key={key} className="flex justify-between gap-2 text-sm"><span>{label}</span><strong>{s.averages[key].toFixed(1)}/2</strong></div>)}</>:<p className={muted}>Todavía no hay evaluaciones verificables en esta muestra.</p>}
+ {s.ungraded>0&&<p className={muted}>Sin calificación no significa sin responder: Automático, Reflexión y Práctico otorgan participación. Un quiz también puede quedar sin calificación si la IA no devuelve una evaluación válida. No se modifican recompensas anteriores.</p>}
  {habitId&&<section aria-label="Evolución por hábito" className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
  <h5 className="text-sm font-semibold">Evolución del hábito seleccionado</h5>
  <p className={muted}>Dentro de las últimas 20 recompensas de todos tus hábitos. {trend.filter(t=>t.graded).length} días con evaluación válida.</p>
@@ -93,7 +103,7 @@ function AssessmentOverview({uid,revision,habitId}){
  <p className={muted}>Las preguntas pueden tener distinta dificultad; los cambios no prueban dominio ni retención.</p></section>}
  <p className={muted}>Muestra reciente, no total histórico ni medida de dominio.</p></section>;
 }
-export default function HabitLearningAnalytics({uid,habits=[],revision=0,open:controlledOpen,onToggle}){
+export default function HabitLearningAnalytics({uid,habits=[],revision=0,open:controlledOpen,onToggle,onPreferences}){
  const [localOpen,setLocalOpen]=useState(false),[selected,setSelected]=useState('');
  const open=controlledOpen??localOpen;
  const toggle=()=>onToggle?onToggle():setLocalOpen(v=>!v);
@@ -103,8 +113,10 @@ export default function HabitLearningAnalytics({uid,habits=[],revision=0,open:co
   <button type="button" aria-expanded={open} onClick={toggle} className={action+' w-full justify-between text-left'}><span className="flex items-center gap-2"><FiBookOpen className="shrink-0" aria-hidden="true"/> Mi aprendizaje</span><FiChevronDown className={open?'rotate-180':''} aria-hidden="true"/></button>
   {open&&<section aria-label="Mi aprendizaje" className="space-y-3 pb-2">
    <p className={muted}>Tus respuestas y repasos guardados. No se envían datos a la inteligencia artificial.</p>
+   {!available.length?<p className={muted}>Creá un hábito para empezar.</p>:<><label className="block text-sm font-medium">Elegí un hábito<select className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 sm:text-sm dark:border-slate-600 dark:bg-slate-800" value={habitId} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar hábito</option>{available.map(h=><option key={h.id} value={h.id}>{h.title}</option>)}</select></label></>}
+   {habitId&&<Evidence key={'evidence:'+uid+':'+habitId} uid={uid} habitId={habitId} revision={revision} onPreferences={onPreferences}/>}
    <AssessmentOverview key={uid} uid={uid} revision={revision} habitId={habitId}/>
-   {!available.length?<p className={muted}>Creá un hábito para empezar.</p>:<><label className="block text-sm font-medium">Elegí un hábito<select className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 sm:text-sm dark:border-slate-600 dark:bg-slate-800" value={habitId} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar hábito</option>{available.map(h=><option key={h.id} value={h.id}>{h.title}</option>)}</select></label>{habitId&&<React.Fragment key={uid+':'+habitId}><ReviewQueue uid={uid} habitId={habitId} revision={revision}/><Evidence uid={uid} habitId={habitId} revision={revision}/></React.Fragment>}</>}
+   {habitId&&<ReviewQueue key={'review:'+uid+':'+habitId} uid={uid} habitId={habitId} revision={revision}/>}
   </section>}
  </div>;
 }
