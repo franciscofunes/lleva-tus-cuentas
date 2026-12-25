@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {FiStar,FiCheckCircle,FiClock,FiAward,FiChevronDown} from 'react-icons/fi';
 import GenericModal from './GenericModal';
+import {readChallengeDraft,writeChallengeDraft} from '../utils/habitChallengeDraft';
 import {validChallengeAward} from '../utils/habitEvolution';
 import {readHabitChallengePreference} from '../utils/habitChallengePreferences';
 import {requestHabitChallenge,loadHabitChallengeHistory,loadHabitChallengePreference} from '../services/habitChallengeService';
@@ -24,7 +25,11 @@ export default function HabitChallenge({uid,habit,habits=[],day,completed,onClos
   const timer=setTimeout(()=>abort.abort(),55000);
   try{
    const result=await requestHabitChallenge(uid,{action,useHistory:true,gamify:true,habitId:habit.id,title:habit.title,day,mode:challenge?.mode||pref.mode,frequency:challenge?.frequency||pref.frequency,...(action==='open'&&pref.mode==='quiz'&&connectionOptions.some(item=>item.id===connectionHabitId)?{connectionHabitId}:{}),...(action==='evaluate'?{answer:answer.trim()}: {})},abort.signal);
-   if(live.current){setChallenge(result);setAnswer(result.answer||'');if(result.feedback&&action==='evaluate')onReward?.();}
+   if(live.current){
+    setChallenge(result);
+    if(result.feedback){writeChallengeDraft(uid,habit.id,day,result,'');setAnswer(result.answer||'');if(action==='evaluate')onReward?.();}
+    else setAnswer(result.answer||readChallengeDraft(uid,habit.id,day,result));
+   }
   }catch(e){if(live.current)setError(e.name==='AbortError'?'La consulta demoró demasiado. Podés volver a abrirla.':e.message||'No se pudo consultar a Lita.');}
   finally{clearTimeout(timer);lock.current=false;if(live.current)setBusy(false);}
  };
@@ -65,7 +70,8 @@ export default function HabitChallenge({uid,habit,habits=[],day,completed,onClos
   </section>}
   {challenge&&!hasFeedback&&<div className="space-y-3">
    <h3 className="text-lg font-semibold leading-relaxed break-words">{challenge.question}</h3>
-   <label className="block text-sm font-medium">Tu respuesta<textarea className={field+' mt-1 resize-y'} rows={4} maxLength={2000} value={answer} disabled={busy} onChange={e=>setAnswer(e.target.value)} placeholder="Contame con tus propias palabras…"/></label>
+   <label className="block text-sm font-medium">Tu respuesta<textarea className={field+' mt-1 resize-y'} rows={4} maxLength={2000} value={answer} disabled={busy} onChange={e=>{setAnswer(e.target.value);writeChallengeDraft(uid,habit.id,day,challenge,e.target.value);}} placeholder="Contame con tus propias palabras…"/></label>
+   <p className="text-xs text-slate-600 dark:text-slate-300">Tu borrador puede recuperarse en esta pestaña durante 30 minutos. No se envía hasta que pidas la devolución.</p>
    <button type="button" className={primary+' w-full'} disabled={busy||!answer.trim()||!consent} onClick={()=>send('evaluate')}>{busy?'Preparando devolución…':error?'Reintentar devolución':'Recibir devolución'}</button>
   </div>}
   {prefBusy&&<p role="status" className="text-xs text-slate-500">Sincronizando preferencias…</p>}
