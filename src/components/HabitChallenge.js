@@ -13,7 +13,19 @@ export default function HabitChallenge({uid,habit,habits=[],day,completed,onClos
  const [consent,setConsent]=useState(false),[showAnswer,setShowAnswer]=useState(false);
  const feedbackHeading=useRef(null);
  const hasFeedback=!!challenge?.feedback;
- useEffect(()=>{if(hasFeedback)feedbackHeading.current?.focus();},[hasFeedback]);
+ useEffect(()=>{
+  if(!hasFeedback||busy)return undefined;
+  const heading=feedbackHeading.current;
+  heading?.focus();
+  // Wait for the modal transition and removal of the submitting control.
+  const frame=requestAnimationFrame(()=>{
+   if(heading?.isConnected&&document.activeElement!==heading){
+    const dialog=heading.closest('[role="dialog"]');
+    if(document.activeElement===document.body||document.activeElement===dialog?.querySelector('button[aria-label="Cerrar"]'))heading.focus();
+   }
+  });
+  return()=>cancelAnimationFrame(frame);
+ },[hasFeedback,busy]);
  const [connectionHabitId,setConnectionHabitId]=useState('');
  const connectionOptions=habits.filter(item=>item.id!==habit.id&&item.type==='habit'&&typeof item.id==='string'&&typeof item.title==='string');
  const live=useRef(true),controller=useRef(null),lock=useRef(false);
