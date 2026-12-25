@@ -1,19 +1,19 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {render,screen,fireEvent,waitFor,within} from '@testing-library/react';
 import HabitLearningAnalytics from './HabitLearningAnalytics';
-import {loadHabitChallengeHistory,loadHabitReviewEvidence} from '../services/habitChallengeService';
-jest.mock('../services/habitChallengeService',()=>({loadHabitChallengeHistory:jest.fn(),loadHabitReviewEvidence:jest.fn()}));
+import {loadHabitChallengeHistory,loadHabitReviewEvidence,loadHabitEvolution} from '../services/habitChallengeService';
+jest.mock('../services/habitChallengeService',()=>({loadHabitChallengeHistory:jest.fn(),loadHabitReviewEvidence:jest.fn(),loadHabitEvolution:jest.fn()}));
 const habits=[{id:'learn',title:'Programación'},{id:'read',title:'Lectura'}];
 const entry={habitId:'learn',id:'a',mode:'quiz',day:'2026-12-06',question:'¿Cómo funciona Redis?',answer:'Con claves en memoria',feedback:'Probá un caso distinto'};
-const open=()=>fireEvent.click(screen.getByRole('button',{name:'Mi aprendizaje'}));
+const open=async()=>{fireEvent.click(screen.getByRole('button',{name:'Mi aprendizaje'}));await screen.findByRole('region',{name:'Resumen de evaluaciones'});};
 const select=value=>fireEvent.change(screen.getByLabelText('Elegí un hábito'),{target:{value}});
-beforeEach(()=>{loadHabitChallengeHistory.mockReset();loadHabitReviewEvidence.mockReset();});
+beforeEach(()=>{loadHabitChallengeHistory.mockReset();loadHabitReviewEvidence.mockReset();loadHabitEvolution.mockReset();loadHabitEvolution.mockResolvedValue({awards:[]});});
 test('loads only selected habit and shows saved evidence, not fabricated mastery',async()=>{
  loadHabitChallengeHistory.mockResolvedValue([entry,{...entry,id:'b',mode:'reflection'},{...entry,id:'c',habitId:'read'}]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
  expect(loadHabitChallengeHistory).not.toHaveBeenCalled();
- open();expect(loadHabitChallengeHistory).not.toHaveBeenCalled();
+ await open();expect(loadHabitChallengeHistory).not.toHaveBeenCalled();
  select('learn');
  expect(await screen.findByText(entry.question)).toBeInTheDocument();
  expect(loadHabitChallengeHistory).toHaveBeenCalledWith('qa','learn');
@@ -25,14 +25,14 @@ test('switching habits discards late results and empty state is explicit',async(
  let resolve;
  loadHabitChallengeHistory.mockImplementationOnce(()=>new Promise(r=>{resolve=r;})).mockResolvedValueOnce([]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');select('read');
+ await open();select('learn');select('read');
  expect(await screen.findByText(/No hay quizzes de conocimientos/)).toBeInTheDocument();
  resolve([entry]);await waitFor(()=>expect(screen.queryByText(entry.question)).not.toBeInTheDocument());
 });
 test('read failure can be retried without generating a challenge',async()=>{
  loadHabitChallengeHistory.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([entry]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');
+ await open();select('learn');
  await screen.findByText(/No se pudo cargar tu historial/);
  fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
  expect(await screen.findByText(entry.question)).toBeInTheDocument();
@@ -43,7 +43,7 @@ test('review evidence loads only when opened and shows real saved concept',async
  loadHabitChallengeHistory.mockResolvedValue([entry]);
  loadHabitReviewEvidence.mockResolvedValue([savedReview]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');
+ await open();select('learn');
  await screen.findByText(entry.question);
  expect(loadHabitReviewEvidence).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
@@ -57,7 +57,7 @@ test('review failure is independent of practice history and can be retried',asyn
  loadHabitChallengeHistory.mockResolvedValue([entry]);
  loadHabitReviewEvidence.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');await screen.findByText(entry.question);
+ await open();select('learn');await screen.findByText(entry.question);
  fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  await screen.findByText(/No se pudieron consultar los repasos/);
  expect(screen.getByText(entry.question)).toBeInTheDocument();
@@ -69,7 +69,7 @@ test('switching habit closes queue and ignores an in-flight prior habit result',
  loadHabitChallengeHistory.mockResolvedValue([]);
  loadHabitReviewEvidence.mockImplementationOnce(()=>new Promise(r=>{resolve=r;}));
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ await open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  select('read');resolve([savedReview]);
  await waitFor(()=>expect(screen.getByRole('button',{name:'Próximos repasos'})).toHaveAttribute('aria-expanded','false'));
  expect(screen.queryByText('Redis')).not.toBeInTheDocument();
@@ -85,7 +85,7 @@ test('due and upcoming topics have independent groups and opening future reviews
  loadHabitChallengeHistory.mockResolvedValue([]);
  loadHabitReviewEvidence.mockResolvedValue([savedReview,observation('SQL',today)]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ await open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  await screen.findByText('Redis');
  expect(screen.getByRole('region',{name:'Para repasar'})).toHaveTextContent('Redis');
  expect(screen.queryByText('SQL')).not.toBeInTheDocument();
@@ -104,7 +104,7 @@ test('future-only evidence gives an explicit no-due state without hiding schedul
  loadHabitChallengeHistory.mockResolvedValue([]);
  loadHabitReviewEvidence.mockResolvedValue([observation('SQL',localDay())]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ await open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  expect(await screen.findByText('No hay repasos sugeridos para hoy.')).toBeInTheDocument();
  expect(screen.queryByText('Primero se sugieren los conceptos pendientes de refuerzo; después, los repasos por antigüedad. Lita puede elegir otro tema para evitar repetir preguntas.')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:/Más adelante/}));
@@ -118,7 +118,7 @@ test('each group expands independently beyond five topics without extra evidence
  loadHabitChallengeHistory.mockResolvedValue([]);
  loadHabitReviewEvidence.mockResolvedValue([...due,...future]);
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
- open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ await open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  await screen.findByText('Tema pendiente 0');
  expect(screen.queryByText('Tema pendiente 5')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Ver todos los repasos pendientes'}));
@@ -131,4 +131,30 @@ test('each group expands independently beyond five topics without extra evidence
  expect(screen.queryByText('Tema pendiente 5')).not.toBeInTheDocument();
  expect(screen.getByText('Tema futuro 5')).toBeInTheDocument();
  expect(loadHabitReviewEvidence).toHaveBeenCalledTimes(1);
+});
+
+test('completion revision refreshes assessment, practice and open review queue without duplicating saved evidence',async()=>{
+ const completed={...savedReview,question:'¿Cómo aplicar Redis?'};
+ const award={habitId:'learn',day:completed.day,frequency:'daily',xp:15,base:10,bonus:5,evaluation:{status:'graded',version:1,rubric:{relevance:1,clarity:1,application:1}}};
+ loadHabitChallengeHistory.mockResolvedValueOnce([]).mockResolvedValueOnce([completed]);
+ loadHabitReviewEvidence.mockResolvedValueOnce([]).mockResolvedValueOnce([completed]);
+ loadHabitEvolution.mockResolvedValueOnce({awards:[]}).mockResolvedValueOnce({awards:[award]});
+ const {rerender}=render(<HabitLearningAnalytics uid="qa" habits={habits} revision={0}/>);
+ await open();select('learn');
+ fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
+ await screen.findByText(/Todavía no hay observaciones de aprendizaje guardadas/);
+ expect(await screen.findByText(/No hay quizzes de conocimientos/)).toBeInTheDocument();
+ expect(await screen.findByRole('region',{name:'Resumen de evaluaciones'})).toHaveTextContent('0 registros válidos');
+ rerender(<HabitLearningAnalytics uid="qa" habits={habits} revision={1}/>);
+ expect(await screen.findByText(completed.question)).toBeInTheDocument();
+ expect(await screen.findByText('Redis')).toBeInTheDocument();
+ const overview=await screen.findByRole('region',{name:'Resumen de evaluaciones'});
+ await waitFor(()=>expect(overview).toHaveTextContent('1 registros válidos'));
+ expect(within(overview).getByText('XP de participación').nextElementSibling).toHaveTextContent(/^10$/);
+ expect(within(overview).getByText('XP de aprendizaje').nextElementSibling).toHaveTextContent(/^5$/);
+ expect(within(overview).getByText('Evaluaciones válidas').nextElementSibling).toHaveTextContent(/^1$/);
+ expect(screen.getByRole('region',{name:'Para repasar'})).toHaveTextContent('Redis');
+ expect(loadHabitChallengeHistory).toHaveBeenCalledTimes(2);
+ expect(loadHabitReviewEvidence).toHaveBeenCalledTimes(2);
+ expect(loadHabitEvolution).toHaveBeenCalledTimes(2);
 });
