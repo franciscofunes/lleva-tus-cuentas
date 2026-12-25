@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {FiBookOpen,FiChevronDown,FiRefreshCw,FiCalendar} from 'react-icons/fi';
-import {loadHabitChallengeHistory,loadHabitReviewEvidence} from '../services/habitChallengeService';
-import {learningEvidence,buildReviewQueue,localReviewDay} from '../utils/habitEvolution';
+import {loadHabitChallengeHistory,loadHabitReviewEvidence,loadHabitEvolution} from '../services/habitChallengeService';
+import {learningEvidence,buildReviewQueue,localReviewDay,assessmentSummary} from '../utils/habitEvolution';
 const action='flex min-h-11 items-center gap-2 text-sm font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-300';
 const muted='text-xs text-slate-600 dark:text-slate-300';
 const dateLabel=day=>new Date(day+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short',year:'numeric'});
@@ -71,6 +71,22 @@ function ReviewQueue({uid,habitId,revision}){
   </section>}
  </div>;
 }
+function AssessmentOverview({uid,revision}){
+ const [state,setState]=useState({loading:true}),[retry,setRetry]=useState(0);
+ useEffect(()=>{
+  let active=true;const controller=new AbortController();setState({loading:true});
+  Promise.resolve().then(()=>loadHabitEvolution(uid,true,controller.signal)).then(data=>{if(active)setState({summary:assessmentSummary(data.awards)});},()=>{if(active)setState({error:true});});
+  return()=>{active=false;controller.abort();};
+ },[uid,revision,retry]);
+ if(state.loading)return <p role="status" className={muted}>Cargando evaluaciones…</p>;
+ if(state.error)return <div><p className={muted}>No se pudieron cargar las evaluaciones.</p><button type="button" className={action} onClick={()=>setRetry(n=>n+1)}>Reintentar evaluaciones</button></div>;
+ const s=state.summary;
+ return <section aria-label="Resumen de evaluaciones" className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50">
+ <h4 className="text-sm font-semibold">Resumen de evaluaciones</h4><p className={muted}>Últimas 20 recompensas como máximo · {s.count} registros válidos</p>
+ <dl className="grid grid-cols-2 gap-3">{[['XP de participación',s.participation],['XP de aprendizaje',s.learning],['Evaluaciones válidas',s.graded],['Sin calificación',s.ungraded],['Sin datos verificables',s.unknown]].map(([label,value])=><div key={label} className="min-w-0"><dt className={muted}>{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}</dl>
+ {s.averages?<><h5 className="text-sm font-semibold">Promedio de criterios evaluados</h5>{[['relevance','Relevancia'],['clarity','Claridad conceptual'],['application','Aplicación práctica']].map(([key,label])=><div key={key} className="flex justify-between gap-2 text-sm"><span>{label}</span><strong>{s.averages[key].toFixed(1)}/2</strong></div>)}</>:<p className={muted}>Todavía no hay evaluaciones verificables en esta muestra.</p>}
+ <p className={muted}>Muestra reciente, no total histórico ni medida de dominio.</p></section>;
+}
 export default function HabitLearningAnalytics({uid,habits=[],revision=0,open:controlledOpen,onToggle}){
  const [localOpen,setLocalOpen]=useState(false),[selected,setSelected]=useState('');
  const open=controlledOpen??localOpen;
@@ -81,6 +97,7 @@ export default function HabitLearningAnalytics({uid,habits=[],revision=0,open:co
   <button type="button" aria-expanded={open} onClick={toggle} className={action+' w-full justify-between text-left'}><span className="flex items-center gap-2"><FiBookOpen className="shrink-0" aria-hidden="true"/> Mi aprendizaje</span><FiChevronDown className={open?'rotate-180':''} aria-hidden="true"/></button>
   {open&&<section aria-label="Mi aprendizaje" className="space-y-3 pb-2">
    <p className={muted}>Tus respuestas y repasos guardados. No se envían datos a la inteligencia artificial.</p>
+   <AssessmentOverview key={uid} uid={uid} revision={revision}/>
    {!available.length?<p className={muted}>Creá un hábito para empezar.</p>:<><label className="block text-sm font-medium">Elegí un hábito<select className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 sm:text-sm dark:border-slate-600 dark:bg-slate-800" value={habitId} onChange={e=>setSelected(e.target.value)}><option value="">Seleccionar hábito</option>{available.map(h=><option key={h.id} value={h.id}>{h.title}</option>)}</select></label>{habitId&&<React.Fragment key={uid+':'+habitId}><ReviewQueue uid={uid} habitId={habitId} revision={revision}/><Evidence uid={uid} habitId={habitId} revision={revision}/></React.Fragment>}</>}
   </section>}
  </div>;
