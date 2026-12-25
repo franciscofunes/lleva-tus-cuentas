@@ -1,3 +1,4 @@
+import parityCases from './habitReviewParity.json';
 import {evolutionProgress,validChallengeAward,evolutionLevels,learningEvidence,buildReviewQueue,localReviewDay} from './habitEvolution';
 test('level boundaries, progress and achievements',()=>{
  expect(evolutionProgress({xp:49}).level.name).toBe('Semilla');
@@ -50,4 +51,9 @@ test('invalid, future, sensitive, unrelated or ungrounded observations are ignor
 test('future reinforcement does not outrank due retrieval; future reviews remain chronological',()=>{
  const rows=[observed('2026-12-01','Redis'),observed('2026-12-12','Cache','partial'),observed('2026-12-11','TTL')];
  expect(buildReviewQueue(rows,'a','2026-12-12').map(x=>x.key)).toEqual(['redis','cache','ttl']);
+});
+
+test.each(parityCases)('shared scheduling policy: $name',({today,observations,expected})=>{
+ const rows=observations.map(([concept,day,status])=>observed(day,concept,status));
+ expect(buildReviewQueue(rows,'a',today).find(item=>item.due)?.concept??null).toBe(expected);
 });
