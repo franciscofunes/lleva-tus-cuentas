@@ -76,3 +76,14 @@ export function assessmentSummary(rows){
  if(s.graded)s.averages=Object.fromEntries(keys.map((k,i)=>[k,totals[i]/s.graded]));
  return s;
 }
+
+/** Dated observations, not a mastery estimate. Keep the global receipt window. */
+export function habitAssessmentTrend(rows,habitId){
+ if(typeof habitId!=='string'||!habitId)return [];
+ const days=new Map();
+ for(const row of (Array.isArray(rows)?rows:[]).slice(0,20)){
+  if(row?.habitId!==habitId||!reviewDay(row.day))continue;
+  const group=days.get(row.day)||[];group.push(row);days.set(row.day,group);
+ }
+ return Array.from(days,([day,group])=>({day,...assessmentSummary(group)})).filter(row=>row.count>0).sort((a,b)=>a.day.localeCompare(b.day));
+}
