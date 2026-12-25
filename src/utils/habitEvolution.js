@@ -87,3 +87,14 @@ export function habitAssessmentTrend(rows,habitId){
  }
  return Array.from(days,([day,group])=>({day,...assessmentSummary(group)})).filter(row=>row.count>0).sort((a,b)=>a.day.localeCompare(b.day));
 }
+
+/** Owner-scoped, bounded view of answered history, including non-graded modes. */
+export function habitPracticeSummary(rows,habitId){
+ const counts={auto:0,quiz:0,reflection:0,action:0,unknown:0},seen=new Set();
+ const answered=(Array.isArray(rows)?rows:[]).slice(0,12).filter(row=>{
+  if(!row||row.habitId!==habitId||!reviewDay(row.day)||typeof row.question!=='string'||!row.question.trim()||typeof row.answer!=='string'||!row.answer.trim()||typeof row.feedback!=='string'||!row.feedback.trim())return false;
+  const key=row.id||JSON.stringify([row.day,row.frequency,row.period]);if(seen.has(key))return false;seen.add(key);return true;
+ });
+ for(const row of answered){const mode=['auto','quiz','reflection','action'].includes(row.mode)?row.mode:'unknown';counts[mode]++;}
+ return {answered:answered.length,counts,other:answered.filter(row=>row.mode!=='quiz').sort((a,b)=>b.day.localeCompare(a.day))};
+}
