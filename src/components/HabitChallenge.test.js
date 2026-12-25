@@ -179,3 +179,80 @@ test('draft survives modal reopen and clears after confirmed feedback',async()=>
  view();expect(await open()).toHaveValue('Mi borrador');expect(requestHabitChallenge).toHaveBeenCalledTimes(2);
  fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));await screen.findByText('Guardado');expect(sessionStorage.length).toBe(0);
 });
+
+test('lost evaluation response preserves draft; explicit retry and reopen render the saved award without celebrating twice',async()=>{
+ const draft='Redis guarda claves en memoria';
+ const savedQuestion={...question,mode:'quiz',period:day,learningObjective:'explore'};
+ const savedResult={...savedQuestion,answer:draft,feedback:'Explicá cuándo invalidar la caché.',award:{xp:18,base:10,bonus:8},evaluation:{status:'graded',version:1,rubric:{relevance:2,clarity:1,application:2},evidence:{relevance:'Redis guarda claves',application:'cita inventada'}},newlyAwarded:false};
+ let rejectEvaluation;
+ requestHabitChallenge.mockResolvedValueOnce(savedQuestion)
+  .mockImplementationOnce(()=>new Promise((resolve,reject)=>{rejectEvaluation=reject;}))
+  .mockResolvedValueOnce(savedResult).mockResolvedValueOnce(savedResult);
+ loadHabitChallengePreference.mockResolvedValue({mode:'quiz',frequency:'daily'});
+ const onReward=jest.fn();
+ const mount=()=>render(<HabitChallenge uid="qa" habit={habit} day={day} completed onClose={jest.fn()} onReward={onReward} field="" primary="" secondary=""/>);
+ const open=async()=>{
+  fireEvent.click(screen.getByRole('checkbox'));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());
+  fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
+ };
+ const first=mount();await open();
+ const input=await screen.findByLabelText('Tu respuesta');
+ expect(screen.getByRole('region',{name:'Objetivo sugerido'})).toHaveTextContent('Explorar una idea nueva o relacionada.');
+ fireEvent.change(input,{target:{value:draft}});
+ fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));
+ const pending=screen.getByRole('button',{name:'Preparando devolución…'});
+ expect(pending).toBeDisabled();expect(input).toBeDisabled();
+ fireEvent.click(pending);
+ expect(requestHabitChallenge).toHaveBeenCalledTimes(2);
+ expect(onReward).not.toHaveBeenCalled();
+ rejectEvaluation(new Error('Conexión interrumpida'));
+ await screen.findByRole('alert');
+ expect(input).toHaveValue(draft);
+ expect(sessionStorage.length).toBe(1);
+ expect(requestHabitChallenge).toHaveBeenCalledTimes(2);
+ fireEvent.click(screen.getByRole('button',{name:'Reintentar devolución'}));
+ await screen.findByText(savedResult.feedback);
+ expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:draft,mode:'quiz',frequency:'daily'}),expect.anything());
+ expect(onReward).toHaveBeenCalledTimes(1);
+ expect(sessionStorage.length).toBe(0);
+ const assertSavedResult=()=>{
+  expect(screen.getByText('Recompensa acreditada')).toBeInTheDocument();
+  expect(screen.getByText('18 XP')).toBeInTheDocument();
+  expect(screen.queryByText('+18 XP')).not.toBeInTheDocument();
+  expect(screen.queryByText('Recompensa obtenida')).not.toBeInTheDocument();
+  expect(screen.getByRole('region',{name:'Evaluación de conocimientos'})).toHaveTextContent('Claridad conceptual');
+  expect(screen.getByText('“Redis guarda claves”')).toBeInTheDocument();
+  expect(screen.queryByText(/cita inventada/)).not.toBeInTheDocument();
+  expect(screen.getByRole('region',{name:'Objetivo sugerido'})).toHaveTextContent('Explorar una idea nueva o relacionada.');
+  expect(screen.queryByLabelText('Tu respuesta')).not.toBeInTheDocument();
+ };
+ assertSavedResult();
+ first.unmount();mount();await open();
+ await screen.findByText(savedResult.feedback);
+ assertSavedResult();
+ expect(onReward).toHaveBeenCalledTimes(1);
+ expect(requestHabitChallenge).toHaveBeenCalledTimes(4);
+ expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'open'}),expect.anything());
+ expect(sessionStorage.length).toBe(0);
+});
+
+test('fallback reflection and invalid assessment show only confirmed participation',async()=>{
+ const fallback={...question,mode:'reflection',learningObjective:'explore'};
+ requestHabitChallenge.mockResolvedValueOnce(fallback).mockResolvedValueOnce({...fallback,answer:'Mi respuesta',feedback:'Registramos tu participación.',award:{xp:10,base:10,bonus:0},newlyAwarded:true,evaluation:{status:'ungraded',version:1}});
+ loadHabitChallengePreference.mockResolvedValue({mode:'quiz',frequency:'daily'});
+ view();fireEvent.click(screen.getByRole('checkbox'));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());
+ fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));
+ const input=await screen.findByLabelText('Tu respuesta');
+ expect(screen.queryByRole('region',{name:'Objetivo sugerido'})).not.toBeInTheDocument();
+ fireEvent.change(input,{target:{value:'Mi respuesta'}});
+ fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));
+ await screen.findByText('Registramos tu participación.');
+ expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',mode:'reflection'}),expect.anything());
+ expect(screen.getByText('+10 XP')).toBeInTheDocument();
+ expect(screen.getByText('10 XP de participación')).toBeInTheDocument();
+ expect(screen.getByText('Participación registrada, sin calificación de conocimientos.')).toBeInTheDocument();
+ expect(screen.queryByText(/XP de aprendizaje/)).not.toBeInTheDocument();
+ expect(screen.queryByRole('region',{name:'Objetivo sugerido'})).not.toBeInTheDocument();
+});
