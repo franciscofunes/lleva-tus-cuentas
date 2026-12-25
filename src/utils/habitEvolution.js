@@ -60,3 +60,19 @@ export function buildReviewQueue(rows,habitId,today){
   return {key:group.key,concept:group.concept,lastDay,confirmedDays,reinforce,intervalDays,dueDay,due:dueDay<=today};
  }).sort((a,b)=>a.dueDay.localeCompare(b.dueDay)||Number(b.reinforce)-Number(a.reinforce)||a.concept.localeCompare(b.concept));
 }
+
+export function assessmentSummary(rows){
+ const seen=new Set(),keys=['relevance','clarity','application'],totals=[0,0,0];
+ const s={count:0,participation:0,learning:0,graded:0,ungraded:0,unknown:0,averages:null};
+ for(const row of (Array.isArray(rows)?rows:[]).slice(0,20)){
+  if(!validChallengeAward(row)||!reviewDay(row.day)||typeof row.habitId!=='string'||!row.habitId)continue;
+  const id=JSON.stringify([row.habitId,row.day]);if(seen.has(id))continue;seen.add(id);
+  s.count++;s.participation+=row.base;s.learning+=row.bonus;
+  const e=row.evaluation,r=e?.rubric;
+  if(e?.status==='graded'&&e.version===1&&r&&keys.every(k=>Number.isInteger(r[k])&&r[k]>=0&&r[k]<=2)&&Math.floor((r.relevance*4+r.clarity*3+r.application*3)/2)===row.bonus){s.graded++;keys.forEach((k,i)=>{totals[i]+=r[k];});}
+  else if(e?.status==='ungraded'&&e.version===1&&row.bonus===0)s.ungraded++;
+  else s.unknown++;
+ }
+ if(s.graded)s.averages=Object.fromEntries(keys.map((k,i)=>[k,totals[i]/s.graded]));
+ return s;
+}
