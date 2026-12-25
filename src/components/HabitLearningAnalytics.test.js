@@ -49,7 +49,7 @@ test('review evidence loads only when opened and shows real saved concept',async
  fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  expect(await screen.findByText('Redis')).toBeInTheDocument();
  expect(screen.getByText(/^Desde /)).toBeInTheDocument();
- expect(screen.getByText('Lita puede retomar estos temas en tu próximo quiz.')).toBeInTheDocument();
+ expect(screen.getByText('Primero se sugieren los conceptos pendientes de refuerzo; después, los repasos por antigüedad. Lita puede elegir otro tema para evitar repetir preguntas.')).toBeInTheDocument();
  expect(screen.getByText('Refuerzo sugerido')).toBeInTheDocument();
  expect(loadHabitReviewEvidence).toHaveBeenCalledWith('qa','learn',expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
 });
@@ -106,7 +106,7 @@ test('future-only evidence gives an explicit no-due state without hiding schedul
  render(<HabitLearningAnalytics uid="qa" habits={habits}/>);
  open();select('learn');fireEvent.click(screen.getByRole('button',{name:'Próximos repasos'}));
  expect(await screen.findByText('No hay repasos sugeridos para hoy.')).toBeInTheDocument();
- expect(screen.queryByText('Lita puede retomar estos temas en tu próximo quiz.')).not.toBeInTheDocument();
+ expect(screen.queryByText('Primero se sugieren los conceptos pendientes de refuerzo; después, los repasos por antigüedad. Lita puede elegir otro tema para evitar repetir preguntas.')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:/Más adelante/}));
  expect(screen.getByText('SQL')).toBeInTheDocument();
 });

@@ -1,3 +1,4 @@
+import parityCases from './habitReviewParity.json';
 import {evolutionProgress,validChallengeAward,evolutionLevels,learningEvidence,buildReviewQueue,localReviewDay} from './habitEvolution';
 test('level boundaries, progress and achievements',()=>{
  expect(evolutionProgress({xp:49}).level.name).toBe('Semilla');
@@ -26,10 +27,10 @@ const observed=(day,concept='Redis',status='demonstrated',patch={})=>{
  const answer=concept+' permite guardar claves en memoria';
  return {habitId:'a',mode:'quiz',day,period:day,frequency:'daily',title:'Programación',question:'Explicá el concepto',answer,feedback:'Devolución',knowledgeDay:day,knowledgeObservation:JSON.stringify({concept,quote:answer,status}),...patch};
 };
-test('review queue respects calendar intervals and prioritizes oldest due concepts',()=>{
+test('review queue respects calendar intervals and prioritizes due reinforcement before routine recall',()=>{
  const rows=[observed('2026-11-30','Redis'),observed('2026-12-11','Cache','partial'),observed('2026-12-10','TTL'),observed('2026-12-01','Índice'),observed('2026-12-05','Indice')];
  const result=buildReviewQueue(rows,'a','2026-12-12');
- expect(result.map(x=>[x.key,x.dueDay,x.due])).toEqual([['redis','2026-12-03',true],['cache','2026-12-12',true],['indice','2026-12-12',true],['ttl','2026-12-13',false]]);
+ expect(result.map(x=>[x.key,x.dueDay,x.due])).toEqual([['cache','2026-12-12',true],['redis','2026-12-03',true],['indice','2026-12-12',true],['ttl','2026-12-13',false]]);
  expect(result[2].confirmedDays).toBe(2);
  expect(localReviewDay(new Date(2026,11,12,23))).toBe('2026-12-12');
 });
@@ -45,4 +46,14 @@ test('invalid, future, sensitive, unrelated or ungrounded observations are ignor
  expect(buildReviewQueue(rows,'a','2026-12-12')).toEqual([]);
  expect(buildReviewQueue([row],'a','invalid')).toEqual([]);
  expect(buildReviewQueue([row],'a','2026-12-01')[0].due).toBe(false);
+});
+
+test('future reinforcement does not outrank due retrieval; future reviews remain chronological',()=>{
+ const rows=[observed('2026-12-01','Redis'),observed('2026-12-12','Cache','partial'),observed('2026-12-11','TTL')];
+ expect(buildReviewQueue(rows,'a','2026-12-12').map(x=>x.key)).toEqual(['redis','cache','ttl']);
+});
+
+test.each(parityCases)('shared scheduling policy: $name',({today,observations,expected})=>{
+ const rows=observations.map(([concept,day,status])=>observed(day,concept,status));
+ expect(buildReviewQueue(rows,'a',today).find(item=>item.due)?.concept??null).toBe(expected);
 });

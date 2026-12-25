@@ -24,7 +24,7 @@ test('explicit consent, generation and model feedback, without automatic calls',
  await screen.findByText('Buen ejemplo. Probá explicarlo.');
  expect(screen.getByText('+15 XP')).toBeInTheDocument();
  expect(screen.getByText('Recompensa obtenida')).toBeInTheDocument();
- expect(screen.getByRole('heading',{name:'Devolución de Lita'})).toHaveFocus();
+ await waitFor(()=>expect(screen.getByRole('heading',{name:'Devolución de Lita'})).toHaveFocus());
  expect(screen.queryByLabelText('Tu respuesta')).not.toBeInTheDocument();
  expect(screen.queryByText(question.question)).not.toBeInTheDocument();
  const disclosure=screen.getByRole('button',{name:'Pregunta y respuesta'});

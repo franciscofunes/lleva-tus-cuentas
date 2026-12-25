@@ -58,7 +58,7 @@ export function buildReviewQueue(rows,habitId,today){
   const date=new Date(lastDay+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+intervalDays);
   const dueDay=date.toISOString().slice(0,10);
   return {key:group.key,concept:group.concept,lastDay,confirmedDays,reinforce,intervalDays,dueDay,due:dueDay<=today};
- }).sort((a,b)=>a.dueDay.localeCompare(b.dueDay)||Number(b.reinforce)-Number(a.reinforce)||a.concept.localeCompare(b.concept));
+ }).sort((a,b)=>Number(b.due)-Number(a.due)||(a.due&&b.due?Number(b.reinforce)-Number(a.reinforce):0)||a.dueDay.localeCompare(b.dueDay)||Number(b.reinforce)-Number(a.reinforce)||a.concept.localeCompare(b.concept));
 }
 
 export function assessmentSummary(rows){
