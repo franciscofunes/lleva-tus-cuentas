@@ -11,7 +11,7 @@ export async function requestHabitChallenge(uid,payload,signal){
  current(uid);
  if(signal.aborted)throw new DOMException('Cancelado','AbortError');
  if(!response.ok||!data.challenge)throw Error(data.error||'Lita no está disponible. Tu hábito sigue completado.');
- return data.challenge;
+ return {...data.challenge,evaluation:data.evaluation??data.challenge.evaluation};
 }
 export async function loadHabitChallengeHistory(uid,habitId){
  current(uid);
