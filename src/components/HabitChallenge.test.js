@@ -7,7 +7,7 @@ jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.f
 const habit={id:'learn',title:'Aprender algo nuevo'},day='2026-12-06';
 const question={question:'¿Qué aprendiste?',answer:'',feedback:'',mode:'auto',frequency:'daily'};
 beforeEach(()=>{
- localStorage.clear();requestHabitChallenge.mockReset();loadHabitChallengeHistory.mockReset();
+ localStorage.clear();sessionStorage.clear();requestHabitChallenge.mockReset();loadHabitChallengeHistory.mockReset();
  // CRA resets mocks before each test, including implementations in jest.mock factories.
  loadHabitChallengePreference.mockResolvedValue({mode:'auto',frequency:'daily'});
  saveHabitChallengePreference.mockImplementation(async(uid,id,pref)=>pref);
@@ -170,4 +170,12 @@ test('completed feedback uses a single finish action and preserves the entire re
  fireEvent.click(screen.getByRole('button',{name:'Listo'}));
  expect(onClose).toHaveBeenCalledTimes(1);
  expect(requestHabitChallenge).toHaveBeenCalledTimes(1);
+});
+
+test('draft survives modal reopen and clears after confirmed feedback',async()=>{
+ requestHabitChallenge.mockResolvedValueOnce(question).mockResolvedValueOnce(question).mockResolvedValueOnce({...question,answer:'Mi borrador',feedback:'Guardado',award:null});
+ const open=async()=>{fireEvent.click(screen.getByRole('checkbox'));await waitFor(()=>expect(screen.getByRole('button',{name:'Abrir desafío'})).toBeEnabled());fireEvent.click(screen.getByRole('button',{name:'Abrir desafío'}));return screen.findByLabelText('Tu respuesta');};
+ const first=view();fireEvent.change(await open(),{target:{value:'Mi borrador'}});first.unmount();
+ view();expect(await open()).toHaveValue('Mi borrador');expect(requestHabitChallenge).toHaveBeenCalledTimes(2);
+ fireEvent.click(screen.getByRole('button',{name:'Recibir devolución'}));await screen.findByText('Guardado');expect(sessionStorage.length).toBe(0);
 });
