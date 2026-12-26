@@ -1,5 +1,5 @@
 import parityCases from './habitReviewParity.json';
-import {evolutionProgress,validChallengeAward,evolutionLevels,learningEvidence,buildReviewQueue,localReviewDay} from './habitEvolution';
+import {assessmentSummary,evolutionProgress,validChallengeAward,evolutionLevels,learningEvidence,buildReviewQueue,localReviewDay} from './habitEvolution';
 test('level boundaries, progress and achievements',()=>{
  expect(evolutionProgress({xp:49}).level.name).toBe('Semilla');
  expect(evolutionProgress({xp:50}).level.name).toBe('Exploración');
@@ -56,4 +56,10 @@ test('future reinforcement does not outrank due retrieval; future reviews remain
 test.each(parityCases)('shared scheduling policy: $name',({today,observations,expected})=>{
  const rows=observations.map(([concept,day,status])=>observed(day,concept,status));
  expect(buildReviewQueue(rows,'a',today).find(item=>item.due)?.concept??null).toBe(expected);
+});
+
+test('assessment bonuses stay separated without guessing legacy kinds',()=>{
+ const row={habitId:'a',day:'2026-12-06',xp:20,base:10,bonus:10,evaluation:{status:'graded',version:1,rubric:{relevance:2,clarity:2,application:2}}};
+ const s=assessmentSummary([{...row,assessmentKind:'knowledge'},{...row,habitId:'b',assessmentKind:'response_quality'},{...row,habitId:'c'}]);
+ expect(s).toMatchObject({participation:30,learning:10,quality:10,unclassified:10,graded:3});
 });
