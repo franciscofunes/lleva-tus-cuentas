@@ -74,7 +74,7 @@ export function CreatureVisual({form,paused,floating,mood}){
 
 // Keep a single portal target and renderer mounted while moving between dock and body.
 const HOLD_MS=2000, MOVE_TOLERANCE=10, TAP_MS=350, EDGE=12, NAV_CLEARANCE=88;
-const control='min-h-11 w-full rounded-lg px-2 text-xs font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-200';
+const control='min-h-[44px] w-full rounded-lg px-2 text-xs font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-200';
 
 export function clampNubyPosition(position, size, viewport){
  const left=viewport.left+EDGE,top=viewport.top+EDGE;
@@ -129,7 +129,7 @@ export default function HabitCreature({progress,uid}){
   if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
   gesture.current=null;setHolding(false);setDragging(false);clearTarget();
  },[clearTarget]);
- const launchOrigin=useRef(null);
+ const launchOrigin=useRef(null),suppressHoldClick=useRef(false);
  const release=()=>{
   const rect=portal.firstElementChild.getBoundingClientRect(),v=viewport();
   launchOrigin.current={x:rect.left,y:rect.top};
@@ -209,6 +209,16 @@ export default function HabitCreature({progress,uid}){
   const key=e=>{
    if(e.key==='Escape'&&gesture.current)abort();
   };
+  // Reparenting during a held touch can retarget its native click to the dock
+  // (or another control). Suppress only that gesture's click, never a new
+  // pointer gesture or a keyboard/assistive-technology activation.
+  const newPointer=()=>{suppressHoldClick.current=false;};
+  const click=e=>{
+   if(!suppressHoldClick.current||e.detail===0)return;
+   suppressHoldClick.current=false;e.preventDefault();e.stopImmediatePropagation();
+  };
+  window.addEventListener('pointerdown',newPointer,true);
+  window.addEventListener('click',click,true);
   window.addEventListener('pointermove',move,{passive:false});
   window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',finish);
   window.addEventListener('blur',abort);window.addEventListener('keydown',key);
@@ -216,6 +226,7 @@ export default function HabitCreature({progress,uid}){
   return()=>{
    if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
    gesture.current=null;hovered.current?.removeAttribute('data-nuby-hover');clearTimeout(reactionTimer.current);
+   window.removeEventListener('pointerdown',newPointer,true);window.removeEventListener('click',click,true);
    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',finish);window.removeEventListener('pointercancel',finish);
    window.removeEventListener('blur',abort);window.removeEventListener('keydown',key);document.removeEventListener('visibilitychange',abort);
   };
@@ -230,7 +241,7 @@ export default function HabitCreature({progress,uid}){
    setHolding(true);
    g.timer=setTimeout(()=>{
     if(gesture.current!==g)return;
-    g.timer=null;g.dragging=false;g.held=true;lastTap.current=null;setHolding(false);setDragging(false);
+    g.timer=null;g.dragging=false;g.held=true;suppressHoldClick.current=true;lastTap.current=null;setHolding(false);setDragging(false);
     release();
    },HOLD_MS);
   }
@@ -269,6 +280,7 @@ export default function HabitCreature({progress,uid}){
   {comicOpen&&<NubyComic key={uid} uid={uid} progress={progress} form={form} renderCreature={mood=> <CreatureVisual form={form} floating paused={false} mood={mood}/>} onClose={()=>setComicOpen(false)}/>}
  </div>;
 }
+
 
 
 
