@@ -1,0 +1,56 @@
+name: Nuby browser checks
+on:
+  pull_request:
+    paths:
+      - 'src/components/HabitCreature*'
+      - 'src/components/NubyComic*'
+      - 'src/utils/habitCreature*'
+      - 'src/utils/habitEvolution*'
+      - 'src/services/nubyReflectionService.js'
+      - 'src/index.css'
+      - 'tailwind.config.js'
+      - 'e2e/nuby*'
+      - 'e2e/nuby-fixture/**'
+      - 'scripts/qa/nuby-fixture.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/nuby-browser.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/HabitCreature*'
+      - 'src/components/NubyComic*'
+      - 'src/utils/habitCreature*'
+      - 'src/utils/habitEvolution*'
+      - 'src/services/nubyReflectionService.js'
+      - 'src/index.css'
+      - 'tailwind.config.js'
+      - 'e2e/nuby*'
+      - 'e2e/nuby-fixture/**'
+      - 'scripts/qa/nuby-fixture.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/nuby-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked app dependencies (no lifecycle scripts)
+        run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
+      - name: Install pinned Playwright in a separate tooling directory
+        run: |
+          npm install --prefix "$RUNNER_TEMP/nuby-browser" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/nuby-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Browser regressions (synthetic loopback only)
+        env:
+          NODE_PATH: ${{ runner.temp }}/nuby-browser/node_modules
+        run: node --test e2e/nuby.synthetic.test.cjs

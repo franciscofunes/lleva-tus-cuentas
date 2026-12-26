@@ -1,0 +1,201 @@
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {startNubyFixture}=require('../scripts/qa/nuby-fixture.cjs');
+let server,browser;
+before(async()=>{
+ server=await startNubyFixture();
+ browser=await chromium.launch({headless:true,...(process.env.NUBY_CHROMIUM_PATH?{executablePath:process.env.NUBY_CHROMIUM_PATH}:{}),args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+});
+after(async()=>{try{await browser?.close();}finally{await server?.close();}});
+const response=(share=false)=>({source:'ai',mood:'curious',bubbles:['Una pausa también es avanzar.','¿Qué descubriste hoy?'],context:share?{status:'verified',progress:{xp:9999,completed:999}}:{status:'not_shared'}});
+const visible=locator=>locator.waitFor({state:'visible',timeout:15000});
+const absent=locator=>locator.waitFor({state:'detached',timeout:10000});
+const waitFor=async(fn,timeout=10000)=>{const deadline=Date.now()+timeout;while(Date.now()<deadline){if(await fn())return;await new Promise(r=>setTimeout(r,50));}assert.fail('Timed out waiting for browser condition');};
+async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMotion='reduce',webgl=true}={}){
+ const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,reducedMotion,serviceWorkers:'block'});
+ const page=await context.newPage();
+ const state={calls:[],settled:0,blocked:[],errors:[],reply:async body=>({status:200,body:response(body.shareProgress)})};
+ page.on('pageerror',e=>state.errors.push(e.message));
+ // Record attempts, allow only three fixture assets and intercept the single AI endpoint.
+ await context.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.origin===server.origin&&req.method()==='GET'&&['/','/fixture.js','/fixture.css'].includes(url.pathname)){await route.continue();return;}
+  if(url.origin===server.origin&&req.method()==='POST'&&url.pathname==='/api/ltc/nuby-reflection'){
+   const body=req.postDataJSON();
+   state.calls.push({body,auth:req.headers().authorization});
+   const reply=await state.reply(body);
+   try{await route.fulfill({status:reply.status,contentType:'application/json',body:JSON.stringify(reply.body)});}catch(e){if(!page.isClosed()&&!/cancel|abort|invalid interception|closed/i.test(e.message))state.errors.push(e.message);}finally{state.settled++;}
+   return;
+  }
+  // Chromium may request an implicit local favicon; no external network or writes.
+  if(url.origin===server.origin&&url.pathname==='/favicon.ico'&&req.method()==='GET'){await route.fulfill({status:204,body:''});return;}
+  state.blocked.push(req.method()+' '+url.origin+url.pathname);await route.abort();
+ });
+ t.after(async()=>{await context.close();assert.deepEqual(state.blocked,[],'Unexpected network attempt');assert.deepEqual(state.errors,[],'Uncaught browser errors');});
+ await page.goto(server.origin+'/?theme='+theme+'&webgl='+(webgl?'on':'off'));
+ await visible(page.getByRole('button',{name:'Reflexionar'}));
+ return {page,context,state,dialog:page.getByRole('dialog',{name:'Universo de Nuby'})};
+}
+async function assertPrivacy(page,state){
+ assert.equal(await page.getByTestId('fixture-xp').textContent(),'343 XP');
+ assert.equal(await page.getByTestId('fixture-completed').textContent(),'34 desafíos');
+ assert.deepEqual(await page.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,databases:(await indexedDB.databases()).length})),{local:0,session:0,databases:0});
+ for(const call of state.calls){
+  assert.equal(call.auth,'Bearer synthetic-nuby-token');
+  assert.deepEqual(Object.keys(call.body).sort(),['consent','messages','shareProgress','topic']);
+  assert.equal(call.body.consent,true);
+  assert.ok(call.body.messages.length<=7);
+  assert.ok(call.body.messages.reduce((sum,m)=>sum+m.content.length,0)<=6000);
+  assert.ok(Buffer.byteLength(JSON.stringify(call.body),'utf8')<=10000);
+ }
+}
+async function openAi(page,dialog){
+ await page.getByRole('button',{name:'Reflexionar'}).click();
+ await visible(dialog);
+ await dialog.getByRole('button',{name:'Conversar con IA'}).click();
+ assert.equal(await dialog.getByRole('checkbox').isChecked(),false);
+ await dialog.getByRole('button',{name:'Acepto conversar con IA'}).click();
+}
+async function send(dialog,text){
+ await dialog.getByLabel('Tu mensaje').fill(text);
+ await dialog.getByRole('button',{name:'Enviar',exact:true}).click();
+}
+
+for(const theme of ['light','dark'])for(const width of [360,390,1440]){
+ test('layout, keyboard focus and local privacy '+theme+' '+width+'px',{timeout:30000},async t=>{
+  const {page,dialog,state}=await fixture(t,{width,theme,touch:width<500,webgl:false});
+  const trigger=page.getByRole('button',{name:'Reflexionar'});
+  await trigger.focus();await page.keyboard.press('Enter');await visible(dialog);
+  assert.equal(await dialog.evaluate(el=>el.matches(':modal')),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Salir');
+  assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  for(const button of await dialog.getByRole('button').all()){
+   const rect=await button.boundingBox();assert.ok(rect.width>=44&&rect.height>=44,'44px action target: '+await button.textContent());
+  }
+  await dialog.getByRole('button',{name:'Mis metas'}).click();await dialog.getByRole('button',{name:'Otra pregunta'}).click();
+  assert.equal(state.calls.length,0);
+  // Native top layer keeps background out of the keyboard tab cycle.
+  for(let i=0;i<8;i++){await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.querySelector('dialog').contains(document.activeElement)||document.activeElement===document.body),true);}
+  await page.keyboard.press('Escape');await absent(dialog);
+  assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
+  await assertPrivacy(page,state);
+ });
+}
+
+test('native touch hold, launch, drag, docking and double tap',{timeout:45000},async t=>{
+ const {page,context,dialog,state}=await fixture(t,{webgl:false});
+ const handle=page.locator('.ltc-nuby-handle');
+ assert.equal(await handle.evaluate(el=>getComputedStyle(el).touchAction),'none');
+ assert.equal(await handle.evaluate(el=>getComputedStyle(el).webkitTapHighlightColor),'rgba(0, 0, 0, 0)');
+ const cdp=await context.newCDPSession(page);
+ const point=async loc=>{const b=await loc.boundingBox();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};};
+ const touch=(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{...p,id:1}]:[]});
+ await touch('touchStart',await point(handle));await page.waitForTimeout(700);await touch('touchEnd');
+ assert.equal(await page.getByRole('region',{name:'Nuby flotante'}).count(),0);
+ await page.waitForTimeout(400);
+ await touch('touchStart',await point(handle));await page.waitForTimeout(2150);
+ const floating=page.getByRole('region',{name:'Nuby flotante'});await visible(floating);await touch('touchEnd');
+ const launch=await floating.boundingBox(),nav=await page.getByRole('navigation',{name:'Navegación sintética'}).boundingBox();
+ assert.ok(Math.abs(launch.x-12)<=2&&launch.y>400&&launch.y+launch.height<=nav.y);
+ await touch('touchStart',await point(handle));
+ await touch('touchMove',{x:260,y:300});await touch('touchEnd');
+ const moved=await floating.boundingBox();assert.ok(moved.x>launch.x&&moved.y<launch.y);
+ await touch('touchStart',await point(handle));await touch('touchMove',await point(page.locator('[data-nuby-target="dock"]')));await touch('touchEnd');
+ await absent(floating);
+ const p=await point(handle);await page.touchscreen.tap(p.x,p.y);await page.touchscreen.tap(p.x,p.y);
+ await visible(dialog);await dialog.getByRole('button',{name:'Salir'}).click();await absent(dialog);
+ assert.equal(await page.getByTestId('fixture-clicks').textContent(),'0');
+ assert.equal(state.calls.length,0);await assertPrivacy(page,state);
+});
+
+test('AI consent, bounded continuity, resized viewport, privacy, opt-out and no XP mutation',{timeout:45000},async t=>{
+ const {page,dialog,state}=await fixture(t,{webgl:false,height:844});
+ await openAi(page,dialog);assert.equal(state.calls.length,0);
+ // Resize approximates keyboard-reduced viewport; not a real Android IME.
+ await page.setViewportSize({width:390,height:470});
+ const input=dialog.getByLabel('Tu mensaje');await input.fill('Reflexión sintética uno.');
+ await input.scrollIntoViewIfNeeded();
+ assert.equal(await input.evaluate(el=>el.getBoundingClientRect().bottom<=window.innerHeight+1),true);
+ await dialog.getByRole('button',{name:'Enviar',exact:true}).click();
+ await visible(dialog.getByText('Una pausa también es avanzar.'));
+ assert.equal(state.calls.length,1);assert.equal(state.calls[0].body.shareProgress,false);
+ assert.equal(await dialog.locator('[data-nuby-mood]').getAttribute('data-nuby-mood'),'curious');
+ // Switch replies to unique text to avoid ambiguous locators.
+ state.reply=async()=>({status:200,body:{...response(),bubbles:['Segunda viñeta sintética']}});
+ await send(dialog,'Segundo turno');await visible(dialog.getByText('Segunda viñeta sintética'));
+ assert.deepEqual(state.calls[1].body.messages.map(m=>m.role),['user','assistant','user']);
+ await dialog.getByRole('checkbox').check();assert.equal(await dialog.getByText('Segunda viñeta sintética').count(),0);
+ state.reply=async()=>({status:200,body:response(true)});
+ await send(dialog,'Con progreso');await visible(dialog.getByText('Progreso verificado compartido.'));
+ assert.equal(state.calls[2].body.shareProgress,true);assert.equal(state.calls[2].body.messages.length,1);
+ await assertPrivacy(page,state);assert.equal(await dialog.getByText('343 XP',{exact:true}).count(),1);
+ await dialog.getByRole('button',{name:'Volver sin IA'}).click();assert.equal(await dialog.getByText('Con progreso',{exact:true}).count(),0);
+ await dialog.getByRole('button',{name:'Salir'}).click();await absent(dialog);
+ await openAi(page,dialog);assert.equal(await dialog.getByLabel('Tu mensaje').inputValue(),'');
+ assert.equal(await dialog.getByRole('checkbox').isChecked(),false);assert.equal(state.calls.length,3);
+ await assertPrivacy(page,state);
+});
+
+test('provider failure, retry, cancel, account switch and stale response isolation',{timeout:45000},async t=>{
+ const {page,dialog,state}=await fixture(t,{webgl:false});
+ await openAi(page,dialog);
+ state.reply=async()=>({status:503,body:{source:'unavailable'}});
+ await send(dialog,'Borrador sintético');await visible(dialog.getByRole('alert'));
+ assert.equal(await dialog.getByLabel('Tu mensaje').inputValue(),'Borrador sintético');
+ let release;
+ state.reply=()=>new Promise(resolve=>{release=resolve;});
+ await dialog.getByRole('button',{name:'Reintentar'}).click();
+ await waitFor(()=>state.calls.length===2&&!!release);
+ assert.deepEqual(state.calls[0].body,state.calls[1].body);
+ await dialog.getByRole('button',{name:'Cancelar respuesta'}).click();
+ release({status:200,body:response()});
+ await waitFor(()=>state.settled>=2);
+ assert.equal(state.calls.length,2,'Cancel must not submit the form again');
+ assert.equal(await dialog.getByLabel('Tu mensaje').inputValue(),'Borrador sintético');
+ assert.equal(await dialog.getByText('Una pausa también es avanzar.').count(),0);
+ release=null;await dialog.getByRole('button',{name:'Enviar',exact:true}).click();
+ await waitFor(()=>state.calls.length===3&&!!release);
+ await page.evaluate(()=>window.nubyFixture.switchOwner());await absent(dialog);
+ release({status:200,body:response()});
+ await waitFor(()=>state.settled>=3);
+ await openAi(page,dialog);
+ assert.equal(await dialog.getByLabel('Tu mensaje').inputValue(),'');
+ assert.equal(await dialog.getByText('Una pausa también es avanzar.').count(),0);
+ assert.equal(state.calls.length,3);await assertPrivacy(page,state);
+});
+
+test('real WebGL renderer identity, pause/resume, disposal and reduced motion',{timeout:60000},async t=>{
+ // Instrument the actual WebGL draw calls, not mocked Three.js.
+ const {page,dialog,state}=await fixture(t,{width:1440,touch:false,reducedMotion:'no-preference'});
+ const dock=page.locator('.ltc-nuby-handle canvas');await visible(dock);
+ await dock.evaluate(el=>{window.qaDockCanvas=el;});
+ await page.getByRole('button',{name:'Liberar a Nuby'}).click();
+ assert.equal(await dock.evaluate(el=>el===window.qaDockCanvas),true);
+ await page.getByRole('button',{name:'Volver a colocar a Nuby'}).click();
+ await page.evaluate(()=>{
+  const counts=new WeakMap();
+  window.qaDraws=canvas=>counts.get(canvas)||0;
+  for(const name of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
+   const original=WebGL2RenderingContext.prototype[name];
+   WebGL2RenderingContext.prototype[name]=function(...args){counts.set(this.canvas,(counts.get(this.canvas)||0)+1);return original.apply(this,args);};
+  }
+ });
+ await waitFor(async()=>await dock.evaluate(el=>window.qaDraws(el))>0);
+ await page.getByRole('button',{name:'Reflexionar'}).click();const scene=dialog.locator('canvas');await visible(scene);
+ await waitFor(async()=>await scene.evaluate(el=>window.qaDraws(el))>0);
+ const paused=await dock.evaluate(el=>window.qaDraws(el));
+ await page.waitForTimeout(350);assert.equal(await dock.evaluate(el=>window.qaDraws(el)),paused);
+ await dialog.getByRole('button',{name:'Salir'}).click();await absent(dialog);
+ assert.equal(await dock.evaluate(el=>el===window.qaDockCanvas),true);
+ await waitFor(async()=>await dock.evaluate(el=>window.qaDraws(el))>paused);
+ await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(250);
+ const still=await dock.evaluate(el=>window.qaDraws(el));await page.waitForTimeout(350);
+ assert.equal(await dock.evaluate(el=>window.qaDraws(el)),still);
+ await page.getByRole('button',{name:'Reflexionar'}).click();await visible(dialog);await visible(dialog.locator('canvas'));
+ assert.equal(await dialog.locator('[class*="animate-nuby-drift"]').evaluate(el=>getComputedStyle(el).animationName),'none');
+ await dialog.getByRole('button',{name:'Salir'}).click();await absent(dialog);
+ await page.evaluate(()=>window.nubyFixture.unmount());await absent(dock);
+ assert.equal(await page.locator('canvas').count(),0);assert.equal(state.calls.length,0);
+ await assertPrivacy(page,state);
+});
