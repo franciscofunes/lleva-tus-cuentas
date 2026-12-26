@@ -214,8 +214,12 @@ describe('N3 guided comic',()=>{
    fireEvent.click(screen.getByRole('button',{name:'Reflexionar'}));
    expect(cancelFrame).toHaveBeenCalledWith(42);
    expect(raf).toHaveBeenCalledTimes(scheduled);
-   fireEvent.click(screen.getByRole('button',{name:'Salir'}));
+   await act(async()=>{});
+   expect(createHabitCreatureScene).toHaveBeenCalledTimes(2);
    expect(raf.mock.calls.length).toBeGreaterThan(scheduled);
+   const universeScheduled=raf.mock.calls.length;
+   fireEvent.click(screen.getByRole('button',{name:'Salir'}));
+   expect(raf.mock.calls.length).toBeGreaterThan(universeScheduled);
    expect(createHabitCreatureScene).toHaveBeenCalledTimes(2);
    expect(dispose).toHaveBeenCalledTimes(1);
    unmount();expect(dispose).toHaveBeenCalledTimes(2);
