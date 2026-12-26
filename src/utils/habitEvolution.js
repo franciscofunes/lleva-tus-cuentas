@@ -62,18 +62,18 @@ export function buildReviewQueue(rows,habitId,today){
 }
 
 export function assessmentSummary(rows){
- const seen=new Set(),keys=['relevance','clarity','application'],totals=[0,0,0];
- const s={count:0,participation:0,learning:0,quality:0,unclassified:0,graded:0,ungraded:0,unknown:0,averages:null};
+ const seen=new Set(),keys=['relevance','clarity','application'],groups={knowledge:{count:0,totals:[0,0,0]},response_quality:{count:0,totals:[0,0,0]},unclassified:{count:0,totals:[0,0,0]}};
+ const s={count:0,participation:0,learning:0,quality:0,unclassified:0,graded:0,ungraded:0,unknown:0,byKind:{}};
  for(const row of (Array.isArray(rows)?rows:[]).slice(0,20)){
   if(!validChallengeAward(row)||!reviewDay(row.day)||typeof row.habitId!=='string'||!row.habitId)continue;
   const id=JSON.stringify([row.habitId,row.day]);if(seen.has(id))continue;seen.add(id);
   s.count++;s.participation+=row.base;
   const e=row.evaluation,r=e?.rubric;
-  if(e?.status==='graded'&&e.version===1&&r&&keys.every(k=>Number.isInteger(r[k])&&r[k]>=0&&r[k]<=2)&&Math.floor((r.relevance*4+r.clarity*3+r.application*3)/2)===row.bonus){s.graded++;if(row.assessmentKind==='knowledge')s.learning+=row.bonus;else if(row.assessmentKind==='response_quality')s.quality+=row.bonus;else s.unclassified+=row.bonus;keys.forEach((k,i)=>{totals[i]+=r[k];});}
+  if(e?.status==='graded'&&e.version===1&&r&&keys.every(k=>Number.isInteger(r[k])&&r[k]>=0&&r[k]<=2)&&Math.floor((r.relevance*4+r.clarity*3+r.application*3)/2)===row.bonus){s.graded++;if(row.assessmentKind==='knowledge')s.learning+=row.bonus;else if(row.assessmentKind==='response_quality')s.quality+=row.bonus;else s.unclassified+=row.bonus;const group=groups[row.assessmentKind==='knowledge'||row.assessmentKind==='response_quality'?row.assessmentKind:'unclassified'];group.count++;keys.forEach((k,i)=>{group.totals[i]+=r[k];});}
   else if(e?.status==='ungraded'&&e.version===1&&row.bonus===0)s.ungraded++;
   else {s.unknown++;s.unclassified+=row.bonus;}
  }
- if(s.graded)s.averages=Object.fromEntries(keys.map((k,i)=>[k,totals[i]/s.graded]));
+ for(const [kind,g] of Object.entries(groups))if(g.count)s.byKind[kind]={count:g.count,averages:Object.fromEntries(keys.map((k,i)=>[k,g.totals[i]/g.count]))};
  return s;
 }
 
