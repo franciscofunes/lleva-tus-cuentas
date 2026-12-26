@@ -158,3 +158,25 @@ test('completion revision refreshes assessment, practice and open review queue w
  expect(loadHabitReviewEvidence).toHaveBeenCalledTimes(2);
  expect(loadHabitEvolution).toHaveBeenCalledTimes(2);
 });
+
+test('answered automatic and reflection challenges are counted and readable even with no knowledge quizzes',async()=>{
+ const other={...entry,id:'b',mode:'reflection',question:'¿Cómo fue tu día?'};
+ loadHabitChallengeHistory.mockResolvedValue([{...entry,mode:'auto'},other,{...entry,id:'foreign',habitId:'read'},{...entry,id:'pending',answer:'',feedback:''}]);
+ loadHabitEvolution.mockResolvedValue({awards:[{habitId:'learn',day:entry.day,frequency:'daily',xp:10,base:10,bonus:0,evaluation:{status:'ungraded',version:1}}]});
+ const onPreferences=jest.fn();
+ render(<HabitLearningAnalytics uid="qa" habits={habits} onPreferences={onPreferences}/>);
+ await open();select('learn');
+ const summary=await screen.findByRole('region',{name:'Desafíos respondidos'});
+ expect(within(summary).getByText('2')).toBeInTheDocument();
+ expect(within(summary).getByText('Automático').nextElementSibling).toHaveTextContent('1');
+ expect(within(summary).getByText('Reflexión').nextElementSibling).toHaveTextContent('1');
+ expect(within(summary).getByText(/Tus respuestas sí están guardadas/)).toBeInTheDocument();
+ expect(screen.getByText(/Sin calificación no significa sin responder/)).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Otros desafíos respondidos (2)'}));
+ expect(screen.getByText(other.question)).toBeInTheDocument();
+ expect(screen.getByText(entry.question)).toBeInTheDocument();
+ fireEvent.click(within(summary).getByRole('button',{name:'Configurar desafíos de este hábito'}));
+ expect(onPreferences).toHaveBeenCalledWith('learn');
+ expect(loadHabitChallengeHistory).toHaveBeenCalledTimes(1);
+ expect(loadHabitReviewEvidence).not.toHaveBeenCalled();
+});

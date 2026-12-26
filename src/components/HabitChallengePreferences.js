@@ -19,6 +19,8 @@ function HabitPreferenceFields({uid,habitId}){
  if(!state.pref)return <div><p role="alert" className="text-sm text-red-700 dark:text-red-300">{state.error}</p><button type="button" className="min-h-11 text-sm font-semibold text-violet-700 dark:text-violet-300" onClick={()=>setRetry(n=>n+1)}>Reintentar</button></div>;
  return <div className="space-y-3">
   <label className="block text-sm font-medium">Tipo<select className={field} value={state.pref.mode} disabled={state.saving} onChange={e=>change('mode',e.target.value)}>{modes.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+  {state.pref.mode==='auto'&&<p className="text-xs text-slate-600 dark:text-slate-300">Automático otorga XP de participación. Elegí Conocimientos para evaluar el aprendizaje de temas educativos.</p>}
+  {state.pref.mode==='quiz'&&<p className="text-xs text-slate-600 dark:text-slate-300">En temas educativos no sensibles, podés recibir hasta 10 XP adicionales si la IA devuelve una evaluación válida. No cambia los desafíos guardados.</p>}
   {state.pref.mode!=='off'&&<label className="block text-sm font-medium">Frecuencia<select className={field} value={state.pref.frequency} disabled={state.saving} onChange={e=>change('frequency',e.target.value)}><option value="daily">Diaria</option><option value="weekly">Semanal</option></select></label>}
   {state.error&&<p role="alert" className="text-sm text-red-700 dark:text-red-300">{state.error}</p>}
   <p role="status" className="text-xs text-slate-600 dark:text-slate-300">{state.saving?'Guardando…':state.saved?'Preferencia guardada.':'Se aplica al próximo desafío nuevo y se sincroniza con tu cuenta.'}</p>
