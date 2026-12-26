@@ -63,3 +63,12 @@ test('assessment bonuses stay separated without guessing legacy kinds',()=>{
  const s=assessmentSummary([{...row,assessmentKind:'knowledge'},{...row,habitId:'b',assessmentKind:'response_quality'},{...row,habitId:'c'}]);
  expect(s).toMatchObject({participation:30,learning:10,quality:10,unclassified:10,graded:3});
 });
+
+test('criterion averages never mix knowledge, quality and legacy',()=>{
+ const row={habitId:'a',day:'2026-12-06',xp:20,base:10,bonus:10,evaluation:{status:'graded',version:1,rubric:{relevance:2,clarity:2,application:2}}};
+ const low={...row,habitId:'b',xp:10,bonus:0,evaluation:{status:'graded',version:1,rubric:{relevance:0,clarity:0,application:0}}};
+ const s=assessmentSummary([{...row,assessmentKind:'knowledge'},{...low,assessmentKind:'response_quality'},{...row,habitId:'c'}]);
+ expect(s.byKind.knowledge.averages.clarity).toBe(2);
+ expect(s.byKind.response_quality.averages.clarity).toBe(0);
+ expect(s.byKind.unclassified.count).toBe(1);
+});
