@@ -80,6 +80,10 @@ function ReviewQueue({uid,habitId,revision}){
   </section>}
  </div>;
 }
+function AssessmentGroups({summary}){
+ const groups=[['knowledge','Conocimientos',['Relevancia','Claridad conceptual','Aplicación práctica']],['response_quality','Calidad de respuesta',['Pertinencia','Claridad','Desarrollo y aplicación']],['unclassified','Evaluaciones sin clasificar',null]];
+ return <div className="space-y-3">{groups.map(([kind,label,labels])=>{const g=summary.byKind[kind];if(!g)return null;return <section key={kind} aria-label={label} className="space-y-1"><h5 className="text-sm font-semibold">{label} · {g.count}</h5>{labels?['relevance','clarity','application'].map((key,i)=><div key={key} className="flex justify-between gap-2 text-sm"><span>{labels[i]}</span><strong>{g.averages[key].toFixed(1)}/2</strong></div>):<p className={muted}>Calificaciones históricas sin categoría verificable.</p>}</section>;})}</div>;
+}
 function AssessmentOverview({uid,revision,habitId}){
  const [state,setState]=useState({loading:true}),[retry,setRetry]=useState(0);
  useEffect(()=>{
@@ -94,12 +98,12 @@ function AssessmentOverview({uid,revision,habitId}){
  return <section aria-label="Resumen de evaluaciones" className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-50">
  <h4 className="text-sm font-semibold">Resumen de evaluaciones</h4><p className={muted}>Últimas 20 recompensas como máximo · {s.count} registros válidos</p>
  <dl className="grid grid-cols-2 gap-3">{[['XP de participación',s.participation],['XP de aprendizaje',s.learning],['XP de calidad de respuesta',s.quality],['XP adicionales sin clasificar',s.unclassified],['Evaluaciones válidas',s.graded],['Sin calificación',s.ungraded],['Sin datos verificables',s.unknown]].map(([label,value])=><div key={label} className="min-w-0"><dt className={muted}>{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}</dl>
- {s.averages?<><h5 className="text-sm font-semibold">Promedio de criterios evaluados</h5>{[['relevance','Relevancia'],['clarity','Claridad conceptual'],['application','Aplicación práctica']].map(([key,label])=><div key={key} className="flex justify-between gap-2 text-sm"><span>{label}</span><strong>{s.averages[key].toFixed(1)}/2</strong></div>)}</>:<p className={muted}>Todavía no hay evaluaciones verificables en esta muestra.</p>}
+ {s.graded?<AssessmentGroups summary={s}/>:<p className={muted}>Todavía no hay evaluaciones verificables en esta muestra.</p>}
  {s.ungraded>0&&<p className={muted}>Sin calificación no significa sin responder: Cualquier modo puede quedar sin calificación si no hay una evaluación válida o elegible. No se modifican recompensas anteriores.</p>}
  {habitId&&<section aria-label="Evolución por hábito" className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
  <h5 className="text-sm font-semibold">Evolución del hábito seleccionado</h5>
  <p className={muted}>Dentro de las últimas 20 recompensas de todos tus hábitos. {trend.filter(t=>t.graded).length} días con evaluación válida.</p>
- {!trend.length?<p className={muted}>No hay recompensas de este hábito en la muestra.</p>:<div className="space-y-2">{trend.map(t=><div key={t.day} className="rounded-lg border border-slate-200 p-2 dark:border-slate-700"><p className="text-sm font-medium">{dateLabel(t.day)}</p>{t.averages?<dl className="grid grid-cols-3 gap-1 text-xs">{[['relevance','Relevancia'],['clarity','Claridad'],['application','Aplicación']].map(([key,label])=><div key={key} className="min-w-0"><dt className="break-words">{label}</dt><dd className="font-semibold tabular-nums">{t.averages[key].toFixed(1)}/2</dd><div aria-hidden="true" className="mt-1 h-1.5 rounded bg-slate-200 dark:bg-slate-700"><div className="h-full rounded bg-violet-600 dark:bg-violet-400" style={{width:t.averages[key]*50+'%'}}/></div></div>)}</dl>:<p className={muted}>{t.ungraded?'Sin calificación':'Sin datos verificables'}</p>}</div>)}</div>}
+ {!trend.length?<p className={muted}>No hay recompensas de este hábito en la muestra.</p>:<div className="space-y-2">{trend.map(t=><div key={t.day} className="rounded-lg border border-slate-200 p-2 dark:border-slate-700"><p className="text-sm font-medium">{dateLabel(t.day)}</p>{t.graded?<AssessmentGroups summary={t}/>:<p className={muted}>{t.ungraded?'Sin calificación':'Sin datos verificables'}</p>}</div>)}</div>}
  <p className={muted}>Las preguntas pueden tener distinta dificultad; los cambios no prueban dominio ni retención.</p></section>}
  <p className={muted}>Muestra reciente, no total histórico ni medida de dominio.</p></section>;
 }
