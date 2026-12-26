@@ -18,7 +18,7 @@ function FallbackCreature({stage}){
  </div>;
 }
 
-function CreatureVisual({form,paused,floating}){
+export function CreatureVisual({form,paused,floating}){
  const host=useRef(null),[ready,setReady]=useState(null);
  const {stage,scale,color}=form,key=stage+':'+scale+':'+color;
  const [loadingScene,setLoadingScene]=useState(false);
@@ -266,7 +266,7 @@ export default function HabitCreature({progress}){
    <button ref={comicTrigger} type="button" className={floating?iconControl+' bottom-0 left-0':control} aria-label="Reflexionar" aria-haspopup="dialog" onClick={()=>{lastTap.current=null;cancel();clearReaction();comicTrigger.current?.focus();setComicOpen(true);}}>{floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiMessageCircle aria-hidden="true" size={14}/></span>:'Reflexionar'}</button>
   {floating&&reaction&&<div role="status" className={'pointer-events-none absolute z-10 w-44 max-w-[calc(100vw-24px)] rounded-xl border border-violet-300 bg-white p-2 text-xs font-medium text-slate-800 shadow-md dark:border-violet-600 dark:bg-slate-900 dark:text-slate-100 '+(position.y-viewport().top>110?'bottom-full mb-1':'top-full mt-1')} style={{left:Math.max(viewport().left+12-position.x,Math.min(0,viewport().left+viewport().width-position.x-188))}}>{reaction}</div>}
   </div>,portal)}
-  {comicOpen&&<NubyComic progress={progress} form={form} onClose={()=>setComicOpen(false)}/>}
+  {comicOpen&&<NubyComic progress={progress} form={form} renderCreature={()=> <CreatureVisual form={form} floating paused={false}/>} onClose={()=>setComicOpen(false)}/>}
  </div>;
 }
 
