@@ -129,9 +129,13 @@ export default function HabitCreature({progress}){
   if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
   gesture.current=null;setHolding(false);setDragging(false);clearTarget();
  },[clearTarget]);
+ const launchOrigin=useRef(null);
  const release=()=>{
-  const rect=portal.firstElementChild.getBoundingClientRect();
-  setPosition(clampNubyPosition({x:rect.left,y:rect.top},{width:112,height:125},viewport()));
+  const rect=portal.firstElementChild.getBoundingClientRect(),v=viewport();
+  launchOrigin.current={x:rect.left,y:rect.top};
+  const next=clampNubyPosition({x:v.left+EDGE,y:v.top+v.height},{width:112,height:125},v);
+  setPosition(next);
+  return next;
  };
  const toggle=()=>{
   lastTap.current=null;cancel();clearReaction();focusAfterMove.current=true;
@@ -139,6 +143,14 @@ export default function HabitCreature({progress}){
  };
  useLayoutEffect(()=>{
   (floating?document.body:dock.current).appendChild(portal);
+  if(floating&&launchOrigin.current){
+   const origin=launchOrigin.current;launchOrigin.current=null;
+   const node=portal.firstElementChild;
+   if(!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches&&node?.animate){
+    const rect=node.getBoundingClientRect(),dx=origin.x-rect.left,dy=origin.y-rect.top;
+    node.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:`translate(${dx/2}px,${dy/2-48}px) scale(1.08)`},{transform:'translate(0,0)'}],{duration:520,easing:'ease-out'});
+   }
+  }
   if(focusAfterMove.current){focusAfterMove.current=false;action.current?.focus();}
   return()=>{portal.remove();};
  },[floating,portal]);
@@ -218,9 +230,8 @@ export default function HabitCreature({progress}){
    setHolding(true);
    g.timer=setTimeout(()=>{
     if(gesture.current!==g)return;
-    g.timer=null;g.dragging=true;g.held=true;lastTap.current=null;setHolding(false);setDragging(true);
-    const next=clampNubyPosition({x:g.left,y:g.top},{width:112,height:125},viewport());g.left=next.x;g.top=next.y;
-    setPosition(next);
+    g.timer=null;g.dragging=false;g.held=true;lastTap.current=null;setHolding(false);setDragging(false);
+    release();
    },HOLD_MS);
   }
  };
@@ -232,7 +243,7 @@ export default function HabitCreature({progress}){
  };
  return <div ref={dockZone} className="w-[136px] shrink-0">
   <div ref={dock}/>
-  {floating&&<div data-nuby-target="dock" className={'flex min-h-[224px] flex-col items-center justify-center rounded-2xl border-2 border-dashed px-2 text-center '+(overDock?'border-teal-500 bg-teal-50 ring-2 ring-teal-500 dark:bg-teal-950/40':dragging?'border-violet-500 motion-safe:animate-pulse dark:border-violet-300':'border-violet-300 dark:border-violet-700')}>
+  {floating&&<div data-nuby-target="dock" className={'flex min-h-[125px] flex-col items-center justify-center rounded-2xl border-2 border-dashed px-2 text-center '+(overDock?'border-teal-500 bg-teal-50 ring-2 ring-teal-500 dark:bg-teal-950/40':dragging?'border-violet-500 motion-safe:animate-pulse dark:border-violet-300':'border-violet-300 dark:border-violet-700')}>
    <FiPlus aria-hidden="true" className="mb-1 h-5 w-5 text-violet-600 dark:text-violet-300"/>
    <span className="text-xs text-slate-600 dark:text-slate-300">{overDock?'Soltá para volver':'Arrastrá a Nuby acá'}</span>
    <button type="button" className={control} onClick={toggle}>Volver al lugar</button>
@@ -241,7 +252,8 @@ export default function HabitCreature({progress}){
    className={'flex flex-col items-center '+(floating?'pointer-events-none fixed z-40 w-[112px] bg-transparent':'w-[136px]')}
    style={floating?{left:position.x,top:position.y}:undefined}>
    <div onPointerDown={start} onContextMenu={e=>e.preventDefault()}
-    className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-manipulation')}
+    className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-none')}
+    style={{touchAction:'none',WebkitTouchCallout:'none',WebkitTapHighlightColor:'transparent'}}
     title={floating?'Arrastrá a Nuby o tocá dos veces para reflexionar':'Doble toque para reflexionar; mantené presionado 2 segundos para liberar a Nuby'}>
     <CreatureVisual form={form} paused={comicOpen} floating={floating}/>
     {holding&&<div role="status" className="pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-violet-700 px-1 py-1 text-center text-xs text-white">Liberando…</div>}
