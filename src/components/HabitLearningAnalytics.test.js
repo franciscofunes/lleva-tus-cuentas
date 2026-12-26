@@ -151,7 +151,7 @@ test('completion revision refreshes assessment, practice and open review queue w
  const overview=await screen.findByRole('region',{name:'Resumen de evaluaciones'});
  await waitFor(()=>expect(overview).toHaveTextContent('1 registros válidos'));
  expect(within(overview).getByText('XP de participación').nextElementSibling).toHaveTextContent(/^10$/);
- expect(within(overview).getByText('XP de aprendizaje').nextElementSibling).toHaveTextContent(/^5$/);
+ expect(within(overview).getByText('XP adicionales sin clasificar').nextElementSibling).toHaveTextContent(/^5$/);
  expect(within(overview).getByText('Evaluaciones válidas').nextElementSibling).toHaveTextContent(/^1$/);
  expect(screen.getByRole('region',{name:'Para repasar'})).toHaveTextContent('Redis');
  expect(loadHabitChallengeHistory).toHaveBeenCalledTimes(2);
