@@ -1,6 +1,7 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
+import NubyComic from './NubyComic';
 
 function FallbackCreature({stage}){
  return <div aria-hidden="true" className="relative flex h-full w-full items-center justify-center">
@@ -15,10 +16,12 @@ function FallbackCreature({stage}){
  </div>;
 }
 
-function CreatureVisual({form}){
+function CreatureVisual({form,paused}){
  const host=useRef(null),[ready,setReady]=useState(null);
  const {stage,scale,color}=form,key=stage+':'+scale+':'+color;
  const [loadingScene,setLoadingScene]=useState(false);
+ const pause=useRef(paused),resync=useRef(null);
+ useLayoutEffect(()=>{pause.current=paused;resync.current?.();},[paused]);
  useEffect(()=>{
   const element=host.current;
   if(!element||typeof window==='undefined'||!window.WebGL2RenderingContext)return undefined;
@@ -27,15 +30,16 @@ function CreatureVisual({form}){
   const stop=()=>{if(frame)window.cancelAnimationFrame(frame);frame=0;};
   const remove=()=>{stop();instance?.dispose();instance=null;};
   const tick=time=>{
-   if(!live||!instance||!visible||document.hidden||media?.matches){frame=0;return;}
+   if(!live||!instance||!visible||pause.current||document.hidden||media?.matches){frame=0;return;}
    if(time-last>=42){last=time;instance.render(time,true);}
    frame=window.requestAnimationFrame(tick);
   };
   const sync=()=>{
-   stop();if(!live||!instance||!visible||document.hidden)return;
+   stop();if(!live||!instance||!visible||pause.current||document.hidden)return;
    instance.render(0,false);
    if(!media?.matches&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);
   };
+  resync.current=sync;
   const load=async()=>{
    if(!live||loading||instance||failed||!visible)return;
    loading=true;setLoadingScene(true);
@@ -53,7 +57,7 @@ function CreatureVisual({form}){
   if(observer)observer.observe(element);else observe(true);
   document.addEventListener('visibilitychange',sync);
   media?.addEventListener?.('change',sync);
-  return()=>{live=false;observer?.disconnect();document.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',sync);remove();};
+  return()=>{live=false;resync.current=null;observer?.disconnect();document.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',sync);remove();};
  },[stage,scale,color,key]);
  return <div className="flex shrink-0 flex-col items-center">
   <div className="relative h-[125px] w-[112px] overflow-hidden rounded-2xl bg-violet-100 dark:bg-slate-800" aria-hidden="true">
@@ -67,7 +71,7 @@ function CreatureVisual({form}){
 }
 
 // Keep a single portal target and renderer mounted while moving between dock and body.
-const HOLD_MS=2000, MOVE_TOLERANCE=10, EDGE=12, NAV_CLEARANCE=88;
+const HOLD_MS=2000, MOVE_TOLERANCE=10, TAP_MS=350, EDGE=12, NAV_CLEARANCE=88;
 const control='min-h-11 w-full rounded-lg px-2 text-xs font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-200';
 
 export function clampNubyPosition(position, size, viewport){
@@ -83,11 +87,12 @@ function viewport(){
 
 export default function HabitCreature({progress}){
  const form=habitCreatureForm(progress);
- const dock=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false);
+ const dock=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false),comicTrigger=useRef(null),lastTap=useRef(null);
  const [portal]=useState(()=>document.createElement('div'));
  const [position,setPosition]=useState(null),[holding,setHolding]=useState(false);
+ const [comicOpen,setComicOpen]=useState(false);
  const floating=position!==null;
- const bounded=point=>clampNubyPosition(point,{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||188},viewport());
+ const bounded=point=>clampNubyPosition(point,{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||232},viewport());
  const cancel=()=>{
   if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
   gesture.current=null;setHolding(false);
@@ -97,7 +102,7 @@ export default function HabitCreature({progress}){
   setPosition(bounded({x:rect.left,y:rect.top}));
  };
  const toggle=()=>{
-  cancel();focusAfterMove.current=true;
+  lastTap.current=null;cancel();focusAfterMove.current=true;
   if(floating)setPosition(null);else release();
  };
  useLayoutEffect(()=>{
@@ -109,7 +114,7 @@ export default function HabitCreature({progress}){
   if(!floating)return;
   const resize=()=>setPosition(p=>{
    if(!p)return p;
-   const next=clampNubyPosition(p,{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||188},viewport());
+   const next=clampNubyPosition(p,{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||232},viewport());
    return next.x===p.x&&next.y===p.y?p:next;
   });
   resize();
@@ -122,17 +127,31 @@ export default function HabitCreature({progress}){
   const move=e=>{
    const g=gesture.current;
    if(!g||e.pointerId!==g.id)return;
+   const distance=Math.hypot(e.clientX-g.x,e.clientY-g.y);
    if(!g.dragging){
-    if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>MOVE_TOLERANCE)cancel();
+    if(distance>MOVE_TOLERANCE){lastTap.current=null;cancel();}
     return;
    }
+   if(distance<=MOVE_TOLERANCE&&!g.moved)return;
+   g.moved=true;lastTap.current=null;
    if(e.cancelable)e.preventDefault();
-   setPosition(clampNubyPosition({x:g.left+e.clientX-g.x,y:g.top+e.clientY-g.y},{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||188},viewport()));
+   setPosition(clampNubyPosition({x:g.left+e.clientX-g.x,y:g.top+e.clientY-g.y},{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||232},viewport()));
   };
-  const finish=e=>{if(gesture.current?.id===e.pointerId)cancel();};
-  const abort=()=>cancel();
+  const finish=e=>{
+   const g=gesture.current;
+   if(!g||g.id!==e.pointerId)return;
+   const now=Date.now();
+   const tap=e.type==='pointerup'&&!g.held&&!g.moved&&now-g.started<=TAP_MS&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<=MOVE_TOLERANCE&&e.target instanceof Node&&g.target.contains(e.target);
+   cancel();
+   if(!tap){lastTap.current=null;return;}
+   const previous=lastTap.current;
+   if(previous&&now-previous.time<=TAP_MS&&previous.type===g.type&&Math.hypot(g.x-previous.x,g.y-previous.y)<=24){
+    lastTap.current=null;comicTrigger.current?.focus();setComicOpen(true);
+   }else lastTap.current={time:now,type:g.type,x:g.x,y:g.y};
+  };
+  const abort=()=>{lastTap.current=null;cancel();};
   const key=e=>{
-   if(e.key==='Escape'&&gesture.current)cancel();
+   if(e.key==='Escape'&&gesture.current)abort();
   };
   window.addEventListener('pointermove',move,{passive:false});
   window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',finish);
@@ -146,15 +165,15 @@ export default function HabitCreature({progress}){
   };
  },[portal]);
  const start=e=>{
-  if(e.button!==0||e.isPrimary===false||gesture.current)return;
+  if(comicOpen||e.button!==0||e.isPrimary===false||gesture.current)return;
   const rect=portal.firstElementChild.getBoundingClientRect();
-  const g={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,dragging:floating,timer:null};
+  const g={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,dragging:floating,timer:null,started:Date.now(),type:e.pointerType,target:e.currentTarget,moved:false,held:false};
   gesture.current=g;
   if(!floating){
    setHolding(true);
    g.timer=setTimeout(()=>{
     if(gesture.current!==g)return;
-    g.timer=null;g.dragging=true;setHolding(false);
+    g.timer=null;g.dragging=true;g.held=true;lastTap.current=null;setHolding(false);
     const next=bounded({x:g.left,y:g.top});g.left=next.x;g.top=next.y;
     setPosition(next);
    },HOLD_MS);
@@ -168,7 +187,7 @@ export default function HabitCreature({progress}){
  };
  return <div className="w-[136px] shrink-0">
   <div ref={dock}/>
-  {floating&&<div className="flex min-h-[180px] flex-col items-center justify-center rounded-2xl border border-dashed border-violet-300 px-1 text-center dark:border-violet-700">
+  {floating&&<div className="flex min-h-[224px] flex-col items-center justify-center rounded-2xl border border-dashed border-violet-300 px-1 text-center dark:border-violet-700">
    <span className="text-xs text-slate-600 dark:text-slate-300">Nuby está flotando</span>
    <button type="button" className={control} onClick={toggle}>Volver al lugar</button>
   </div>}
@@ -176,9 +195,9 @@ export default function HabitCreature({progress}){
    className={'flex w-[136px] flex-col items-center rounded-2xl '+(floating?'fixed z-40 border border-violet-300 bg-white p-1 shadow-lg dark:border-violet-700 dark:bg-slate-800':'')}
    style={floating?{left:position.x,top:position.y}:undefined}>
    <div onPointerDown={start} onContextMenu={e=>e.preventDefault()}
-    className={'relative select-none '+(floating?'cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-pan-y')}
-    title={floating?'Arrastrá a Nuby':'Mantené presionado 2 segundos para liberar a Nuby'}>
-    <CreatureVisual form={form}/>
+    className={'relative select-none '+(floating?'cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-manipulation')}
+    title={floating?'Arrastrá a Nuby o tocá dos veces para reflexionar':'Doble toque para reflexionar; mantené presionado 2 segundos para liberar a Nuby'}>
+    <CreatureVisual form={form} paused={comicOpen}/>
     {holding&&<div role="status" className="pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-violet-700 px-1 py-1 text-center text-xs text-white">Liberando…</div>}
    </div>
    <button ref={action} type="button" className={control} onClick={toggle} onKeyDown={moveWithKeys}
@@ -186,7 +205,10 @@ export default function HabitCreature({progress}){
     title={floating?'Usá las flechas para mover a Nuby o Escape para volver':'Liberar a Nuby sin mantener presionado'}>
     {floating?'Volver':'Liberar'}
    </button>
+   <button ref={comicTrigger} type="button" className={control} aria-haspopup="dialog" onClick={()=>{lastTap.current=null;cancel();comicTrigger.current?.focus();setComicOpen(true);}}>Reflexionar</button>
   </div>,portal)}
+  {comicOpen&&<NubyComic progress={progress} form={form} onClose={()=>setComicOpen(false)}/>}
  </div>;
 }
+
 

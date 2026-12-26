@@ -30,9 +30,9 @@ test('no WebGL still shows the correct stage with light and dark styles and upda
 });
 
 
-function pointer(target,type,x=20,y=30,id=1){
+function pointer(target,type,x=20,y=30,id=1,pointerType='mouse'){
  const event=new MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0});
- Object.defineProperties(event,{pointerId:{value:id},isPrimary:{value:true}});
+ Object.defineProperties(event,{pointerId:{value:id},isPrimary:{value:true},pointerType:{value:pointerType}});
  act(()=>target.dispatchEvent(event));
 }
 test('two-second hold floats the existing visual, drag clamps, and return preserves progress',()=>{
@@ -115,4 +115,101 @@ test('moving an awakened Nuby keeps its single renderer and disposes on unmount'
   expect(dispose).not.toHaveBeenCalled();
   unmount();expect(dispose).toHaveBeenCalledTimes(1);
  }finally{Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:original});}
+});
+
+
+describe('N3 guided comic',()=>{
+ let showModal,closeDialog;
+ beforeEach(()=>{
+  showModal=HTMLDialogElement.prototype.showModal;
+  closeDialog=HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
+  HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
+ });
+ afterEach(()=>{
+  HTMLDialogElement.prototype.showModal=showModal;
+  HTMLDialogElement.prototype.close=closeDialog;
+ });
+ const comic=()=>screen.queryByRole('dialog',{name:'Universo de Nuby'});
+ const tap=(handle,type='touch')=>{pointer(handle,'pointerdown',20,30,1,type);pointer(handle,'pointerup',20,30,1,type);};
+ test('two quick touch taps open from dock; a slow pair or drag does not',()=>{
+  jest.useFakeTimers();
+  try{
+   render(<HabitCreature progress={{xp:330,completed:33}}/>);
+   const handle=screen.getByText('Nuby · Explorador').parentElement.parentElement;
+   tap(handle);act(()=>jest.advanceTimersByTime(500));tap(handle);
+   expect(comic()).not.toBeInTheDocument();
+   act(()=>jest.advanceTimersByTime(100));pointer(handle,'pointerdown');pointer(window,'pointermove',90,90);pointer(handle,'pointerup');
+   tap(handle,'mouse');expect(comic()).not.toBeInTheDocument();
+   act(()=>jest.advanceTimersByTime(100));tap(handle);expect(comic()).not.toBeInTheDocument();
+   act(()=>jest.advanceTimersByTime(100));tap(handle);
+   expect(comic()).toBeInTheDocument();
+   expect(screen.getByRole('button',{name:'Salir'})).toHaveFocus();
+   expect(comic()).toHaveTextContent('330 XP');
+   expect(comic()).toHaveTextContent('33 desafíos completados');
+   expect(comic()).toHaveClass('backdrop:backdrop-blur-md');
+   fireEvent.click(screen.getByRole('button',{name:'Salir'}));
+   expect(comic()).not.toBeInTheDocument();
+   expect(screen.getByRole('button',{name:'Reflexionar'})).toHaveFocus();
+  }finally{jest.useRealTimers();}
+ });
+ test('hold and drag are distinct from double tap; floating position survives comic',()=>{
+  jest.useFakeTimers();
+  try{
+   render(<HabitCreature progress={{xp:800}}/>);
+   const handle=screen.getByText('Nuby · Guardián').parentElement.parentElement;
+   pointer(handle,'pointerdown');act(()=>jest.advanceTimersByTime(2000));
+   pointer(window,'pointermove',200,200);pointer(handle,'pointerup',200,200);
+   const floating=screen.getByRole('region',{name:'Nuby flotante'});
+   const position=floating.getAttribute('style');
+   expect(comic()).not.toBeInTheDocument();
+   tap(handle);act(()=>jest.advanceTimersByTime(100));tap(handle);
+   expect(comic()).toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Salir'}));
+   expect(floating).toHaveAttribute('style',position);
+  }finally{jest.useRealTimers();}
+ });
+ test('explicit access selects local guided topics, cycles questions, closes on Escape and restores scroll',()=>{
+  const {unmount}=render(<HabitCreature progress={{xp:330,completed:33}}/>);
+  const trigger=screen.getByRole('button',{name:'Reflexionar'});
+  trigger.focus();fireEvent.click(trigger);
+  expect(document.body.style.overflow).toBe('hidden');
+  expect(comic()).toHaveTextContent('Reflexiones guiadas, sin IA');
+  const goals=screen.getByRole('button',{name:'Mis metas'});
+  fireEvent.click(goals);expect(goals).toHaveAttribute('aria-pressed','true');
+  expect(comic()).toHaveTextContent('Una meta no tiene por qué ser una carrera');
+  fireEvent.click(screen.getByRole('button',{name:'Otra pregunta'}));
+  expect(comic()).toHaveTextContent('paso pequeño y concreto');
+  fireEvent(comic(),new Event('cancel',{cancelable:true}));
+  expect(comic()).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  expect(document.body.style.overflow).toBe('');
+  fireEvent.click(trigger);unmount();
+  expect(document.body.style.overflow).toBe('');
+  expect(comic()).not.toBeInTheDocument();
+ });
+ test('comic does not create or dispose the existing WebGL renderer',async()=>{
+  const original=window.WebGL2RenderingContext;
+  const hidden=jest.spyOn(document,'hidden','get').mockReturnValue(false);
+  const raf=jest.spyOn(window,'requestAnimationFrame').mockReturnValue(42);
+  const cancelFrame=jest.spyOn(window,'cancelAnimationFrame').mockImplementation(()=>{});
+  const dispose=jest.fn();
+  createHabitCreatureScene.mockImplementation(()=>({render:jest.fn(),dispose}));
+  try{
+   Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:function(){}});
+   const {unmount}=render(<HabitCreature progress={{xp:330}}/>);
+   await act(async()=>{});
+   expect(createHabitCreatureScene).toHaveBeenCalledTimes(1);
+   const scheduled=raf.mock.calls.length;
+   expect(scheduled).toBeGreaterThan(0);
+   fireEvent.click(screen.getByRole('button',{name:'Reflexionar'}));
+   expect(cancelFrame).toHaveBeenCalledWith(42);
+   expect(raf).toHaveBeenCalledTimes(scheduled);
+   fireEvent.click(screen.getByRole('button',{name:'Salir'}));
+   expect(raf.mock.calls.length).toBeGreaterThan(scheduled);
+   expect(createHabitCreatureScene).toHaveBeenCalledTimes(1);
+   expect(dispose).not.toHaveBeenCalled();
+   unmount();expect(dispose).toHaveBeenCalledTimes(1);
+  }finally{Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:original});hidden.mockRestore();raf.mockRestore();cancelFrame.mockRestore();}
+ });
 });
