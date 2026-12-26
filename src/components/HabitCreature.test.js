@@ -42,7 +42,8 @@ test('two-second hold floats the existing visual, drag clamps, and return preser
   const {container}=render(<HabitCreature progress={progress}/>);
   const visual=screen.getByText('Nuby · Explorador').parentElement;
   const handle=visual.parentElement;
-  pointer(handle,'pointerdown');
+  expect(handle).toHaveClass('touch-none');
+  pointer(handle,'pointerdown',20,30,1,'touch');
   act(()=>jest.advanceTimersByTime(1999));
   expect(screen.queryByRole('region',{name:'Nuby flotante'})).not.toBeInTheDocument();
   act(()=>jest.advanceTimersByTime(1));
@@ -53,6 +54,11 @@ test('two-second hold floats the existing visual, drag clamps, and return preser
   expect(floating.querySelector('.bg-violet-100')).toBeNull();
   expect(floating.querySelector('.ltc-nuby-handle')).toHaveClass('pointer-events-auto');
   expect(floating.contains(visual)).toBe(true);
+  expect(parseFloat(floating.style.left)).toBe(12);
+  expect(parseFloat(floating.style.top)).toBe(window.innerHeight-125-88);
+  expect(container.querySelector('[data-nuby-target="dock"]')).toHaveClass('min-h-[125px]');
+  pointer(window,'pointerup',20,30,1,'touch');
+  pointer(handle,'pointerdown');
   pointer(window,'pointermove',99999,99999);
   expect(parseFloat(floating.style.left)).toBeLessThan(window.innerWidth);
   expect(parseFloat(floating.style.top)).toBeLessThan(window.innerHeight);
