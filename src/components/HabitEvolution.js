@@ -41,7 +41,7 @@ export default function HabitEvolution({uid,habits=[],revision=0,initialHistoryO
   {!data&&!error&&<p role="status" className="text-xs text-slate-500 dark:text-slate-400">Cargando progreso…</p>}
   {data&&<>
    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-    <HabitCreature progress={data}/>
+    <HabitCreature key={uid} uid={uid} progress={data}/>
     <div data-nuby-target="progress" className="min-w-[110px] flex-1 space-y-1">
      <p className="text-xs text-slate-600 dark:text-slate-300">Puntos acumulados</p>
      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{p.xp} XP</p>
@@ -67,4 +67,5 @@ export default function HabitEvolution({uid,habits=[],revision=0,initialHistoryO
  </section>;
 }
 function FiCheckReward(){return <FiAward className="shrink-0 text-violet-700 dark:text-violet-300" aria-hidden="true"/>;}
+
 

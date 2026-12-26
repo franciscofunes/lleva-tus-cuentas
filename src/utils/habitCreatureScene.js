@@ -71,10 +71,14 @@ export function createHabitCreatureScene(host,form,onContextLost){
  let disposed=false;
  const lost=()=>onContextLost?.();
  canvas.addEventListener('webglcontextlost',lost);
- const render=(time=0,animated=false)=>{
+ const render=(time=0,animated=false,mood)=>{
   if(disposed)return;
-  creature.position.y=animated?0.055+Math.sin(time/720)*0.055:0.045;
-  creature.rotation.y=animated?Math.sin(time/1800)*0.20:0.05;
+  const curious=mood==='curious',warm=mood==='warm',thoughtful=mood==='thoughtful';
+  const pace=thoughtful?1300:curious?550:720;
+  creature.position.y=animated?0.055+Math.sin(time/pace)*(warm?0.10:0.055):0.045;
+  creature.rotation.y=animated?Math.sin(time/1800)*(curious?0.30:0.20):0.05;
+  creature.rotation.z=curious?0.11:thoughtful?-0.08:0;
+  creature.rotation.x=warm?-0.06:0;
   renderer.render(scene,camera);
  };
  const dispose=()=>{
@@ -85,3 +89,4 @@ export function createHabitCreatureScene(host,form,onContextLost){
  };
  return {render,dispose};
 }
+
