@@ -197,7 +197,7 @@ describe('N3 guided comic',()=>{
   expect(document.body.style.overflow).toBe('');
   expect(comic()).not.toBeInTheDocument();
  });
- test('comic does not create or dispose the existing WebGL renderer',async()=>{
+ test('universe pauses the dock renderer and disposes its own scene on close',async()=>{
   const original=window.WebGL2RenderingContext;
   const hidden=jest.spyOn(document,'hidden','get').mockReturnValue(false);
   const raf=jest.spyOn(window,'requestAnimationFrame').mockReturnValue(42);
@@ -216,9 +216,9 @@ describe('N3 guided comic',()=>{
    expect(raf).toHaveBeenCalledTimes(scheduled);
    fireEvent.click(screen.getByRole('button',{name:'Salir'}));
    expect(raf.mock.calls.length).toBeGreaterThan(scheduled);
-   expect(createHabitCreatureScene).toHaveBeenCalledTimes(1);
-   expect(dispose).not.toHaveBeenCalled();
-   unmount();expect(dispose).toHaveBeenCalledTimes(1);
+   expect(createHabitCreatureScene).toHaveBeenCalledTimes(2);
+   expect(dispose).toHaveBeenCalledTimes(1);
+   unmount();expect(dispose).toHaveBeenCalledTimes(2);
   }finally{Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:original});hidden.mockRestore();raf.mockRestore();cancelFrame.mockRestore();}
  });
 });
