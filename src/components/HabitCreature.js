@@ -17,6 +17,7 @@ function FallbackCreature({stage}){
 export default function HabitCreature({progress}){
  const form=habitCreatureForm(progress),host=useRef(null),[ready,setReady]=useState(null);
  const {stage,scale,color}=form,key=stage+':'+scale+':'+color;
+ const [loadingScene,setLoadingScene]=useState(false);
  useEffect(()=>{
   const element=host.current;
   if(!element||typeof window==='undefined'||!window.WebGL2RenderingContext)return undefined;
@@ -36,7 +37,7 @@ export default function HabitCreature({progress}){
   };
   const load=async()=>{
    if(!live||loading||instance||failed||!visible)return;
-   loading=true;
+   loading=true;setLoadingScene(true);
    try{
     const module=await import('../utils/habitCreatureScene');
     if(!live||!visible)return;
@@ -44,7 +45,7 @@ export default function HabitCreature({progress}){
     if(!instance){failed=true;return;}
     instance.render(0,false);setReady(key);sync();
    }catch{failed=true;remove();if(live)setReady(null);}
-   finally{loading=false;}
+   finally{loading=false;if(live)setLoadingScene(false);}
   };
   const observe=value=>{visible=value;if(value){load();sync();}else{stop();}};
   const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>observe(entries.some(e=>e.isIntersecting)),{rootMargin:'0px'}):null;
@@ -55,9 +56,11 @@ export default function HabitCreature({progress}){
  },[stage,scale,color,key]);
  return <div className="flex shrink-0 flex-col items-center">
   <div className="relative h-[125px] w-[112px] overflow-hidden rounded-2xl bg-violet-100 dark:bg-slate-800" aria-hidden="true">
-   <div className={ready===key?'hidden':'absolute inset-0'}><FallbackCreature stage={stage}/></div>
-   <div ref={host} className="absolute inset-0"/>
+   <div className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready===key?'opacity-0':'opacity-100')}><div className={'h-full w-full '+(loadingScene?'motion-safe:animate-pulse':'')}><FallbackCreature stage={stage}/></div></div>
+   <div ref={host} className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready===key?'opacity-100':'opacity-0')}/>
+   {loadingScene&&ready!==key&&<div className="absolute inset-2 rounded-full border-2 border-dashed border-violet-400/70 motion-safe:animate-spin"/>}
+   {loadingScene&&ready!==key&&<span className="absolute bottom-1 inset-x-0 text-center text-[10px] font-semibold text-violet-900 dark:text-violet-100">Despertando…</span>}
   </div>
-  <span className="mt-1 text-xs font-semibold text-violet-700 dark:text-violet-200">Nubi · {form.name}</span>
+  <span className="mt-1 text-xs font-semibold text-violet-700 dark:text-violet-200">Nuby · {form.name}</span>
  </div>;
 }
