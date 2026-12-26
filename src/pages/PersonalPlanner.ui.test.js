@@ -8,6 +8,8 @@ import {queryMonthlyGoalFlow} from '../services/savingsGoalsService';
 import {subscribeNotifications} from '../services/notificationService';
 import {loadHabitChallengePreference,saveHabitChallengePreference,watchHabitProgress,loadHabitEvolution} from '../services/habitChallengeService';
 import {loadJournalPin,verifyJournalPin,createJournalPin} from '../services/journalPinService';
+// The planner UI suite isolates remote services; Nuby's own suite exercises its Firebase boundary.
+jest.mock('../services/nubyReflectionService',()=>({NUBY_TOPICS:['achievements','goals','learning'],nubyTurns:jest.fn(),requestNubyReflection:jest.fn(),watchNubyOwner:jest.fn(()=>()=>{})}));
 jest.mock('../services/journalPinService',()=>({loadJournalPin:jest.fn(),verifyJournalPin:jest.fn(),createJournalPin:jest.fn()}));
 jest.mock('react-redux',()=>({useSelector:fn=>fn({auth:{user:{uid:'qa'}}})}));
 jest.mock('../services/habitChallengeService',()=>({requestHabitChallenge:jest.fn(),watchHabitProgress:jest.fn(),loadHabitEvolution:jest.fn(),loadHabitChallengeHistory:jest.fn(),loadHabitChallengePreference:jest.fn(async()=>({mode:'auto',frequency:'daily'})),saveHabitChallengePreference:jest.fn(async(uid,id,pref)=>pref)}));

@@ -4,6 +4,7 @@ import {render,screen,act,fireEvent} from '@testing-library/react';
 import HabitCreature,{clampNubyPosition} from './HabitCreature';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import {createHabitCreatureScene} from '../utils/habitCreatureScene';
+jest.mock('../services/nubyReflectionService',()=>({NUBY_TOPICS:['achievements','goals','learning'],nubyTurns:jest.fn(),requestNubyReflection:jest.fn(),watchNubyOwner:jest.fn()}));
 jest.mock('../utils/habitCreatureScene',()=>({createHabitCreatureScene:jest.fn()}));
 
 test('creature grows from confirmed XP without awarding a separate balance',()=>{
@@ -274,3 +275,4 @@ test('floating Nuby celebrates only increased confirmed XP, and clears the messa
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
  }finally{jest.useRealTimers();}
 });
+

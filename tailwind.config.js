@@ -8,6 +8,8 @@ module.exports = {
 	theme: {
 		extend: {
 			keyframes: {
+                nubyBubble: {'0%': {opacity: 0, transform: 'translateY(8px)'}, '100%': {opacity: 1, transform: 'translateY(0)'}},
+                nubyDrift: {'0%, 100%': {transform: 'translateY(0)'}, '50%': {transform: 'translateY(-6px)'}},
 				wave: {
 					'0%': { transform: 'rotate(0.0deg)' },
 					'10%': { transform: 'rotate(14deg)' },
@@ -24,6 +26,8 @@ module.exports = {
 				},
 			},
 			animation: {
+                'nuby-bubble': 'nubyBubble 360ms ease-out both',
+                'nuby-drift': 'nubyDrift 3.2s ease-in-out infinite',
 				wave: 'wave 6s',
 				wavy: 'wavy 0.5s ease-in-out infinite',
 			},
@@ -74,3 +78,4 @@ module.exports = {
 	],
 	plugins: [],
 };
+

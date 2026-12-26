@@ -18,12 +18,12 @@ function FallbackCreature({stage}){
  </div>;
 }
 
-export function CreatureVisual({form,paused,floating}){
+export function CreatureVisual({form,paused,floating,mood}){
  const host=useRef(null),[ready,setReady]=useState(null);
  const {stage,scale,color}=form,key=stage+':'+scale+':'+color;
  const [loadingScene,setLoadingScene]=useState(false);
- const pause=useRef(paused),resync=useRef(null);
- useLayoutEffect(()=>{pause.current=paused;resync.current?.();},[paused]);
+ const pause=useRef(paused),expression=useRef(mood),resync=useRef(null);
+ useLayoutEffect(()=>{pause.current=paused;expression.current=mood;resync.current?.();},[paused,mood]);
  useEffect(()=>{
   const element=host.current;
   if(!element||typeof window==='undefined'||!window.WebGL2RenderingContext)return undefined;
@@ -33,12 +33,12 @@ export function CreatureVisual({form,paused,floating}){
   const remove=()=>{stop();instance?.dispose();instance=null;};
   const tick=time=>{
    if(!live||!instance||!visible||pause.current||document.hidden||media?.matches){frame=0;return;}
-   if(time-last>=42){last=time;instance.render(time,true);}
+   if(time-last>=42){last=time;instance.render(time,true,expression.current);}
    frame=window.requestAnimationFrame(tick);
   };
   const sync=()=>{
    stop();if(!live||!instance||!visible||pause.current||document.hidden)return;
-   instance.render(0,false);
+   instance.render(0,false,expression.current);
    if(!media?.matches&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);
   };
   resync.current=sync;
@@ -50,7 +50,7 @@ export function CreatureVisual({form,paused,floating}){
     if(!live||!visible)return;
     instance=module.createHabitCreatureScene(element,{stage,scale,color},()=>{failed=true;remove();if(live)setReady(null);});
     if(!instance){failed=true;return;}
-    instance.render(0,false);setReady(key);sync();
+    instance.render(0,false,expression.current);setReady(key);sync();
    }catch{failed=true;remove();if(live)setReady(null);}
    finally{loading=false;if(live)setLoadingScene(false);}
   };
@@ -101,7 +101,7 @@ function viewport(){
  return {left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight};
 }
 
-export default function HabitCreature({progress}){
+export default function HabitCreature({progress,uid}){
  const form=habitCreatureForm(progress);
  const dock=useRef(null),dockZone=useRef(null),hovered=useRef(null),reactionTimer=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false),comicTrigger=useRef(null),lastTap=useRef(null);
  const [portal]=useState(()=>document.createElement('div'));
@@ -266,9 +266,10 @@ export default function HabitCreature({progress}){
    <button ref={comicTrigger} type="button" className={floating?iconControl+' bottom-0 left-0':control} aria-label="Reflexionar" aria-haspopup="dialog" onClick={()=>{lastTap.current=null;cancel();clearReaction();comicTrigger.current?.focus();setComicOpen(true);}}>{floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiMessageCircle aria-hidden="true" size={14}/></span>:'Reflexionar'}</button>
   {floating&&reaction&&<div role="status" className={'pointer-events-none absolute z-10 w-44 max-w-[calc(100vw-24px)] rounded-xl border border-violet-300 bg-white p-2 text-xs font-medium text-slate-800 shadow-md dark:border-violet-600 dark:bg-slate-900 dark:text-slate-100 '+(position.y-viewport().top>110?'bottom-full mb-1':'top-full mt-1')} style={{left:Math.max(viewport().left+12-position.x,Math.min(0,viewport().left+viewport().width-position.x-188))}}>{reaction}</div>}
   </div>,portal)}
-  {comicOpen&&<NubyComic progress={progress} form={form} renderCreature={()=> <CreatureVisual form={form} floating paused={false}/>} onClose={()=>setComicOpen(false)}/>}
+  {comicOpen&&<NubyComic key={uid} uid={uid} progress={progress} form={form} renderCreature={mood=> <CreatureVisual form={form} floating paused={false} mood={mood}/>} onClose={()=>setComicOpen(false)}/>}
  </div>;
 }
+
 
 
 
