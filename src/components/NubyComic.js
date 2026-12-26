@@ -8,7 +8,7 @@ const topics=[
  {name:'Mis metas',lines:['Una meta no tiene por qué ser una carrera. ¿Qué dirección te gustaría elegir, aun si avanzaras despacio?','¿Cuál sería un paso pequeño y concreto que podrías dar sin exigirte perfección?']},
  {name:'Mis aprendizajes',lines:['Aprender también es cambiar de perspectiva. ¿Qué idea de estos días te gustaría llevar a tu vida cotidiana?','¿Qué pregunta sigue abierta para vos? No siempre necesitamos una respuesta inmediata.']},
 ];
-const action='min-h-11 rounded-full border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:opacity-50';
+const action='min-h-[44px] rounded-full border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:opacity-50';
 const secondary=action+' border-violet-400/60 bg-slate-900 text-violet-100';
 const primary=action+' border-violet-300 bg-violet-200 text-slate-950';
 const moods={calm:'Serena',curious:'Curiosa',warm:'Cálida',thoughtful:'Pensativa'};
@@ -113,7 +113,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
      <p className="text-xs text-slate-200">Reflexiones guiadas, sin IA. No se guardan respuestas ni se otorgan XP.</p>
      {optIn&&<section className="space-y-3 rounded-2xl border border-violet-300/50 bg-slate-900 p-4 text-white" aria-label="Consentimiento de Nuby">
       <p className="text-sm">Si aceptás, tus mensajes y el tema elegido se envían al proveedor de IA de Lita. Evitá incluir información sensible. No guardamos esta charla en LTC ni en Lita; el proveedor puede procesarla o retenerla según sus políticas.</p>
-      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir mis XP y desafíos completados</label>
+      <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir mis XP y desafíos completados</label>
       <p className="text-xs text-slate-300">Opcional: solo esos dos contadores, nunca tus finanzas, metas guardadas ni respuestas anteriores. Conversar no da XP.</p>
       <div className="flex flex-wrap gap-2"><button type="button" className={primary} onClick={()=>{setConsent(true);setOptIn(false);}}>Acepto conversar con IA</button><button type="button" className={secondary} onClick={leaveAi}>Seguir sin IA</button></div>
      </section>}
@@ -122,7 +122,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <p className="text-xs font-semibold text-teal-200">Conversación con IA</p>
       <button type="button" className={secondary} onClick={leaveAi}>Volver sin IA</button>
      </div>
-     <label className="flex min-h-11 items-center gap-2 text-xs text-slate-100"><input type="checkbox" checked={share} onChange={e=>{reset();setShare(e.target.checked);}} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir progreso (cambiarlo reinicia esta charla)</label>
+     <label className="flex min-h-[44px] items-center gap-2 text-xs text-slate-100"><input type="checkbox" checked={share} onChange={e=>{reset();setShare(e.target.checked);}} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir progreso (cambiarlo reinicia esta charla)</label>
      {context==='unavailable'&&<p role="status" className="text-xs text-amber-200">No se pudo verificar tu progreso. Nuby respondió sin esos datos.</p>}
      {context==='verified'&&<p className="text-xs text-teal-200">Progreso verificado compartido.</p>}
      <div className="flex flex-col gap-3" aria-live="polite" aria-label="Viñetas de la conversación">
@@ -138,7 +138,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
      <form onSubmit={submit} className="mt-auto flex flex-col gap-2">
       <label htmlFor="nuby-message" className="text-sm font-semibold text-violet-100">Tu mensaje</label>
       <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full resize-y rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button type="button" className={secondary} onClick={()=>{cancel();setPending(false);}}>Cancelar respuesta</button>:<button type="submit" disabled={!draft.trim()} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button key="cancel" type="button" className={secondary} onClick={e=>{e.preventDefault();cancel();setPending(false);}}>Cancelar respuesta</button>:<button key="send" type="submit" disabled={!draft.trim()} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
      </form>
      <p className="text-xs text-slate-300">Nuby usa solo los turnos recientes. Al salir se descarta la charla. No reemplaza asesoramiento profesional.</p>
     </div>}
@@ -146,3 +146,4 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
   </div>
  </dialog>,document.body);
 }
+
