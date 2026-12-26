@@ -42,14 +42,14 @@ export default function HabitEvolution({uid,habits=[],revision=0,initialHistoryO
   {data&&<>
    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
     <HabitCreature progress={data}/>
-    <div className="min-w-[110px] flex-1 space-y-1">
+    <div data-nuby-target="progress" className="min-w-[110px] flex-1 space-y-1">
      <p className="text-xs text-slate-600 dark:text-slate-300">Puntos acumulados</p>
      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{p.xp} XP</p>
      <h3 className="break-words text-sm font-bold">Nivel {p.index+1} · {p.level.name}</h3>
      <p className="text-xs text-slate-600 dark:text-slate-300">{p.completed} {p.completed===1?'desafío':'desafíos'}</p>
     </div>
    </div>
-   <div role="progressbar" aria-label="Progreso al próximo nivel" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-violet-600 motion-safe:transition-all dark:bg-violet-400" style={{width:p.percent+'%'}}/></div>
+   <div data-nuby-target="progress" role="progressbar" aria-label="Progreso al próximo nivel" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-violet-600 motion-safe:transition-all dark:bg-violet-400" style={{width:p.percent+'%'}}/></div>
    <p className="text-xs text-slate-600 dark:text-slate-300">{p.next?(p.next.xp-p.xp)+' XP para '+p.next.name:'Último nivel de esta edición. Seguí aprendiendo a tu ritmo.'}</p>
   </>}
   <button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(v=>!v)} className={action+' w-full justify-between border-t border-slate-200 pt-1 dark:border-slate-700'}><span>{detailsOpen?'Ocultar progreso':'Ver progreso'}</span><FiChevronDown className={detailsOpen?'rotate-180':''} aria-hidden="true"/></button>
@@ -67,3 +67,4 @@ export default function HabitEvolution({uid,habits=[],revision=0,initialHistoryO
  </section>;
 }
 function FiCheckReward(){return <FiAward className="shrink-0 text-violet-700 dark:text-violet-300" aria-hidden="true"/>;}
+
