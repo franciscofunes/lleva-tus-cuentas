@@ -85,6 +85,8 @@ body {
  * that touch-only overlay from tappable UI surfaces.
  */
 @media (hover: none) and (pointer: coarse) {
+	/* Includes custom pointer-driven surfaces, not just native buttons. */
+	* { -webkit-tap-highlight-color: transparent; }
 	a,
 	button,
 	[role='button'],
@@ -97,7 +99,9 @@ body {
 	a:focus:not(:focus-visible),
 	button:focus:not(:focus-visible),
 	[role='button']:focus:not(:focus-visible),
-	summary:focus:not(:focus-visible) {
+	summary:focus:not(:focus-visible),
+	input[type='checkbox']:focus:not(:focus-visible),
+	input[type='radio']:focus:not(:focus-visible) {
 		outline: none;
 		--tw-ring-offset-shadow: 0 0 #0000;
 		--tw-ring-shadow: 0 0 #0000;
@@ -197,3 +201,21 @@ html.dark .ltc-transaction-card {
 }
 
 #root { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+
+
+/* Nuby is a gesture surface, not text intended for selection. Keep keyboard focus
+ * rules above and leave ordinary text inputs and selectable content untouched. */
+.ltc-nuby-handle {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-nuby-hover='true']:not([data-nuby-target='dock']) {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+html.dark [data-nuby-hover='true']:not([data-nuby-target='dock']) {
+  outline-color: #c4b5fd;
+}
