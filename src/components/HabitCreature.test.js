@@ -17,10 +17,12 @@ test('no WebGL still shows the correct stage with light and dark styles and upda
  try{
   Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:undefined});
   const {container,rerender}=render(<HabitCreature progress={{xp:330,completed:33}}/>);
-  expect(screen.getByText('Nubi · Explorador')).toBeInTheDocument();
+  expect(screen.getByText('Nuby · Explorador')).toBeInTheDocument();
   expect(container.querySelector('canvas')).toBeNull();
+  expect(container.querySelector('.opacity-100')).toHaveClass('motion-reduce:transition-none');
+  expect(screen.queryByText('Despertando…')).not.toBeInTheDocument();
   expect(container.querySelector('.bg-violet-100')).toHaveClass('dark:bg-slate-800');
   rerender(<HabitCreature progress={{xp:800,completed:80}}/>);
-  expect(screen.getByText('Nubi · Guardián')).toBeInTheDocument();
+  expect(screen.getByText('Nuby · Guardián')).toBeInTheDocument();
  }finally{Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:original});}
 });
