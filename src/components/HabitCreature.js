@@ -1,7 +1,9 @@
-import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import NubyComic from './NubyComic';
+import {FiX,FiMessageCircle,FiPlus} from 'react-icons/fi';
+import {evolutionProgress} from '../utils/habitEvolution';
 
 function FallbackCreature({stage}){
  return <div aria-hidden="true" className="relative flex h-full w-full items-center justify-center">
@@ -16,7 +18,7 @@ function FallbackCreature({stage}){
  </div>;
 }
 
-function CreatureVisual({form,paused}){
+function CreatureVisual({form,paused,floating}){
  const host=useRef(null),[ready,setReady]=useState(null);
  const {stage,scale,color}=form,key=stage+':'+scale+':'+color;
  const [loadingScene,setLoadingScene]=useState(false);
@@ -60,13 +62,13 @@ function CreatureVisual({form,paused}){
   return()=>{live=false;resync.current=null;observer?.disconnect();document.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',sync);remove();};
  },[stage,scale,color,key]);
  return <div className="flex shrink-0 flex-col items-center">
-  <div className="relative h-[125px] w-[112px] overflow-hidden rounded-2xl bg-violet-100 dark:bg-slate-800" aria-hidden="true">
+  <div className={'relative h-[125px] w-[112px] overflow-hidden rounded-2xl '+(floating?'bg-transparent':'bg-violet-100 dark:bg-slate-800')} aria-hidden="true">
    <div className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready===key?'opacity-0':'opacity-100')}><div className={'h-full w-full '+(loadingScene?'motion-safe:animate-pulse':'')}><FallbackCreature stage={stage}/></div></div>
    <div ref={host} className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready===key?'opacity-100':'opacity-0')}/>
    {loadingScene&&ready!==key&&<div className="absolute inset-2 rounded-full border-2 border-dashed border-violet-400/70 motion-safe:animate-spin"/>}
    {loadingScene&&ready!==key&&<span className="absolute bottom-1 inset-x-0 text-center text-[10px] font-semibold text-violet-900 dark:text-violet-100">Despertando…</span>}
   </div>
-  <span className="mt-1 text-xs font-semibold text-violet-700 dark:text-violet-200">Nuby · {form.name}</span>
+  <span className={floating?'sr-only':'mt-1 text-xs font-semibold text-violet-700 dark:text-violet-200'}>Nuby · {form.name}</span>
  </div>;
 }
 
@@ -80,6 +82,20 @@ export function clampNubyPosition(position, size, viewport){
  const bottom=Math.max(top,viewport.top+viewport.height-size.height-NAV_CLEARANCE);
  return {x:Math.min(right,Math.max(left,position.x)),y:Math.min(bottom,Math.max(top,position.y))};
 }
+const iconControl='pointer-events-auto absolute z-10 flex h-11 w-11 items-center justify-center rounded-full text-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-100';
+const size=portal=>({width:portal.firstElementChild?.offsetWidth||112,height:portal.firstElementChild?.offsetHeight||125});
+// Hit-test beneath the transparent floating character. Only explicitly marked planner
+// surfaces participate; no synthetic clicks and no access to unrelated page content.
+export function nubyTargetAt(dock,x,y){
+ const scope=dock?.closest('#personal-planner');
+ if(!scope||typeof document.elementsFromPoint!=='function')return null;
+ for(const node of document.elementsFromPoint(x,y)){
+  const target=node.closest?.('[data-nuby-target]');
+  if(target&&scope.contains(target))return target;
+ }
+ return null;
+}
+
 function viewport(){
  const v=window.visualViewport;
  return {left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight};
@@ -87,22 +103,38 @@ function viewport(){
 
 export default function HabitCreature({progress}){
  const form=habitCreatureForm(progress);
- const dock=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false),comicTrigger=useRef(null),lastTap=useRef(null);
+ const dock=useRef(null),dockZone=useRef(null),hovered=useRef(null),reactionTimer=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false),comicTrigger=useRef(null),lastTap=useRef(null);
  const [portal]=useState(()=>document.createElement('div'));
  const [position,setPosition]=useState(null),[holding,setHolding]=useState(false);
- const [comicOpen,setComicOpen]=useState(false);
+ const [comicOpen,setComicOpen]=useState(false),[dragging,setDragging]=useState(false),[overDock,setOverDock]=useState(false),[reaction,setReaction]=useState('');
+ const progressRef=useRef(progress),previousXp=useRef(evolutionProgress(progress).xp);
+ progressRef.current=progress;
  const floating=position!==null;
- const bounded=point=>clampNubyPosition(point,{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||232},viewport());
- const cancel=()=>{
+ const bounded=point=>clampNubyPosition(point,size(portal),viewport());
+ const clearTarget=useCallback(()=>{
+  hovered.current?.removeAttribute('data-nuby-hover');hovered.current=null;setOverDock(false);
+ },[]);
+ const markTarget=useCallback(target=>{
+  if(hovered.current===target)return;
+  hovered.current?.removeAttribute('data-nuby-hover');hovered.current=target;
+  target?.setAttribute('data-nuby-hover','true');setOverDock(target?.dataset.nubyTarget==='dock');
+ },[]);
+ const clearReaction=useCallback(()=>{clearTimeout(reactionTimer.current);setReaction('');},[]);
+ const say=useCallback(message=>{clearTimeout(reactionTimer.current);setReaction(message);reactionTimer.current=setTimeout(()=>setReaction(''),4200);},[]);
+ useEffect(()=>{
+  const xp=evolutionProgress(progress).xp,previous=previousXp.current;previousXp.current=xp;
+  if(floating&&!comicOpen&&xp>previous)say('+'+(xp-previous)+' XP confirmados. ¡Seguimos avanzando!');
+ },[progress,floating,comicOpen,say]);
+ const cancel=useCallback(()=>{
   if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
-  gesture.current=null;setHolding(false);
- };
+  gesture.current=null;setHolding(false);setDragging(false);clearTarget();
+ },[clearTarget]);
  const release=()=>{
   const rect=portal.firstElementChild.getBoundingClientRect();
-  setPosition(bounded({x:rect.left,y:rect.top}));
+  setPosition(clampNubyPosition({x:rect.left,y:rect.top},{width:112,height:125},viewport()));
  };
  const toggle=()=>{
-  lastTap.current=null;cancel();focusAfterMove.current=true;
+  lastTap.current=null;cancel();clearReaction();focusAfterMove.current=true;
   if(floating)setPosition(null);else release();
  };
  useLayoutEffect(()=>{
@@ -114,7 +146,7 @@ export default function HabitCreature({progress}){
   if(!floating)return;
   const resize=()=>setPosition(p=>{
    if(!p)return p;
-   const next=clampNubyPosition(p,{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||232},viewport());
+   const next=clampNubyPosition(p,size(portal),viewport());
    return next.x===p.x&&next.y===p.y?p:next;
   });
   resize();
@@ -133,20 +165,32 @@ export default function HabitCreature({progress}){
     return;
    }
    if(distance<=MOVE_TOLERANCE&&!g.moved)return;
-   g.moved=true;lastTap.current=null;
+   g.moved=true;lastTap.current=null;setDragging(true);markTarget(nubyTargetAt(dockZone.current,e.clientX,e.clientY));
    if(e.cancelable)e.preventDefault();
-   setPosition(clampNubyPosition({x:g.left+e.clientX-g.x,y:g.top+e.clientY-g.y},{width:portal.firstElementChild?.offsetWidth||136,height:portal.firstElementChild?.offsetHeight||232},viewport()));
+   setPosition(clampNubyPosition({x:g.left+e.clientX-g.x,y:g.top+e.clientY-g.y},size(portal),viewport()));
   };
   const finish=e=>{
    const g=gesture.current;
    if(!g||g.id!==e.pointerId)return;
    const now=Date.now();
    const tap=e.type==='pointerup'&&!g.held&&!g.moved&&now-g.started<=TAP_MS&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<=MOVE_TOLERANCE&&e.target instanceof Node&&g.target.contains(e.target);
+   const target=e.type==='pointerup'&&g.moved?nubyTargetAt(dockZone.current,e.clientX,e.clientY):null;
    cancel();
+   if(target){
+    lastTap.current=null;
+    if(target.dataset.nubyTarget==='dock'){clearReaction();focusAfterMove.current=portal.contains(document.activeElement);setPosition(null);return;}
+    if(target.dataset.nubyTarget==='habit'){
+     say(target.dataset.nubyDone==='true'?'¡Un paso más! Tocá Desafío en este hábito para seguir explorando.':'Un pequeño paso cuenta. Completá este hábito a tu ritmo.');
+    }else if(target.dataset.nubyTarget==='progress'){
+     const p=evolutionProgress(progressRef.current);
+     say(p.next?(p.next.xp-p.xp)+' XP para '+p.next.name+'. Cada paso cuenta.':'¡Llegaste al último nivel de esta edición!');
+    }
+    return;
+   }
    if(!tap){lastTap.current=null;return;}
    const previous=lastTap.current;
    if(previous&&now-previous.time<=TAP_MS&&previous.type===g.type&&Math.hypot(g.x-previous.x,g.y-previous.y)<=24){
-    lastTap.current=null;comicTrigger.current?.focus();setComicOpen(true);
+    lastTap.current=null;clearReaction();comicTrigger.current?.focus();setComicOpen(true);
    }else lastTap.current={time:now,type:g.type,x:g.x,y:g.y};
   };
   const abort=()=>{lastTap.current=null;cancel();};
@@ -159,22 +203,23 @@ export default function HabitCreature({progress}){
   document.addEventListener('visibilitychange',abort);
   return()=>{
    if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
-   gesture.current=null;
+   gesture.current=null;hovered.current?.removeAttribute('data-nuby-hover');clearTimeout(reactionTimer.current);
    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',finish);window.removeEventListener('pointercancel',finish);
    window.removeEventListener('blur',abort);window.removeEventListener('keydown',key);document.removeEventListener('visibilitychange',abort);
   };
- },[portal]);
+ },[portal,cancel,markTarget,clearReaction,say]);
  const start=e=>{
   if(comicOpen||e.button!==0||e.isPrimary===false||gesture.current)return;
   const rect=portal.firstElementChild.getBoundingClientRect();
   const g={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,dragging:floating,timer:null,started:Date.now(),type:e.pointerType,target:e.currentTarget,moved:false,held:false};
-  gesture.current=g;
+  gesture.current=g;clearReaction();
+  if(floating)setDragging(true);
   if(!floating){
    setHolding(true);
    g.timer=setTimeout(()=>{
     if(gesture.current!==g)return;
-    g.timer=null;g.dragging=true;g.held=true;lastTap.current=null;setHolding(false);
-    const next=bounded({x:g.left,y:g.top});g.left=next.x;g.top=next.y;
+    g.timer=null;g.dragging=true;g.held=true;lastTap.current=null;setHolding(false);setDragging(true);
+    const next=clampNubyPosition({x:g.left,y:g.top},{width:112,height:125},viewport());g.left=next.x;g.top=next.y;
     setPosition(next);
    },HOLD_MS);
   }
@@ -185,30 +230,33 @@ export default function HabitCreature({progress}){
   if(e.key==='Escape'){e.preventDefault();toggle();return;}
   if(delta){e.preventDefault();setPosition(p=>p&&bounded({x:p.x+delta[0],y:p.y+delta[1]}));}
  };
- return <div className="w-[136px] shrink-0">
+ return <div ref={dockZone} className="w-[136px] shrink-0">
   <div ref={dock}/>
-  {floating&&<div className="flex min-h-[224px] flex-col items-center justify-center rounded-2xl border border-dashed border-violet-300 px-1 text-center dark:border-violet-700">
-   <span className="text-xs text-slate-600 dark:text-slate-300">Nuby está flotando</span>
+  {floating&&<div data-nuby-target="dock" className={'flex min-h-[224px] flex-col items-center justify-center rounded-2xl border-2 border-dashed px-2 text-center '+(overDock?'border-teal-500 bg-teal-50 ring-2 ring-teal-500 dark:bg-teal-950/40':dragging?'border-violet-500 motion-safe:animate-pulse dark:border-violet-300':'border-violet-300 dark:border-violet-700')}>
+   <FiPlus aria-hidden="true" className="mb-1 h-5 w-5 text-violet-600 dark:text-violet-300"/>
+   <span className="text-xs text-slate-600 dark:text-slate-300">{overDock?'Soltá para volver':'Arrastrá a Nuby acá'}</span>
    <button type="button" className={control} onClick={toggle}>Volver al lugar</button>
   </div>}
   {createPortal(<div role={floating?'region':undefined} aria-label={floating?'Nuby flotante':undefined}
-   className={'flex w-[136px] flex-col items-center rounded-2xl '+(floating?'fixed z-40 border border-violet-300 bg-white p-1 shadow-lg dark:border-violet-700 dark:bg-slate-800':'')}
+   className={'flex flex-col items-center '+(floating?'pointer-events-none fixed z-40 w-[112px] bg-transparent':'w-[136px]')}
    style={floating?{left:position.x,top:position.y}:undefined}>
    <div onPointerDown={start} onContextMenu={e=>e.preventDefault()}
-    className={'relative select-none '+(floating?'cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-manipulation')}
+    className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-manipulation')}
     title={floating?'Arrastrá a Nuby o tocá dos veces para reflexionar':'Doble toque para reflexionar; mantené presionado 2 segundos para liberar a Nuby'}>
-    <CreatureVisual form={form} paused={comicOpen}/>
+    <CreatureVisual form={form} paused={comicOpen} floating={floating}/>
     {holding&&<div role="status" className="pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-violet-700 px-1 py-1 text-center text-xs text-white">Liberando…</div>}
    </div>
-   <button ref={action} type="button" className={control} onClick={toggle} onKeyDown={moveWithKeys}
+   <button ref={action} type="button" className={floating?iconControl+' right-0 top-0 '+(dragging?'opacity-100':'opacity-80 hover:opacity-100'):control} onClick={toggle} onKeyDown={moveWithKeys}
     aria-label={floating?'Volver a colocar a Nuby':'Liberar a Nuby'}
     title={floating?'Usá las flechas para mover a Nuby o Escape para volver':'Liberar a Nuby sin mantener presionado'}>
-    {floating?'Volver':'Liberar'}
+    {floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiX aria-hidden="true" size={14}/></span>:'Liberar'}
    </button>
-   <button ref={comicTrigger} type="button" className={control} aria-haspopup="dialog" onClick={()=>{lastTap.current=null;cancel();comicTrigger.current?.focus();setComicOpen(true);}}>Reflexionar</button>
+   <button ref={comicTrigger} type="button" className={floating?iconControl+' bottom-0 left-0':control} aria-label="Reflexionar" aria-haspopup="dialog" onClick={()=>{lastTap.current=null;cancel();clearReaction();comicTrigger.current?.focus();setComicOpen(true);}}>{floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiMessageCircle aria-hidden="true" size={14}/></span>:'Reflexionar'}</button>
+  {floating&&reaction&&<div role="status" className={'pointer-events-none absolute z-10 w-44 max-w-[calc(100vw-24px)] rounded-xl border border-violet-300 bg-white p-2 text-xs font-medium text-slate-800 shadow-md dark:border-violet-600 dark:bg-slate-900 dark:text-slate-100 '+(position.y-viewport().top>110?'bottom-full mb-1':'top-full mt-1')} style={{left:Math.max(viewport().left+12-position.x,Math.min(0,viewport().left+viewport().width-position.x-188))}}>{reaction}</div>}
   </div>,portal)}
   {comicOpen&&<NubyComic progress={progress} form={form} onClose={()=>setComicOpen(false)}/>}
  </div>;
 }
+
 
 
