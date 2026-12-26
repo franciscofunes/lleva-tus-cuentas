@@ -72,7 +72,7 @@ export default function HabitChallenge({uid,habit,habits=[],day,completed,onClos
     <FiAward className="mt-0.5 shrink-0 text-xl text-violet-700 dark:text-violet-300" aria-hidden="true"/>
     <div className="min-w-0 flex-1">
      <h4 className="text-sm font-semibold">{validChallengeAward(challenge.award)?(challenge.newlyAwarded===true?'Recompensa obtenida':'Recompensa acreditada'):'Desafío completado'}</h4>
-     {validChallengeAward(challenge.award)?<p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{challenge.award.base} XP de participación{challenge.award.bonus>0?' · '+challenge.award.bonus+' XP de aprendizaje':''}</p>:<p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{challenge.award===null?'Sin recompensa adicional para este desafío.':'No pudimos confirmar los XP de este desafío.'} Consultá tu historial.</p>}
+     {validChallengeAward(challenge.award)?<p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{challenge.award.base} XP de participación{challenge.award.bonus>0?' · '+challenge.award.bonus+(challenge.mode==='quiz'?' XP de aprendizaje':' XP de calidad de respuesta'):''}</p>:<p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{challenge.award===null?'Sin recompensa adicional para este desafío.':'No pudimos confirmar los XP de este desafío.'} Consultá tu historial.</p>}
     </div>
     {validChallengeAward(challenge.award)&&<strong className="shrink-0 text-lg tabular-nums text-violet-700 dark:text-violet-300">{challenge.newlyAwarded===true?'+':''}{challenge.award.xp} XP</strong>}
    </div>
