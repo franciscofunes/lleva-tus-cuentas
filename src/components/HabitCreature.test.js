@@ -48,7 +48,10 @@ test('two-second hold floats the existing visual, drag clamps, and return preser
   act(()=>jest.advanceTimersByTime(1));
   const floating=screen.getByRole('region',{name:'Nuby flotante'});
   expect(container.contains(floating)).toBe(false);
-  expect(floating).toHaveClass('bg-white','dark:bg-slate-800');
+  expect(floating).toHaveClass('bg-transparent','pointer-events-none');
+  expect(floating).not.toHaveClass('bg-white','dark:bg-slate-800','border');
+  expect(floating.querySelector('.bg-violet-100')).toBeNull();
+  expect(floating.querySelector('.ltc-nuby-handle')).toHaveClass('pointer-events-auto');
   expect(floating.contains(visual)).toBe(true);
   pointer(window,'pointermove',99999,99999);
   expect(parseFloat(floating.style.left)).toBeLessThan(window.innerWidth);
@@ -212,4 +215,52 @@ describe('N3 guided comic',()=>{
    unmount();expect(dispose).toHaveBeenCalledTimes(1);
   }finally{Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:original});hidden.mockRestore();raf.mockRestore();cancelFrame.mockRestore();}
  });
+});
+
+
+
+test('dragging to marked planner surfaces reacts without clicking, and dropping in the animated dock returns Nuby',()=>{
+ jest.useFakeTimers();
+ const original=document.elementsFromPoint;
+ const clicked=jest.fn();
+ try{
+  const {container}=render(<main id="personal-planner"><HabitCreature progress={{xp:343,completed:34}}/><div data-nuby-target="habit" data-nuby-done="true"><button onClick={clicked}>Desafío</button></div><div data-nuby-target="habit" data-nuby-done="false">Pendiente</div><div data-nuby-target="progress">Progreso</div></main>);
+  const handle=screen.getByText('Nuby · Explorador').parentElement.parentElement;
+  fireEvent.click(screen.getByRole('button',{name:'Liberar a Nuby'}));
+  const dock=container.querySelector('[data-nuby-target="dock"]');
+  const row=screen.getByRole('button',{name:'Desafío'}).parentElement;
+  const pending=screen.getByText('Pendiente'),progress=screen.getByText('Progreso');
+  const drop=target=>{
+   document.elementsFromPoint=()=>[handle,target];
+   pointer(handle,'pointerdown');
+   pointer(window,'pointermove',150,200);
+   expect(target).toHaveAttribute('data-nuby-hover','true');
+   pointer(window,'pointerup',150,200);
+   expect(target).not.toHaveAttribute('data-nuby-hover');
+  };
+  drop(row);expect(screen.getByRole('status')).toHaveTextContent('Tocá Desafío');
+  expect(clicked).not.toHaveBeenCalled();
+  drop(pending);expect(screen.getByRole('status')).toHaveTextContent('Completá este hábito');
+  drop(progress);expect(screen.getByRole('status')).toHaveTextContent('157 XP para Equilibrio');
+  act(()=>jest.advanceTimersByTime(4200));expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  document.elementsFromPoint=()=>[dock];
+  pointer(handle,'pointerdown');expect(dock).toHaveClass('motion-safe:animate-pulse');
+  pointer(window,'pointermove',150,200);expect(dock).toHaveClass('border-teal-500');
+  pointer(window,'pointercancel',150,200);expect(dock).not.toHaveAttribute('data-nuby-hover');
+  drop(dock);expect(container.contains(handle)).toBe(true);
+  expect(screen.queryByRole('region',{name:'Nuby flotante'})).not.toBeInTheDocument();
+ }finally{document.elementsFromPoint=original;jest.useRealTimers();}
+});
+test('floating Nuby celebrates only increased confirmed XP, and clears the message automatically',()=>{
+ jest.useFakeTimers();
+ try{
+  const {rerender}=render(<HabitCreature progress={{xp:330,completed:33}}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Liberar a Nuby'}));
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  rerender(<HabitCreature progress={{xp:343,completed:34}}/>);
+  expect(screen.getByRole('status')).toHaveTextContent('+13 XP confirmados');
+  act(()=>jest.advanceTimersByTime(4200));expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  rerender(<HabitCreature progress={{xp:343,completed:34}}/>);
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+ }finally{jest.useRealTimers();}
 });
