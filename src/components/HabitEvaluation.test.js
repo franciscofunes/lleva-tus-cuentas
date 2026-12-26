@@ -22,3 +22,10 @@ test('inconsistent bonus is not displayed as graded',()=>{
  render(<HabitEvaluation challenge={{...challenge,award:{xp:11,base:10,bonus:1}}}/>);
  expect(screen.getByText(/No hay una evaluación/)).toBeInTheDocument();
 });
+
+test.each(['auto','reflection','action'])('non-quiz %s shows response quality, not knowledge mastery',mode=>{
+ render(<HabitEvaluation challenge={{...challenge,mode}}/>);
+ expect(screen.getByRole('region',{name:'Calidad de la respuesta'})).toBeInTheDocument();
+ expect(screen.getByText(/Desarrollo y aplicación/)).toBeInTheDocument();
+ expect(screen.queryByText('Evaluación de conocimientos')).not.toBeInTheDocument();
+});

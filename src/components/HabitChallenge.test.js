@@ -34,7 +34,7 @@ test('explicit consent, generation and model feedback, without automatic calls',
  expect(screen.getByText('Aprendí Redis')).toBeInTheDocument();
  fireEvent.click(disclosure);
  expect(screen.queryByText('Aprendí Redis')).not.toBeInTheDocument();
- expect(screen.getByText('10 XP de participación · 5 XP de aprendizaje')).toBeInTheDocument();
+ expect(screen.getByText('10 XP de participación · 5 XP de calidad de respuesta')).toBeInTheDocument();
  expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',answer:'Aprendí Redis',useHistory:true,gamify:true}),expect.anything());
 });
 test('history is a separate read-only dialog and does not require AI consent',async()=>{
@@ -252,7 +252,7 @@ test('fallback reflection and invalid assessment show only confirmed participati
  expect(requestHabitChallenge).toHaveBeenLastCalledWith('qa',expect.objectContaining({action:'evaluate',mode:'reflection'}),expect.anything());
  expect(screen.getByText('+10 XP')).toBeInTheDocument();
  expect(screen.getByText('10 XP de participación')).toBeInTheDocument();
- expect(screen.getByText('Participación registrada, sin calificación de conocimientos.')).toBeInTheDocument();
+ expect(screen.getByText('Participación registrada, sin calificación.')).toBeInTheDocument();
  expect(screen.queryByText(/XP de aprendizaje/)).not.toBeInTheDocument();
  expect(screen.queryByRole('region',{name:'Objetivo sugerido'})).not.toBeInTheDocument();
 });
