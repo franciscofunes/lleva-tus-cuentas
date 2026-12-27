@@ -66,6 +66,16 @@ for(const theme of ['light','dark'])for(const width of [360,390,1440]){
  test('layout, keyboard focus and local privacy '+theme+' '+width+'px',{timeout:30000},async t=>{
   const {page,dialog,state}=await fixture(t,{width,theme,touch:width<500,webgl:false});
   const trigger=page.getByRole('button',{name:'Reflexionar'});
+  const release=page.getByRole('button',{name:'Liberar a Nuby'});
+  const [a,b]=await Promise.all([release.boundingBox(),trigger.boundingBox()]);
+  assert.ok(a.width>=44&&a.height>=44&&b.width>=44&&b.height>=44,'both dock actions retain 44px targets');
+  assert.ok(Math.abs(a.y-b.y)<=1&&a.x+a.width<=b.x,'dock actions share one row');
+  for(const action of [release,trigger]){
+   assert.equal(await action.locator('svg[aria-hidden="true"]').count(),1);
+   assert.ok(await action.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dock label fits horizontally');
+  }
+  const dock=await page.locator('.ltc-nuby-handle').locator('..').boundingBox();
+  assert.ok(dock.height<=210,'compact dock layout');
   await trigger.focus();await page.keyboard.press('Enter');await visible(dialog);
   assert.equal(await dialog.evaluate(el=>el.matches(':modal')),true);
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Salir');
