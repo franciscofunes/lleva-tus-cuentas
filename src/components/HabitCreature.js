@@ -7,6 +7,7 @@ import {evolutionProgress} from '../utils/habitEvolution';
 
 function FallbackCreature({stage}){
  return <div aria-hidden="true" className="relative flex h-full w-full items-center justify-center">
+  <div className={'absolute h-[96px] w-[96px] rounded-full border border-violet-400/40 '+(stage>=2?'shadow-[0_0_14px_rgba(94,234,212,0.3)]':'shadow-[0_0_10px_rgba(167,139,250,0.25)]')}/>
   <div className="absolute bottom-2 h-3 w-16 rounded-full bg-violet-300/40 dark:bg-violet-900/50"/>
   {stage>=2&&<><span className="absolute left-2 top-11 h-12 w-7 -rotate-12 rounded-full bg-teal-300"/><span className="absolute right-2 top-11 h-12 w-7 rotate-12 rounded-full bg-teal-300"/></>}
   <div className="relative mt-3 h-16 w-16 rounded-[42%] bg-gradient-to-br from-violet-200 via-violet-400 to-violet-700 shadow-sm">
@@ -14,16 +15,18 @@ function FallbackCreature({stage}){
    <span className="absolute bottom-1 left-4 h-7 w-8 rounded-full bg-violet-200"/>
    <span className="absolute left-3 top-5 h-2.5 w-2.5 rounded-full bg-slate-900 ring-1 ring-violet-100"/><span className="absolute right-3 top-5 h-2.5 w-2.5 rounded-full bg-slate-900 ring-1 ring-violet-100"/>
    <span className="absolute left-7 top-8 h-1 w-2 rounded-full bg-slate-900"/>
+   {stage>=3&&<span className="absolute bottom-3 left-7 h-3 w-3 rotate-45 rounded-sm bg-teal-300"/>}
+   {stage>=4&&<><span className="absolute -left-4 top-1 h-2 w-2 rotate-45 bg-violet-200"/><span className="absolute -right-4 top-5 h-2 w-2 rotate-45 bg-teal-200"/></>}
   </div>
  </div>;
 }
 
 export function CreatureVisual({form,paused,floating,mood}){
- const host=useRef(null),[ready,setReady]=useState(null);
- const {stage,scale,color}=form,key=stage+':'+scale+':'+color;
+ const host=useRef(null),[ready,setReady]=useState(false);
+ const {stage,scale,color}=form;
  const [loadingScene,setLoadingScene]=useState(false);
- const pause=useRef(paused),expression=useRef(mood),resync=useRef(null);
- useLayoutEffect(()=>{pause.current=paused;expression.current=mood;resync.current?.();},[paused,mood]);
+ const pause=useRef(paused),expression=useRef(mood),currentForm=useRef({stage,scale,color}),resync=useRef(null);
+ useLayoutEffect(()=>{pause.current=paused;expression.current=mood;currentForm.current={stage,scale,color};resync.current?.();},[paused,mood,stage,scale,color]);
  useEffect(()=>{
   const element=host.current;
   if(!element||typeof window==='undefined'||!window.WebGL2RenderingContext)return undefined;
@@ -37,7 +40,10 @@ export function CreatureVisual({form,paused,floating,mood}){
    frame=window.requestAnimationFrame(tick);
   };
   const sync=()=>{
-   stop();if(!live||!instance||!visible||pause.current||document.hidden)return;
+   stop();if(!live||!instance)return;
+   const active=visible&&!pause.current&&!document.hidden;
+   instance.setForm?.(currentForm.current,active&&!media?.matches);
+   if(!active)return;
    // Keep the motion clock continuous on mood changes; only reduced motion snaps to a still.
    if(media?.matches)instance.render(0,false,expression.current);
    if(!media?.matches&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);
@@ -49,25 +55,25 @@ export function CreatureVisual({form,paused,floating,mood}){
    try{
     const module=await import('../utils/habitCreatureScene');
     if(!live||!visible)return;
-    instance=module.createHabitCreatureScene(element,{stage,scale,color},()=>{failed=true;remove();if(live)setReady(null);});
+    instance=module.createHabitCreatureScene(element,currentForm.current,()=>{failed=true;remove();if(live)setReady(false);});
     if(!instance){failed=true;return;}
-    instance.render(0,false,expression.current);setReady(key);sync();
-   }catch{failed=true;remove();if(live)setReady(null);}
+    instance.render(0,false,expression.current);setReady(true);sync();
+   }catch{failed=true;remove();if(live)setReady(false);}
    finally{loading=false;if(live)setLoadingScene(false);}
   };
-  const observe=value=>{visible=value;if(value){load();sync();}else{stop();}};
+  const observe=value=>{visible=value;if(value){load();sync();}else{sync();}};
   const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>observe(entries.some(e=>e.isIntersecting)),{rootMargin:'0px'}):null;
   if(observer)observer.observe(element);else observe(true);
   document.addEventListener('visibilitychange',sync);
   media?.addEventListener?.('change',sync);
   return()=>{live=false;resync.current=null;observer?.disconnect();document.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',sync);remove();};
- },[stage,scale,color,key]);
+ },[]);
  return <div className="flex shrink-0 flex-col items-center">
   <div className={'relative h-[125px] w-[112px] overflow-hidden rounded-2xl '+(floating?'bg-transparent':'bg-violet-100 dark:bg-slate-800')} aria-hidden="true">
-   <div className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready===key?'opacity-0':'opacity-100')}><div className={'h-full w-full '+(loadingScene?'motion-safe:animate-pulse':'')}><FallbackCreature stage={stage}/></div></div>
-   <div ref={host} className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready===key?'opacity-100':'opacity-0')}/>
-   {loadingScene&&ready!==key&&<div className="absolute inset-2 rounded-full border-2 border-dashed border-violet-400/70 motion-safe:animate-spin"/>}
-   {loadingScene&&ready!==key&&<span className="absolute bottom-1 inset-x-0 text-center text-[10px] font-semibold text-violet-900 dark:text-violet-100">Despertando…</span>}
+   <div className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready?'opacity-0':'opacity-100')}><div className={'h-full w-full '+(loadingScene?'motion-safe:animate-pulse':'')}><FallbackCreature stage={stage}/></div></div>
+   <div ref={host} className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready?'opacity-100':'opacity-0')}/>
+   {loadingScene&&!ready&&<div className="absolute inset-2 rounded-full border-2 border-dashed border-violet-400/70 motion-safe:animate-spin"/>}
+   {loadingScene&&!ready&&<span className="absolute bottom-1 inset-x-0 text-center text-[10px] font-semibold text-violet-900 dark:text-violet-100">Despertando…</span>}
   </div>
   <span className={floating?'sr-only':'mt-1 text-xs font-semibold text-violet-700 dark:text-violet-200'}>Nuby · {form.name}</span>
  </div>;

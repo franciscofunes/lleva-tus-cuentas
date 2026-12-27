@@ -235,3 +235,28 @@ test('short universe has no forced blank panel; long chat scrolls inside without
  await dialog.getByRole('button',{name:'Salir'}).click();await absent(dialog);
  assert.notEqual(await page.evaluate(()=>document.documentElement.style.overflow),'hidden');
 });
+
+test('confirmed stage evolution retains real canvas, never replays, and respects reduced motion',{timeout:45000},async t=>{
+ const {page,state}=await fixture(t,{reducedMotion:'no-preference'});
+ const dock=page.locator('.ltc-nuby-handle canvas');await visible(dock);
+ await dock.evaluate(el=>{window.qaEvolutionCanvas=el;});
+ await page.evaluate(()=>window.nubyFixture.setProgress(800));
+ await waitFor(async()=>await dock.getAttribute('data-nuby-evolving')==='true');
+ assert.equal(await dock.getAttribute('data-nuby-stage'),'3');
+ assert.equal(await dock.evaluate(el=>el===window.qaEvolutionCanvas),true);
+ await waitFor(async()=>await dock.getAttribute('data-nuby-evolving')==='false',15000);
+ await page.evaluate(()=>window.nubyFixture.setProgress(343));
+ await waitFor(async()=>await dock.getAttribute('data-nuby-stage')==='2');
+ await page.evaluate(()=>window.nubyFixture.setProgress(800));
+ await waitFor(async()=>await dock.getAttribute('data-nuby-stage')==='3');
+ assert.equal(await dock.getAttribute('data-nuby-evolving'),'false');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.evaluate(()=>window.nubyFixture.setProgress(1800));
+ await waitFor(async()=>await dock.getAttribute('data-nuby-stage')==='4');
+ assert.equal(await dock.getAttribute('data-nuby-evolving'),'false');
+ assert.equal(await dock.evaluate(el=>el===window.qaEvolutionCanvas),true);
+ assert.equal(await page.getByTestId('fixture-xp').textContent(),'1800 XP');
+ await page.evaluate(()=>window.nubyFixture.setProgress(343));
+ await waitFor(async()=>await dock.getAttribute('data-nuby-stage')==='2');
+ assert.equal(state.calls.length,0);await assertPrivacy(page,state);
+});
