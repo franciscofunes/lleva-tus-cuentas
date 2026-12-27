@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react
 import {createPortal} from 'react-dom';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import NubyComic from './NubyComic';
-import {FiX,FiMessageCircle,FiPlus,FiCompass,FiPause} from 'react-icons/fi';
+import {FiX,FiMessageCircle,FiPlus,FiCompass,FiPause,FiMove} from 'react-icons/fi';
 import {evolutionProgress} from '../utils/habitEvolution';
 import {chooseNubyVisit,nubyContextReaction,nubyConfirmedIncrease,NUBY_VISIT_LIMIT,NUBY_VISIT_DELAY,NUBY_VISIT_INTERVAL} from '../utils/habitCreatureContext';
 
@@ -90,6 +90,7 @@ export function clampNubyPosition(position, size, viewport){
  const bottom=Math.max(top,viewport.top+viewport.height-size.height-NAV_CLEARANCE);
  return {x:Math.min(right,Math.max(left,position.x)),y:Math.min(bottom,Math.max(top,position.y))};
 }
+const dockControl='flex min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-0 py-1 text-xs font-medium leading-tight text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-200';
 const iconControl='pointer-events-auto absolute z-10 flex h-11 w-11 items-center justify-center rounded-full text-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-100';
 const size=portal=>({width:portal.firstElementChild?.offsetWidth||112,height:portal.firstElementChild?.offsetHeight||125});
 // Hit-test beneath the transparent floating character. Only explicitly marked planner
@@ -369,21 +370,21 @@ export default function HabitCreature({progress,uid}){
    <button type="button" className={control} onClick={toggle}>Volver al lugar</button>
   </div>}
   {createPortal(<div role={floating?'region':undefined} aria-label={floating?'Nuby flotante':undefined}
-   className={'flex flex-col items-center '+(floating?'pointer-events-none fixed z-40 w-[112px] bg-transparent':'w-[136px]')}
+   className={floating?'pointer-events-none fixed z-40 flex w-[112px] flex-col items-center bg-transparent':'grid w-[136px] grid-cols-[minmax(0,7fr)_minmax(0,9fr)] items-stretch justify-items-center gap-x-1 gap-y-2'}
    style={floating?{left:position.x,top:position.y,transition:autoMoving?'left 440ms ease-out, top 440ms ease-out':undefined}:undefined}>
    <div ref={handleRef} onPointerDown={start} onContextMenu={e=>e.preventDefault()}
-    className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-none')}
+    className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'col-span-2 cursor-pointer touch-none')}
     style={{touchAction:'none',WebkitTouchCallout:'none',WebkitUserSelect:'none',userSelect:'none',WebkitTapHighlightColor:'transparent'}}
     title={floating?'Arrastrá a Nuby o tocá dos veces para reflexionar':'Doble toque para reflexionar; mantené presionado 2 segundos para liberar a Nuby'}>
     <CreatureVisual form={form} paused={comicOpen} floating={floating} mood={dragging?'curious':reactionMood}/>
     {holding&&<div role="status" className="pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-violet-700 px-1 py-1 text-center text-xs text-white">Liberando…</div>}
    </div>
-   <button ref={action} type="button" className={floating?iconControl+' right-0 top-0 '+(dragging?'opacity-100':'opacity-80 hover:opacity-100'):control} onClick={toggle} onKeyDown={moveWithKeys}
+   <button ref={action} type="button" className={floating?iconControl+' right-0 top-0 '+(dragging?'opacity-100':'opacity-80 hover:opacity-100'):dockControl+' border-slate-300 bg-white hover:bg-violet-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700'} onClick={toggle} onKeyDown={moveWithKeys}
     aria-label={floating?'Volver a colocar a Nuby':'Liberar a Nuby'}
     title={floating?'Usá las flechas para mover a Nuby o Escape para volver':'Liberar a Nuby sin mantener presionado'}>
-    {floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiX aria-hidden="true" size={14}/></span>:'Liberar'}
+    {floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiX aria-hidden="true" size={14}/></span>:<><FiMove aria-hidden="true" size={16}/><span className="max-w-full break-words">Liberar</span></>}
    </button>
-   <button ref={comicTrigger} type="button" className={floating?iconControl+' bottom-0 left-0':control} aria-label="Reflexionar" aria-haspopup="dialog" onClick={()=>{lastTap.current=null;cancel();stopExploring();clearReaction();comicTrigger.current?.focus();setComicOpen(true);}}>{floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiMessageCircle aria-hidden="true" size={14}/></span>:'Reflexionar'}</button>
+   <button ref={comicTrigger} type="button" className={floating?iconControl+' bottom-0 left-0':dockControl+' border-violet-300 bg-violet-50 hover:bg-violet-100 dark:border-violet-700 dark:bg-violet-950 dark:hover:bg-violet-900'} aria-label="Reflexionar" aria-haspopup="dialog" onClick={()=>{lastTap.current=null;cancel();stopExploring();clearReaction();comicTrigger.current?.focus();setComicOpen(true);}}>{floating?<span className="rounded-full bg-white p-1 shadow-sm dark:bg-slate-900"><FiMessageCircle aria-hidden="true" size={14}/></span>:<><FiMessageCircle aria-hidden="true" size={16}/><span className="max-w-full break-words">Reflexionar</span></>}</button>
    {floating&&<button type="button" data-nuby-explore className={iconControl+' left-0 top-0'} aria-label={exploring?'Pausar exploración de Nuby':'Explorar con Nuby'} aria-pressed={exploring} title={exploring?'Pausar exploración':'Explorar hábitos cercanos'} onClick={beginExploring}><span className={'rounded-full p-1 shadow-sm '+(exploring?'bg-violet-100 dark:bg-violet-900':'bg-white dark:bg-slate-900')}>{exploring?<FiPause aria-hidden="true" size={14}/>:<FiCompass aria-hidden="true" size={14}/>}</span></button>}
   {floating&&reaction&&<div role="status" className={'pointer-events-none absolute z-10 w-44 max-w-[calc(100vw-24px)] rounded-xl border border-violet-300 bg-white p-2 text-xs font-medium text-slate-800 shadow-md dark:border-violet-600 dark:bg-slate-900 dark:text-slate-100 '+(position.y-viewport().top>110?'bottom-full mb-1':'top-full mt-1')} style={{left:Math.max(viewport().left+12-position.x,Math.min(0,viewport().left+viewport().width-position.x-188))}}>{reaction}</div>}
   </div>,portal)}

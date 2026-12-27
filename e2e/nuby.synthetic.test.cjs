@@ -66,6 +66,38 @@ for(const theme of ['light','dark'])for(const width of [360,390,1440]){
  test('layout, keyboard focus and local privacy '+theme+' '+width+'px',{timeout:30000},async t=>{
   const {page,dialog,state}=await fixture(t,{width,theme,touch:width<500,webgl:false});
   const trigger=page.getByRole('button',{name:'Reflexionar'});
+  const release=page.getByRole('button',{name:'Liberar a Nuby'});
+  const handle=page.locator('.ltc-nuby-handle');
+  const assertCompactDock=async()=>{
+   const [a,b,h,dock]=await Promise.all([release.boundingBox(),trigger.boundingBox(),handle.boundingBox(),handle.locator('..').boundingBox()]);
+   assert.ok(a.width>=44&&a.height>=44&&b.width>=44&&b.height>=44,'both dock actions retain 44px targets');
+   assert.ok(Math.abs(a.y-b.y)<=1&&a.x+a.width<=b.x,'dock actions share one row');
+   assert.ok(b.width>a.width,'longer reflection label gets more space');
+   for(const action of [release,trigger]){
+    assert.equal(await action.locator('svg[aria-hidden="true"]').count(),1);
+    const metrics=await action.evaluate(el=>{
+     const label=el.querySelector('span'),icon=el.querySelector('svg');
+     const style=getComputedStyle(el),lineHeight=parseFloat(getComputedStyle(label).lineHeight);
+     const chrome=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth','rowGap'].reduce((sum,key)=>sum+parseFloat(style[key]),0);
+     return {fits:el.scrollWidth<=el.clientWidth+1&&label.scrollWidth<=label.clientWidth+1&&label.scrollHeight<=label.clientHeight+1,
+      height:el.getBoundingClientRect().height,labelHeight:label.getBoundingClientRect().height,lineHeight,
+      maxHeight:Math.max(44,icon.getBoundingClientRect().height+2*lineHeight+chrome)};
+    });
+    assert.ok(metrics.fits,'dock label fits without clipping: '+JSON.stringify(metrics));
+    assert.ok(metrics.labelHeight<=2*metrics.lineHeight+1,'dock label uses at most two lines: '+JSON.stringify(metrics));
+    assert.ok(metrics.height<=metrics.maxHeight+1,'dock action remains compact: '+JSON.stringify(metrics));
+   }
+   // Measure actual rows, not an absolute dock height that depends on browser font metrics.
+   assert.ok(Math.abs(h.y-dock.y)<=1&&Math.abs(a.y-(h.y+h.height)-8)<=1,
+    'dock starts at creature with only the 8px row gap: '+JSON.stringify({a,h,dock}));
+   assert.ok(Math.abs(dock.y+dock.height-Math.max(a.y+a.height,b.y+b.height))<=1,
+    'dock ends at the action row without extra whitespace: '+JSON.stringify({a,b,dock}));
+  };
+  await assertCompactDock();
+  // Exercise a wider/larger font in the same real layout; wrapping is allowed, clipping is not.
+  const fontOverride=await page.addStyleTag({content:'.ltc-nuby-handle ~ button {font-family:monospace;font-size:14px;}'});
+  await assertCompactDock();
+  await fontOverride.evaluate(el=>el.remove());
   await trigger.focus();await page.keyboard.press('Enter');await visible(dialog);
   assert.equal(await dialog.evaluate(el=>el.matches(':modal')),true);
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Salir');

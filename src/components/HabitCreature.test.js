@@ -33,6 +33,29 @@ test('no WebGL still shows the correct stage with light and dark styles and upda
 });
 
 
+test('docked Nuby retains two compact labeled icon actions and restores them after returning',()=>{
+ render(<HabitCreature progress={{xp:363,completed:36}}/>);
+ const release=screen.getByRole('button',{name:'Liberar a Nuby'});
+ const reflect=screen.getByRole('button',{name:'Reflexionar'});
+ expect(release.parentElement).toBe(reflect.parentElement);
+ expect(release.parentElement).toHaveClass('grid','grid-cols-[minmax(0,7fr)_minmax(0,9fr)]');
+ expect(screen.getByText('Nuby · Explorador')).toBeVisible();
+ for(const [button,label] of [[release,'Liberar'],[reflect,'Reflexionar']]){
+  expect(button).toHaveTextContent(label);
+  expect(button).toHaveClass('min-h-[44px]');
+  expect(button.querySelector('svg')).toHaveAttribute('aria-hidden','true');
+ }
+ expect(release).toHaveClass('bg-white','dark:bg-slate-800');
+ expect(reflect).toHaveClass('bg-violet-50','dark:bg-violet-950');
+ expect(reflect).toHaveAttribute('aria-haspopup','dialog');
+ fireEvent.click(release);
+ expect(screen.getByRole('button',{name:'Volver a colocar a Nuby'})).toBe(release);
+ fireEvent.click(release);
+ expect(screen.getByRole('button',{name:'Liberar a Nuby'})).toBe(release);
+ expect(screen.getByRole('button',{name:'Reflexionar'})).toBe(reflect);
+ expect(release).toHaveFocus();
+});
+
 function pointer(target,type,x=20,y=30,id=1,pointerType='mouse'){
  const event=new MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0});
  Object.defineProperties(event,{pointerId:{value:id},isPrimary:{value:true},pointerType:{value:pointerType}});
