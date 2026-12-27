@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import {render,screen,act,fireEvent} from '@testing-library/react';
 import HabitCreature,{clampNubyPosition} from './HabitCreature';
 import {createHabitCreatureEvolutionVisual,NUBY_MAX_PARTICLES} from '../utils/habitCreatureEvolutionVisual';
+import {chooseNubyVisit,nubyContextReaction,nubyConfirmedIncrease} from '../utils/habitCreatureContext';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import {createHabitCreatureScene} from '../utils/habitCreatureScene';
 jest.mock('../services/nubyReflectionService',()=>({NUBY_TOPICS:['achievements','goals','learning'],nubyTurns:jest.fn(),requestNubyReflection:jest.fn(),watchNubyOwner:jest.fn()}));
@@ -304,4 +305,23 @@ test('stage profiles grow the aura without changing the XP form or animating sam
  const visual=createHabitCreatureEvolutionVisual(stages[2]);
  visual.setForm(habitCreatureForm({xp:343}),true);
  expect(visual.frame(42,true).evolving).toBe(false);
+});
+
+test('contextual visits stay within viewport, avoid controls and never read habit text',()=>{
+ const target={key:'a',kind:'habit',done:true,rect:{left:180,top:480,right:290,bottom:524}};
+ const options={targets:[target],blocked:[],position:{x:12,y:600},size:{width:112,height:125},viewport:{left:0,top:0,width:390,height:844}};
+ const visit=chooseNubyVisit(options);
+ expect(visit.target.key).toBe('a');expect(visit.position).not.toBeNull();
+ expect(chooseNubyVisit({...options,clear:()=>false}).position).toBeNull();
+ expect(chooseNubyVisit({...options,blocked:[{left:0,top:0,right:390,bottom:844}]}).position).toBeNull();
+ expect(chooseNubyVisit({...options,previous:'a'})).toBeNull();
+ expect(chooseNubyVisit({...options,targets:[{...target,rect:{left:180,top:900,right:290,bottom:944}}]})).toBeNull();
+ expect(nubyContextReaction('habit',true,{}).mood).toBe('warm');
+ expect(nubyContextReaction('habit',false,{}).mood).toBe('curious');
+ expect(nubyContextReaction('financial',true,{})).toBeNull();
+});
+test('corrected and restored XP never replay confirmed celebration',()=>{
+ const {high,delta}=nubyConfirmedIncrease(343,330);
+ expect(delta).toBe(0);expect(nubyConfirmedIncrease(high,343).delta).toBe(0);
+ expect(nubyConfirmedIncrease(high,350).delta).toBe(7);
 });
