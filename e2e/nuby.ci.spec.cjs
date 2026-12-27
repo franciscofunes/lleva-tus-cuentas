@@ -2,6 +2,7 @@
 const {test,expect}=require('@playwright/test');
 const {LTC_ORIGIN,PROGRESS_ENDPOINT,validateProgressRequest}=require('../scripts/qa/nuby-live.cjs');
 const {HABIT,requireCiGate,isLoginUrl,validateLoginRequest,loginOwner,fixtureFromBaseline}=require('../scripts/qa/nuby-ci-guard.cjs');
+const {runChallengeJourney}=require('../scripts/qa/nuby-ci-challenge-journey.cjs');
 const {runNubyJourney}=require('../scripts/qa/nuby-journey.cjs');
 const stage=value=>console.log('NUBY_QA_STAGE:'+value);
 
@@ -43,7 +44,8 @@ test('Nuby remote isolated production QA',async({page})=>{
  await page.getByRole('button',{name:'Ingresar',exact:true}).click();
  const response=await loginResponse;
  if(response.status()!==200||loginAttempts!==1||violation)throw Error('Dedicated login failed.');
- ownerSha256=loginOwner(await response.json(),email);
+ const login=await response.json();
+ ownerSha256=loginOwner(login,email);
  await page.waitForURL(url=>url.origin===LTC_ORIGIN&&url.pathname!=='/ingresar',{timeout:30000});
  stage('ACCOUNT_AUTHENTICATED');
  await page.goto('/organizacion?tab=habits',{waitUntil:'domcontentloaded'});
@@ -76,6 +78,11 @@ test('Nuby remote isolated production QA',async({page})=>{
  if(violation)throw Error('Unexpected request during preflight.');
  stage('PREFLIGHT_PASSED');
  if(process.env.NUBY_QA_MODE==='preflight')return;
+ if(process.env.NUBY_QA_MODE.startsWith('challenge_')){
+  await runChallengeJourney(page,fixture,baseline,login,process.env.NUBY_QA_MODE,()=>!violation);
+  if(violation)throw Error('Unexpected request outside challenge guard.');
+  return;
+ }
  stage('LIVE_JOURNEY_STARTED');
  // Existing journey rechecks owner, UI baseline, consent, exact scripted
  // messages and recent reward history. No auth state ever serialized.

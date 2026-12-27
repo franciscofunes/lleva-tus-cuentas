@@ -11,7 +11,8 @@ function requireCiGate(env){
  check(env.GITHUB_ACTIONS==='true'&&env.GITHUB_EVENT_NAME==='workflow_dispatch'&&env.GITHUB_REPOSITORY==='franciscofunes/lleva-tus-cuentas'&&env.GITHUB_REF==='refs/heads/main','Only manual LTC main workflow may run remote QA.');
  check(env.NUBY_QA_CONFIRM_ISOLATED==='true'&&env.NUBY_QA_RELEASE_VERIFIED==='true','Explicit synthetic account and release attestations required.');
  check(sha.test(env.NUBY_QA_LTC_SHA||'')&&env.NUBY_QA_LTC_SHA===env.GITHUB_SHA&&sha.test(env.NUBY_QA_LITA_SHA||''),'Exact LTC checkout and verified Lita SHA required.');
- check(['preflight','live'].includes(env.NUBY_QA_MODE),'Choose preflight or live.');
+ check(['preflight','live','challenge_replay','challenge_fresh'].includes(env.NUBY_QA_MODE),'Choose a supported QA mode.');
+ check(env.NUBY_QA_MODE!=='challenge_fresh'||env.NUBY_QA_CONFIRM_CHALLENGE_WRITE==='true','Explicit synthetic challenge write consent required.');
  check(typeof env.NUBY_QA_EMAIL==='string'&&env.NUBY_QA_EMAIL.trim().length>3&&typeof env.NUBY_QA_PASSWORD==='string'&&env.NUBY_QA_PASSWORD.length>0,'Missing dedicated QA secrets.');
 }
 function isLoginUrl(value){
