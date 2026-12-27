@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import {createHabitCreatureMotion} from './habitCreatureMotion';
+import {createHabitCreaturePerformance,nubyRenderBudget} from './habitCreaturePerformance';
 import {createHabitCreatureEvolutionVisual,NUBY_MAX_PARTICLES} from './habitCreatureEvolutionVisual';
 
 // Original procedural character, no external models, textures or network calls.
-export function createHabitCreatureScene(host,form,onContextLost){
+export function createHabitCreatureScene(host,form,onContextLost,initialQuality=createHabitCreaturePerformance().quality()){
  const canvas=document.createElement('canvas');
- const context=canvas.getContext('webgl2',{alpha:true,antialias:true});
+ const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'});
  if(!context)return null;
  const scene=new THREE.Scene(),creature=new THREE.Group();
  const camera=new THREE.OrthographicCamera(-1.48,1.48,1.65,-1.65,0.1,20);
  camera.position.set(3.0,2.8,8);camera.lookAt(0,0.95,0);
  const renderer=new THREE.WebGLRenderer({canvas,context,alpha:true,antialias:true,powerPreference:'low-power'});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+ let quality=initialQuality,pixelRatio=nubyRenderBudget(quality,window.devicePixelRatio,1).dpr;
+ renderer.setPixelRatio(pixelRatio);
  renderer.setSize(112,125,false);
+ canvas.dataset.nubyQuality=quality.name;
  renderer.setClearColor(0x000000,0);
  canvas.className='block h-full w-full';canvas.setAttribute('aria-hidden','true');
  const geometries=new Set(),materials=new Set();
@@ -90,6 +93,13 @@ export function createHabitCreatureScene(host,form,onContextLost){
  let disposed=false;
  const lost=()=>onContextLost?.();
  canvas.addEventListener('webglcontextlost',lost);
+ const setQuality=next=>{
+  if(disposed)return;
+  quality=next;
+  const ratio=nubyRenderBudget(quality,window.devicePixelRatio,1).dpr;
+  if(ratio!==pixelRatio){pixelRatio=ratio;renderer.setPixelRatio(ratio);}
+  if(canvas.dataset.nubyQuality!==quality.name)canvas.dataset.nubyQuality=quality.name;
+ };
  const render=(time=0,animated=false,mood)=>{
   if(disposed)return;
   const visual=evolution.frame(time,animated),pose=motion(time,animated,mood);
@@ -105,13 +115,16 @@ export function createHabitCreatureScene(host,form,onContextLost){
   haloMat.uniforms.opacity.value=.55+stage*.065+pulse*.28;
   particleMat.color.setHex(profile.aura);
   particleMat.opacity=.60+pulse*.25;
-  const count=evolving?NUBY_MAX_PARTICLES:profile.particles;
+  const count=nubyRenderBudget(quality,pixelRatio,evolving?NUBY_MAX_PARTICLES:profile.particles).particles;
   for(let i=0;i<count;i++){
    const angle=i*2.39996+visual.clock*(.22+profile.energy*.15);
    const radius=.93+(i%3)*.095+pulse*.15;
    positions[i*3]=Math.cos(angle)*radius;positions[i*3+1]=Math.sin(angle)*radius;positions[i*3+2]=0;
   }
-  particleGeo.setDrawRange(0,count);particleGeo.attributes.position.needsUpdate=true;
+  particleGeo.setDrawRange(0,count);
+  const position=particleGeo.attributes.position;
+  position.clearUpdateRanges();position.addUpdateRange(0,count*3);position.needsUpdate=true;
+  if(canvas.dataset.nubyParticles!==String(count))canvas.dataset.nubyParticles=String(count);
   const stageValue=String(stage),evolvingValue=String(evolving);
   if(canvas.dataset.nubyStage!==stageValue)canvas.dataset.nubyStage=stageValue;
   if(canvas.dataset.nubyEvolving!==evolvingValue)canvas.dataset.nubyEvolving=evolvingValue;
@@ -134,8 +147,8 @@ export function createHabitCreatureScene(host,form,onContextLost){
   if(disposed)return;disposed=true;
   canvas.removeEventListener('webglcontextlost',lost);
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
-  renderer.dispose();renderer.forceContextLoss();canvas.remove();
+  scene.clear();renderer.dispose();renderer.forceContextLoss();canvas.remove();
  };
- return {render,dispose,setForm:evolution.setForm};
+ return {render,dispose,setForm:evolution.setForm,setQuality};
 }
 
