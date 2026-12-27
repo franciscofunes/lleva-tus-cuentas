@@ -12,7 +12,7 @@ const response=(share=false)=>({source:'ai',mood:'curious',bubbles:['Una pausa t
 const visible=locator=>locator.waitFor({state:'visible',timeout:15000});
 const absent=locator=>locator.waitFor({state:'detached',timeout:10000});
 const waitFor=async(fn,timeout=10000)=>{const deadline=Date.now()+timeout;while(Date.now()<deadline){if(await fn())return;await new Promise(r=>setTimeout(r,50));}assert.fail('Timed out waiting for browser condition');};
-async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMotion='reduce',webgl=true}={}){
+async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMotion='reduce',webgl=true,roam=false}={}){
  const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,reducedMotion,serviceWorkers:'block'});
  const page=await context.newPage();
  const state={calls:[],settled:0,blocked:[],errors:[],reply:async body=>({status:200,body:response(body.shareProgress)})};
@@ -33,7 +33,7 @@ async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMo
   state.blocked.push(req.method()+' '+url.origin+url.pathname);await route.abort();
  });
  t.after(async()=>{await context.close();assert.deepEqual(state.blocked,[],'Unexpected network attempt');assert.deepEqual(state.errors,[],'Uncaught browser errors');});
- await page.goto(server.origin+'/?theme='+theme+'&webgl='+(webgl?'on':'off'));
+ await page.goto(server.origin+'/?theme='+theme+'&webgl='+(webgl?'on':'off')+'&roam='+(roam?'on':'off'));
  await visible(page.getByRole('button',{name:'Reflexionar'}));
  return {page,context,state,dialog:page.getByRole('dialog',{name:'Universo de Nuby'})};
 }
@@ -258,5 +258,29 @@ test('confirmed stage evolution retains real canvas, never replays, and respects
  assert.equal(await page.getByTestId('fixture-xp').textContent(),'1800 XP');
  await page.evaluate(()=>window.nubyFixture.setProgress(343));
  await waitFor(async()=>await dock.getAttribute('data-nuby-stage')==='2');
+ assert.equal(state.calls.length,0);await assertPrivacy(page,state);
+});
+
+test('opt-in exploration visits nearby planner surfaces only, stops on input, and cannot mutate XP',{timeout:45000},async t=>{
+ const {page,state}=await fixture(t,{roam:true,reducedMotion:'no-preference'});
+ await page.getByRole('button',{name:'Liberar a Nuby'}).click();
+ const float=page.getByRole('region',{name:'Nuby flotante'});
+ const start=await float.boundingBox();
+ const explore=page.getByRole('button',{name:'Explorar con Nuby'});
+ await explore.click();
+ await visible(page.getByRole('status').filter({hasText:'Un paso ya cuenta'}));
+ await waitFor(async()=>{const r=await float.boundingBox();return Math.hypot(r.x-start.x,r.y-start.y)>16;});
+ assert.equal(await page.getByTestId('fixture-clicks').textContent(),'0');
+ await page.getByRole('button',{name:'Hábito sintético',exact:true}).click();
+ await visible(explore);
+ assert.equal(await explore.getAttribute('aria-pressed'),'false');
+ assert.equal(await page.getByTestId('fixture-clicks').textContent(),'1');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const before=await float.boundingBox();
+ await explore.click();
+ await visible(page.getByRole('status').filter({hasText:'Un paso ya cuenta'}));
+ await visible(explore);
+ const after=await float.boundingBox();
+ assert.equal(after.x,before.x);assert.equal(after.y,before.y);
  assert.equal(state.calls.length,0);await assertPrivacy(page,state);
 });
