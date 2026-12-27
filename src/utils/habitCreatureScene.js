@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {createHabitCreatureMotion} from './habitCreatureMotion';
+import {createHabitCreatureEvolutionVisual,NUBY_MAX_PARTICLES} from './habitCreatureEvolutionVisual';
 
 // Original procedural character, no external models, textures or network calls.
 export function createHabitCreatureScene(host,form,onContextLost){
@@ -23,12 +24,28 @@ export function createHabitCreatureScene(host,form,onContextLost){
  };
  const oval=(...args)=>mesh(sphere,...args);
  const eyes=[],arms=[],leaves=[],wings=[];
- const motion=createHabitCreatureMotion();
+ const motion=createHabitCreatureMotion(),evolution=createHabitCreatureEvolutionVisual(form);
+ const accessories=[];
+ let halo,haloMat,particles,particleMat,particleGeo,stalk;
+ const positions=new Float32Array(NUBY_MAX_PARTICLES*3);
+ const unlock=(stage,object)=>{accessories.push({stage,object,scale:object.scale.clone()});return object;};
  try{
   scene.add(new THREE.HemisphereLight(0xfff4ff,0x6b71b8,2.4));
   const key=new THREE.DirectionalLight(0xffe8d4,2.8);key.position.set(-3,5,5);scene.add(key);
   const rim=new THREE.DirectionalLight(0xa7e9ff,2.2);rim.position.set(4,1,-3);scene.add(rim);
   scene.add(creature);
+  // Camera-facing spiritual aura behind the original character; one quad and
+  // one bounded particle batch, no textures, postprocessing or extra renderer.
+  const haloGeo=new THREE.PlaneGeometry(2.85,2.85);geometries.add(haloGeo);
+  haloMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{
+   tint:{value:new THREE.Color()},energy:{value:0},opacity:{value:0.45}
+  },vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:'varying vec2 vUv; uniform vec3 tint; uniform float energy; uniform float opacity; void main(){float r=length(vUv-.5)*2.0; float d=(r-.70-energy*.07)*13.0; float h=(r-.55)*3.6; float ring=exp(-d*d); float haze=exp(-h*h); gl_FragColor=vec4(tint,(ring*.42+haze*.20)*opacity*(1.0-smoothstep(.87,1.0,r)));}'});
+  materials.add(haloMat);halo=new THREE.Mesh(haloGeo,haloMat);halo.position.set(-0.25,0.92,-0.72);halo.quaternion.copy(camera.quaternion);scene.add(halo);
+  particleGeo=new THREE.BufferGeometry();geometries.add(particleGeo);
+  particleGeo.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
+  particleMat=new THREE.PointsMaterial({color:0xc5b2ff,size:2.4,sizeAttenuation:false,transparent:true,opacity:0.68,depthWrite:false});
+  materials.add(particleMat);particles=new THREE.Points(particleGeo,particleMat);particles.frustumCulled=false;particles.position.copy(halo.position);particles.quaternion.copy(camera.quaternion);scene.add(particles);
   const shadowMat=new THREE.MeshBasicMaterial({color:0x342966,transparent:true,opacity:0.16,depthWrite:false});
   materials.add(shadowMat);const shadowGeo=new THREE.CircleGeometry(0.85,32);geometries.add(shadowGeo);
   const shadow=new THREE.Mesh(shadowGeo,shadowMat);shadow.rotation.x=-Math.PI/2;shadow.scale.set(1,0.55,1);shadow.position.y=-0.03;scene.add(shadow);
@@ -44,28 +61,28 @@ export function createHabitCreatureScene(host,form,onContextLost){
   }
   oval(face,0,0.99,0.673,0.070,0.036,0.035);
   const stalkHeight=form.stage===0?0.15:0.23;
-  oval(leaf,0,1.80,0,0.075,stalkHeight,0.078);
+  stalk=oval(leaf,0,1.80,0,0.075,stalkHeight,0.078);
   leaves.push(oval(mint,-0.14,1.92,0.01,0.20,0.10,0.075,0.55));
   leaves.push(oval(mint,0.14,1.96,0.01,0.20,0.11,0.075,-0.55));
-  if(form.stage>=1){
-   oval(skin,-0.59,1.52,-0.07,0.24,0.35,0.23,0.36);
-   oval(skin,0.59,1.52,-0.07,0.24,0.35,0.23,-0.36);
-   oval(belly,-0.60,1.53,0.08,0.10,0.20,0.09,0.36);
-   oval(belly,0.60,1.53,0.08,0.10,0.20,0.09,-0.36);
+  {
+   unlock(1,oval(skin,-0.59,1.52,-0.07,0.24,0.35,0.23,0.36));
+   unlock(1,oval(skin,0.59,1.52,-0.07,0.24,0.35,0.23,-0.36));
+   unlock(1,oval(belly,-0.60,1.53,0.08,0.10,0.20,0.09,0.36));
+   unlock(1,oval(belly,0.60,1.53,0.08,0.10,0.20,0.09,-0.36));
   }
-  if(form.stage>=2)for(const side of [-1,1]){
-   wings.push({mesh:oval(mint,side*0.78,0.91,-0.41,0.28,0.61,0.18,-side*0.62),side,angle:-side*0.62});
-   wings.push({mesh:oval(leaf,side*0.78,0.65,-0.36,0.22,0.37,0.15,-side*0.85),side,angle:-side*0.85});
+  for(const side of [-1,1]){
+   wings.push({mesh:unlock(2,oval(mint,side*0.78,0.91,-0.41,0.28,0.61,0.18,-side*0.62)),side,angle:-side*0.62});
+   wings.push({mesh:unlock(2,oval(leaf,side*0.78,0.65,-0.36,0.22,0.37,0.15,-side*0.85)),side,angle:-side*0.85});
   }
-  if(form.stage>=3){
+  {
    const crystal=new THREE.OctahedronGeometry(0.20,0);geometries.add(crystal);
-   mesh(crystal,mint,0,0.67,0.78,0.80,1.16,0.45);
-   oval(mint,0,1.99,0.01,0.12,0.16,0.09);
+   unlock(3,mesh(crystal,mint,0,0.67,0.78,0.80,1.16,0.45));
+   unlock(3,oval(mint,0,1.99,0.01,0.12,0.16,0.09));
   }
-  if(form.stage>=4){
+  {
    const gem=new THREE.OctahedronGeometry(0.12,0);geometries.add(gem);
-   mesh(gem,shine,-1.03,1.61,-0.06,1,1.4,1,0.25);
-   mesh(gem,mint,1.03,1.86,-0.12,0.85,1.2,0.85,-0.25);
+   unlock(4,mesh(gem,shine,-1.03,1.61,-0.06,1,1.4,1,0.25));
+   unlock(4,mesh(gem,mint,1.03,1.86,-0.12,0.85,1.2,0.85,-0.25));
   }
   creature.scale.setScalar(form.scale);
   host.appendChild(canvas);
@@ -75,10 +92,32 @@ export function createHabitCreatureScene(host,form,onContextLost){
  canvas.addEventListener('webglcontextlost',lost);
  const render=(time=0,animated=false,mood)=>{
   if(disposed)return;
-  const pose=motion(time,animated,mood);
-  creature.position.y=pose.lift;
+  const visual=evolution.frame(time,animated),pose=motion(time,animated,mood);
+  const {profile,pulse,stage,evolving,progress,previous,scale}=visual;
+  skin.color.setHex(visual.color);
+  stalk.scale.y=stage===0?0.15:0.23;
+  for(const item of accessories){
+   item.object.visible=item.stage<=stage;
+   if(item.object.visible)item.object.scale.copy(item.scale).multiplyScalar(evolving&&item.stage>previous?Math.max(.02,progress):1);
+  }
+  haloMat.uniforms.tint.value.setHex(profile.aura);
+  haloMat.uniforms.energy.value=pulse;
+  haloMat.uniforms.opacity.value=.55+stage*.065+pulse*.28;
+  particleMat.color.setHex(profile.aura);
+  particleMat.opacity=.60+pulse*.25;
+  const count=evolving?NUBY_MAX_PARTICLES:profile.particles;
+  for(let i=0;i<count;i++){
+   const angle=i*2.39996+visual.clock*(.22+profile.energy*.15);
+   const radius=.93+(i%3)*.095+pulse*.15;
+   positions[i*3]=Math.cos(angle)*radius;positions[i*3+1]=Math.sin(angle)*radius;positions[i*3+2]=0;
+  }
+  particleGeo.setDrawRange(0,count);particleGeo.attributes.position.needsUpdate=true;
+  const stageValue=String(stage),evolvingValue=String(evolving);
+  if(canvas.dataset.nubyStage!==stageValue)canvas.dataset.nubyStage=stageValue;
+  if(canvas.dataset.nubyEvolving!==evolvingValue)canvas.dataset.nubyEvolving=evolvingValue;
+  creature.position.y=0.045+(pose.lift-0.045)*profile.energy+pulse*.10;
   creature.rotation.set(pose.nod,pose.yaw,pose.tilt);
-  creature.scale.set(form.scale/Math.sqrt(pose.stretch),form.scale*pose.stretch,form.scale/Math.sqrt(pose.stretch));
+  creature.scale.set(scale/Math.sqrt(pose.stretch),scale*pose.stretch,scale/Math.sqrt(pose.stretch));
   for(const {eye,glint} of eyes){
    eye.scale.y=0.145*pose.eye;
    glint.scale.y=0.045*pose.eye;
@@ -88,7 +127,7 @@ export function createHabitCreatureScene(host,form,onContextLost){
   for(const {mesh,side} of arms)mesh.rotation.z=side*(0.33+pose.arm);
   leaves[0].rotation.z=0.55+pose.leaf;
   leaves[1].rotation.z=-0.55-pose.leaf;
-  for(const {mesh,side,angle} of wings)mesh.rotation.z=angle+side*pose.wing;
+  for(const {mesh,side,angle} of wings)mesh.rotation.z=angle+side*pose.wing*profile.energy;
   renderer.render(scene,camera);
  };
  const dispose=()=>{
@@ -97,6 +136,6 @@ export function createHabitCreatureScene(host,form,onContextLost){
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
   renderer.dispose();renderer.forceContextLoss();canvas.remove();
  };
- return {render,dispose};
+ return {render,dispose,setForm:evolution.setForm};
 }
 
