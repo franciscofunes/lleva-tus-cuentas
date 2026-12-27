@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createHabitCreatureMotion} from './habitCreatureMotion';
 
 // Original procedural character, no external models, textures or network calls.
 export function createHabitCreatureScene(host,form,onContextLost){
@@ -21,6 +22,8 @@ export function createHabitCreatureScene(host,form,onContextLost){
   const obj=new THREE.Mesh(geometry,mat);obj.position.set(x,y,z);obj.scale.set(sx,sy,sz);obj.rotation.z=rz;creature.add(obj);return obj;
  };
  const oval=(...args)=>mesh(sphere,...args);
+ const eyes=[],arms=[],leaves=[],wings=[];
+ const motion=createHabitCreatureMotion();
  try{
   scene.add(new THREE.HemisphereLight(0xfff4ff,0x6b71b8,2.4));
   const key=new THREE.DirectionalLight(0xffe8d4,2.8);key.position.set(-3,5,5);scene.add(key);
@@ -35,16 +38,15 @@ export function createHabitCreatureScene(host,form,onContextLost){
   oval(skin,-0.40,0.13,0.20,0.31,0.20,0.40,-0.13);
   oval(skin,0.40,0.13,0.20,0.31,0.20,0.40,0.13);
   for(const side of [-1,1]){
-   oval(skin,side*0.78,0.78,0.06,0.23,0.40,0.28,side*0.33);
-   oval(face,side*0.30,1.18,0.61,0.115,0.145,0.07);
-   oval(shine,side*0.30-0.028,1.235,0.668,0.035,0.045,0.027);
+   arms.push({mesh:oval(skin,side*0.78,0.78,0.06,0.23,0.40,0.28,side*0.33),side});
+   eyes.push({eye:oval(face,side*0.30,1.18,0.61,0.115,0.145,0.07),glint:oval(shine,side*0.30-0.028,1.235,0.668,0.035,0.045,0.027)});
    oval(blush,side*0.49,0.99,0.53,0.11,0.055,0.037);
   }
   oval(face,0,0.99,0.673,0.070,0.036,0.035);
   const stalkHeight=form.stage===0?0.15:0.23;
   oval(leaf,0,1.80,0,0.075,stalkHeight,0.078);
-  oval(mint,-0.14,1.92,0.01,0.20,0.10,0.075,0.55);
-  oval(mint,0.14,1.96,0.01,0.20,0.11,0.075,-0.55);
+  leaves.push(oval(mint,-0.14,1.92,0.01,0.20,0.10,0.075,0.55));
+  leaves.push(oval(mint,0.14,1.96,0.01,0.20,0.11,0.075,-0.55));
   if(form.stage>=1){
    oval(skin,-0.59,1.52,-0.07,0.24,0.35,0.23,0.36);
    oval(skin,0.59,1.52,-0.07,0.24,0.35,0.23,-0.36);
@@ -52,8 +54,8 @@ export function createHabitCreatureScene(host,form,onContextLost){
    oval(belly,0.60,1.53,0.08,0.10,0.20,0.09,-0.36);
   }
   if(form.stage>=2)for(const side of [-1,1]){
-   oval(mint,side*0.78,0.91,-0.41,0.28,0.61,0.18,-side*0.62);
-   oval(leaf,side*0.78,0.65,-0.36,0.22,0.37,0.15,-side*0.85);
+   wings.push({mesh:oval(mint,side*0.78,0.91,-0.41,0.28,0.61,0.18,-side*0.62),side,angle:-side*0.62});
+   wings.push({mesh:oval(leaf,side*0.78,0.65,-0.36,0.22,0.37,0.15,-side*0.85),side,angle:-side*0.85});
   }
   if(form.stage>=3){
    const crystal=new THREE.OctahedronGeometry(0.20,0);geometries.add(crystal);
@@ -73,12 +75,20 @@ export function createHabitCreatureScene(host,form,onContextLost){
  canvas.addEventListener('webglcontextlost',lost);
  const render=(time=0,animated=false,mood)=>{
   if(disposed)return;
-  const curious=mood==='curious',warm=mood==='warm',thoughtful=mood==='thoughtful';
-  const pace=thoughtful?1300:curious?550:720;
-  creature.position.y=animated?0.055+Math.sin(time/pace)*(warm?0.10:0.055):0.045;
-  creature.rotation.y=animated?Math.sin(time/1800)*(curious?0.30:0.20):0.05;
-  creature.rotation.z=curious?0.11:thoughtful?-0.08:0;
-  creature.rotation.x=warm?-0.06:0;
+  const pose=motion(time,animated,mood);
+  creature.position.y=pose.lift;
+  creature.rotation.set(pose.nod,pose.yaw,pose.tilt);
+  creature.scale.set(form.scale/Math.sqrt(pose.stretch),form.scale*pose.stretch,form.scale/Math.sqrt(pose.stretch));
+  for(const {eye,glint} of eyes){
+   eye.scale.y=0.145*pose.eye;
+   glint.scale.y=0.045*pose.eye;
+   glint.position.y=1.18+0.055*pose.eye;
+   glint.visible=pose.eye>0.35;
+  }
+  for(const {mesh,side} of arms)mesh.rotation.z=side*(0.33+pose.arm);
+  leaves[0].rotation.z=0.55+pose.leaf;
+  leaves[1].rotation.z=-0.55-pose.leaf;
+  for(const {mesh,side,angle} of wings)mesh.rotation.z=angle+side*pose.wing;
   renderer.render(scene,camera);
  };
  const dispose=()=>{

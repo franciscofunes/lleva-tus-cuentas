@@ -1,3 +1,4 @@
+import {createHabitCreatureMotion} from "../utils/habitCreatureMotion";
 import React from 'react';
 import '@testing-library/jest-dom';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
@@ -137,4 +138,44 @@ test('payload and provider result bounds; client never applies returned XP or HT
  expect(()=>validateNubyReply({...reply,mood:'wrong'},false)).toThrow();
  expect(()=>validateNubyReply({...reply,context:{status:'verified',progress:{xp:999,completed:99}}},false)).toThrow();
  expect(validateNubyReply({...reply,xp:999},false)).toEqual({bubbles:reply.bubbles,mood:reply.mood,contextStatus:'not_shared'});
+});
+
+test('Nuby owns its scroll and releases both page scroll locks on close',()=>{
+ const oldRoot=document.documentElement.style.overflow,oldBody=document.body.style.overflow;
+ document.documentElement.style.overflow='auto';document.body.style.overflow='scroll';
+ const {unmount}=render(<NubyComic {...props}/>);
+ expect(screen.getByRole('dialog')).toHaveClass('ltc-nuby-universe','overflow-hidden');
+ expect(screen.getByRole('dialog').querySelector('.ltc-nuby-scroll')).toHaveClass('overflow-y-auto','overflow-x-hidden');
+ expect(document.documentElement.style.overflow).toBe('hidden');
+ expect(document.body.style.overflow).toBe('hidden');
+ unmount();
+ expect(document.documentElement.style.overflow).toBe('auto');
+ expect(document.body.style.overflow).toBe('scroll');
+ document.documentElement.style.overflow=oldRoot;document.body.style.overflow=oldBody;
+});
+
+test('motion interpolates moods, blinks, and settles in a static reduced-motion pose',()=>{
+ const motion=createHabitCreatureMotion();
+ const calm=motion(0,false,'calm');
+ const initial=motion(100,true,'curious');
+ expect(initial.tilt).toBeCloseTo(calm.tilt);
+ const after=motion(160,true,'curious');
+ expect(after.tilt).toBeGreaterThan(initial.tilt);
+ expect(after.tilt).toBeLessThan(0.11);
+ let blink=false,open=false;
+ for(let now=200;now<6000;now+=40){
+  const pose=motion(now,true,'curious');
+  if(pose.eye<0.3)blink=true;
+  if(pose.eye>0.9)open=true;
+  expect(Object.values(pose).every(Number.isFinite)).toBe(true);
+  expect(pose.stretch).toBeGreaterThan(0.95);
+  expect(pose.stretch).toBeLessThan(1.05);
+ }
+ expect(blink&&open).toBe(true);
+ const resumed=motion(900000,true,'thoughtful');
+ expect(Math.abs(resumed.tilt)).toBeLessThan(0.2);
+ const still=motion(900001,false,'thoughtful');
+ expect(motion(999999,false,'thoughtful')).toEqual(still);
+ expect(still).toMatchObject({stretch:1,arm:0,leaf:0,wing:0});
+ expect(motion(0,false,'__proto__')).toEqual(calm);
 });

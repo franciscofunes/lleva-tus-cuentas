@@ -38,7 +38,8 @@ export function CreatureVisual({form,paused,floating,mood}){
   };
   const sync=()=>{
    stop();if(!live||!instance||!visible||pause.current||document.hidden)return;
-   instance.render(0,false,expression.current);
+   // Keep the motion clock continuous on mood changes; only reduced motion snaps to a still.
+   if(media?.matches)instance.render(0,false,expression.current);
    if(!media?.matches&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);
   };
   resync.current=sync;

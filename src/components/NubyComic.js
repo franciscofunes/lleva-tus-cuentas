@@ -14,7 +14,7 @@ const primary=action+' border-violet-300 bg-violet-200 text-slate-950';
 const moods={calm:'Serena',curious:'Curiosa',warm:'Cálida',thoughtful:'Pensativa'};
 
 function Bubble({children,own=false,delay=0}){
- return <div className={'relative max-w-[92%] break-words rounded-3xl border px-4 py-3 text-base leading-relaxed shadow-lg motion-safe:animate-nuby-bubble '+(own?'ml-auto rounded-br-md border-teal-300/50 bg-teal-950 text-teal-50':'mr-auto rounded-bl-md border-violet-300/50 bg-slate-900 text-white')} style={{animationDelay:delay+'ms'}}>
+ return <div className={'relative min-w-0 max-w-[92%] break-words [overflow-wrap:anywhere] rounded-3xl border px-4 py-3 text-base leading-relaxed shadow-lg motion-safe:animate-nuby-bubble '+(own?'ml-auto rounded-br-md border-teal-300/50 bg-teal-950 text-teal-50':'mr-auto rounded-bl-md border-violet-300/50 bg-slate-900 text-white')} style={{animationDelay:delay+'ms'}}>
   {children}
  </div>;
 }
@@ -34,13 +34,29 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  },[cancel]);
  const leaveAi=()=>{reset();setConsent(false);setOptIn(false);setShare(false);};
  useEffect(()=>{
-  const element=dialog.current,previous=document.activeElement,overflow=document.body.style.overflow;
-  element.showModal();document.body.style.overflow='hidden';close.current?.focus();
+  const element=dialog.current,previous=document.activeElement;
+  const body=document.body,root=document.documentElement;
+  const bodyOverflow=body.style.overflow,rootOverflow=root.style.overflow;
+  const viewport=window.visualViewport;
+  const fit=()=>{
+   // Use the keyboard-reduced visual viewport at normal zoom; do not fight pinch zoom.
+   if(viewport?.scale===1){
+    element.style.setProperty('--nuby-height',viewport.height+'px');
+    element.style.setProperty('--nuby-top',viewport.offsetTop+'px');
+   }else{
+    element.style.removeProperty('--nuby-height');
+    element.style.removeProperty('--nuby-top');
+   }
+  };
+  element.showModal();body.style.overflow='hidden';root.style.overflow='hidden';
+  fit();viewport?.addEventListener('resize',fit);viewport?.addEventListener('scroll',fit);
+  close.current?.focus({preventScroll:true});
   return()=>{
    cancel();
    if(element.open)element.close();
-   document.body.style.overflow=overflow;
-   if(previous?.isConnected)previous.focus();
+   viewport?.removeEventListener('resize',fit);viewport?.removeEventListener('scroll',fit);
+   body.style.overflow=bodyOverflow;root.style.overflow=rootOverflow;
+   if(previous?.isConnected)previous.focus({preventScroll:true});
   };
  },[cancel]);
  useEffect(()=>{
@@ -76,16 +92,16 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  };
  return createPortal(<dialog ref={dialog} aria-label="Universo de Nuby"
   onCancel={e=>{e.preventDefault();cancel();onClose();}}
-  className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto bg-transparent p-0 text-white backdrop:bg-slate-950/70 backdrop:backdrop-blur-md"
+  className="ltc-nuby-universe fixed inset-x-0 m-0 max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-white backdrop:bg-slate-950/70 backdrop:backdrop-blur-md"
   style={{paddingTop:'max(8px, env(safe-area-inset-top))',paddingBottom:'max(8px, env(safe-area-inset-bottom))',paddingLeft:'max(8px, env(safe-area-inset-left))',paddingRight:'max(8px, env(safe-area-inset-right))'}}>
-  <div className="relative isolate mx-auto flex min-h-full w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-[#17132d] text-white shadow-2xl">
+  <div className="relative isolate mx-auto flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-[#17132d] text-white shadow-2xl">
    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"><div className="absolute inset-0 scale-110 opacity-60 blur-sm motion-safe:animate-pulse" style={{backgroundImage:'radial-gradient(circle at 25% 30%, #7653b5, transparent 35%), radial-gradient(circle at 80% 70%, #247e85, transparent 40%), repeating-linear-gradient(0deg, transparent 0 18px, #30264e 18px 36px), repeating-linear-gradient(90deg, transparent 0 18px, #49336a 18px 36px)'}}/><div className="absolute inset-0 opacity-50" style={{backgroundImage:'radial-gradient(circle, #e4d5ff 1px, transparent 2px)',backgroundSize:'39px 43px'}}/></div>
-   <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+   <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2">
     <div><h2 className="font-mono text-lg font-bold tracking-wide text-violet-100">NUBY</h2><p className="text-xs text-slate-200">El aura de Lita</p></div>
     <button ref={close} type="button" onClick={()=>{cancel();onClose();}} className={secondary}>Salir</button>
    </header>
-   <div className="flex flex-1 flex-col gap-3 px-4 pb-4 sm:px-6">
-    <div className="flex items-center justify-center gap-3 sm:gap-8">
+   <div className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
+    <div className="flex shrink-0 items-center justify-center gap-3 sm:gap-8">
      <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':mood}>
       <span aria-hidden="true" className="absolute left-0 top-4 h-3 w-3 bg-teal-200 motion-safe:animate-pulse"/>
       <span aria-hidden="true" className="absolute right-0 top-8 h-2 w-2 bg-amber-200 motion-safe:animate-pulse"/>
@@ -100,11 +116,11 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <p className="text-xs text-slate-200">Tu progreso no mide tu valor ni lo que sabés.</p>
      </div>
     </div>
-    <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Elegí una reflexión">
+    <div className="flex shrink-0 flex-wrap justify-center gap-2" role="group" aria-label="Elegí una reflexión">
      {topics.map((t,i)=><button type="button" key={t.name} aria-pressed={topic===i} disabled={pending}
       className={topic===i?primary:secondary} onClick={()=>selectTopic(i)}>{t.name}</button>)}
     </div>
-    {!consent?<div className="mx-auto flex w-full max-w-xl flex-col gap-3">
+    {!consent?<div className="mx-auto flex w-full min-w-0 max-w-xl shrink-0 flex-col gap-3">
      <div aria-live="polite"><Bubble><p className="mb-1 font-mono text-xs font-bold text-violet-200">NUBY · {topics[topic].name}</p>{topics[topic].lines[step]}</Bubble></div>
      <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" className={secondary} onClick={()=>setStep(s=>(s+1)%topics[topic].lines.length)}>Otra pregunta</button>
@@ -117,7 +133,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <p className="text-xs text-slate-300">Opcional: solo esos dos contadores, nunca tus finanzas, metas guardadas ni respuestas anteriores. Conversar no da XP.</p>
       <div className="flex flex-wrap gap-2"><button type="button" className={primary} onClick={()=>{setConsent(true);setOptIn(false);}}>Acepto conversar con IA</button><button type="button" className={secondary} onClick={leaveAi}>Seguir sin IA</button></div>
      </section>}
-    </div>:<div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-3">
+    </div>:<div className="mx-auto flex w-full min-w-0 max-w-xl shrink-0 flex-col gap-3">
      <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs font-semibold text-teal-200">Conversación con IA</p>
       <button type="button" className={secondary} onClick={leaveAi}>Volver sin IA</button>
@@ -135,9 +151,9 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <div ref={latest}/>
      </div>
      {error&&<p role="alert" className="text-sm text-amber-200">{error} Tu mensaje sigue acá.</p>}
-     <form onSubmit={submit} className="mt-auto flex flex-col gap-2">
+     <form onSubmit={submit} className="flex flex-col gap-2">
       <label htmlFor="nuby-message" className="text-sm font-semibold text-violet-100">Tu mensaje</label>
-      <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full resize-y rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
+      <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full min-w-0 resize-none rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button key="cancel" type="button" className={secondary} onClick={e=>{e.preventDefault();cancel();setPending(false);}}>Cancelar respuesta</button>:<button key="send" type="submit" disabled={!draft.trim()} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
      </form>
      <p className="text-xs text-slate-300">Nuby usa solo los turnos recientes. Al salir se descarta la charla. No reemplaza asesoramiento profesional.</p>
