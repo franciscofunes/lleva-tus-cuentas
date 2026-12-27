@@ -199,3 +199,39 @@ test('real WebGL renderer identity, pause/resume, disposal and reduced motion',{
  assert.equal(await page.locator('canvas').count(),0);assert.equal(state.calls.length,0);
  await assertPrivacy(page,state);
 });
+
+test('short universe has no forced blank panel; long chat scrolls inside without violet bars',{timeout:45000},async t=>{
+ const {page,dialog,state}=await fixture(t,{width:360,height:844,webgl:false});
+ await page.getByRole('button',{name:'Reflexionar'}).click();await visible(dialog);
+ const scroll=dialog.locator('.ltc-nuby-scroll');
+ const measure=()=>dialog.evaluate(el=>{
+  const area=el.querySelector('.ltc-nuby-scroll'),panel=el.firstElementChild;
+  return {outerX:el.scrollWidth-el.clientWidth,innerX:area.scrollWidth-area.clientWidth,
+   outerY:el.scrollHeight-el.clientHeight,innerY:area.scrollHeight-area.clientHeight,
+   bar:getComputedStyle(area).scrollbarWidth,panelHeight:panel.getBoundingClientRect().height,
+   viewport:el.clientHeight,rootLock:getComputedStyle(document.documentElement).overflowY,
+   bodyLock:getComputedStyle(document.body).overflowY};
+ });
+ const short=await measure();
+ assert.ok(short.outerX<=1&&short.innerX<=1&&short.outerY<=1);
+ assert.ok(short.panelHeight<short.viewport-40,'Short content should not force full-height empty panel');
+ assert.equal(short.bar,'none');assert.equal(short.rootLock,'hidden');assert.equal(short.bodyLock,'hidden');
+ await dialog.getByRole('button',{name:'Conversar con IA'}).click();
+ await dialog.getByRole('button',{name:'Acepto conversar con IA'}).click();
+ state.reply=async()=>({status:200,body:{...response(),bubbles:['a'.repeat(300),'b'.repeat(300),'c'.repeat(300)]}});
+ await send(dialog,'z'.repeat(1100));await waitFor(async()=> (await dialog.textContent()).includes('c'.repeat(300)));
+ await page.setViewportSize({width:360,height:470});
+ const long=await measure();
+ assert.ok(long.outerX<=1&&long.innerX<=1&&long.outerY<=1);
+ assert.ok(long.innerY>100);assert.equal(long.bar,'none');
+ await scroll.evaluate(el=>{el.scrollTop=0;});
+ const header=await dialog.getByRole('button',{name:'Salir'}).boundingBox();
+ await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+ assert.ok(await scroll.evaluate(el=>el.scrollTop)>0);
+ assert.deepEqual(await dialog.getByRole('button',{name:'Salir'}).boundingBox(),header);
+ await dialog.getByLabel('Tu mensaje').scrollIntoViewIfNeeded();
+ assert.ok(await dialog.getByLabel('Tu mensaje').evaluate(el=>el.getBoundingClientRect().bottom<=window.innerHeight+1));
+ await assertPrivacy(page,state);
+ await dialog.getByRole('button',{name:'Salir'}).click();await absent(dialog);
+ assert.notEqual(await page.evaluate(()=>document.documentElement.style.overflow),'hidden');
+});
