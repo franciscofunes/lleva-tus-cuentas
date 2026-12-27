@@ -12,6 +12,8 @@ on:
       - 'e2e/nuby*'
       - 'e2e/nuby-fixture/**'
       - 'scripts/qa/nuby-fixture.cjs'
+      - 'scripts/qa/nuby-live*'
+      - 'scripts/qa/prepare-nuby-auth.cjs'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/nuby-browser.yml'
@@ -28,6 +30,8 @@ on:
       - 'e2e/nuby*'
       - 'e2e/nuby-fixture/**'
       - 'scripts/qa/nuby-fixture.cjs'
+      - 'scripts/qa/nuby-live*'
+      - 'scripts/qa/prepare-nuby-auth.cjs'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/nuby-browser.yml'
@@ -44,6 +48,11 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Live QA guard unit tests (no auth or network)
+        run: |
+          node --check e2e/nuby.authenticated.spec.cjs
+          node --check scripts/qa/prepare-nuby-auth.cjs
+          node --test scripts/qa/nuby-live.test.cjs
       - name: Install locked app dependencies (no lifecycle scripts)
         run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
       - name: Install pinned Playwright in a separate tooling directory
