@@ -12,8 +12,8 @@ const response=(share=false)=>({source:'ai',mood:'curious',bubbles:['Una pausa t
 const visible=locator=>locator.waitFor({state:'visible',timeout:15000});
 const absent=locator=>locator.waitFor({state:'detached',timeout:10000});
 const waitFor=async(fn,timeout=10000)=>{const deadline=Date.now()+timeout;while(Date.now()<deadline){if(await fn())return;await new Promise(r=>setTimeout(r,50));}assert.fail('Timed out waiting for browser condition');};
-async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMotion='reduce',webgl=true,roam=false}={}){
- const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,reducedMotion,serviceWorkers:'block'});
+async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMotion='reduce',webgl=true,roam=false,deviceScaleFactor=1}={}){
+ const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,deviceScaleFactor,reducedMotion,serviceWorkers:'block'});
  const page=await context.newPage();
  const state={calls:[],settled:0,blocked:[],errors:[],reply:async body=>({status:200,body:response(body.shareProgress)})};
  page.on('pageerror',e=>state.errors.push(e.message));
@@ -356,5 +356,50 @@ for(const theme of ['light','dark'])test('guided universe viewport composition '
  m=await measure();assert.equal(m.flow,'row');assert.ok(m.viewport-m.bottom<=12&&m.scrollX<=1);
  await page.setViewportSize({width:1440,height:900});
  m=await measure();assert.ok(Math.abs(m.top-(m.viewport-m.bottom))<=2);assert.ok(m.height<m.viewport-80&&m.scrollY<=1&&m.scrollX<=1);
+ assert.equal(state.calls.length,0);await assertPrivacy(page,state);
+});
+
+test('adaptive WebGL budget lowers drawing resolution and particles without replacing Nuby, then idles offscreen',{timeout:45000},async t=>{
+ const {page,state}=await fixture(t,{width:390,touch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
+ const dock=page.locator('.ltc-nuby-handle canvas');await visible(dock);
+ const getBudget=()=>dock.evaluate(el=>({quality:el.dataset.nubyQuality,particles:Number(el.dataset.nubyParticles),width:el.width,height:el.height,stage:el.dataset.nubyStage,css:el.getBoundingClientRect().width}));
+ const initial=await getBudget();
+ assert.equal(initial.quality,'balanced');assert.equal(initial.width,140);assert.equal(initial.particles,6);
+ assert.equal(initial.css,112);assert.equal(initial.stage,'2');
+ await dock.evaluate(el=>{
+  window.qaBudgetCanvas=el;window.qaBudgetDraws=0;window.qaBudgetSlow=true;
+  const original=WebGL2RenderingContext.prototype.clear;
+  WebGL2RenderingContext.prototype.clear=function(...args){
+   if(this.canvas===window.qaBudgetCanvas){
+    window.qaBudgetDraws++;
+    if(window.qaBudgetSlow){const until=performance.now()+15;while(performance.now()<until){}}
+   }
+   return original.apply(this,args);
+  };
+ });
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await waitFor(async()=> (await getBudget()).quality==='economy',15000);
+ const economy=await getBudget();
+ assert.equal(economy.width,112);assert.equal(economy.height,125);assert.equal(economy.particles,4);
+ assert.equal(economy.stage,initial.stage);assert.equal(economy.css,initial.css);
+ assert.equal(await dock.evaluate(el=>el===window.qaBudgetCanvas),true);
+ await page.evaluate(()=>{window.qaBudgetSlow=false;});
+ const before=await page.evaluate(()=>window.qaBudgetDraws);
+ await page.waitForTimeout(1000);
+ const draws=await page.evaluate(()=>window.qaBudgetDraws)-before;
+ assert.ok(draws>0&&draws<=25,'economy draw count over one second: '+draws);
+ const handle=page.locator('.ltc-nuby-handle');
+ await handle.evaluate(el=>{el.style.transform='translateY(3000px)';});
+ await page.waitForTimeout(300);
+ const off=await page.evaluate(()=>window.qaBudgetDraws);
+ await page.waitForTimeout(350);assert.equal(await page.evaluate(()=>window.qaBudgetDraws),off);
+ await handle.evaluate(el=>{el.style.transform='';});
+ await waitFor(async()=>await page.evaluate(()=>window.qaBudgetDraws)>off);
+ assert.equal(await dock.evaluate(el=>el===window.qaBudgetCanvas),true);
+ await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(250);
+ const still=await page.evaluate(()=>window.qaBudgetDraws);
+ await page.waitForTimeout(300);assert.equal(await page.evaluate(()=>window.qaBudgetDraws),still);
+ await page.evaluate(()=>window.nubyFixture.unmount());await absent(dock);
+ assert.equal(await page.locator('canvas').count(),0);
  assert.equal(state.calls.length,0);await assertPrivacy(page,state);
 });
