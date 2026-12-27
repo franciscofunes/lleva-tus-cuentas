@@ -3,17 +3,19 @@ import {createRoot} from 'react-dom/client';
 import HabitCreature from '../../src/components/HabitCreature';
 import {changeOwner} from './auth';
 
-const progress=Object.freeze({xp:343,completed:34,weekly:0});
+const initialProgress=Object.freeze({xp:343,completed:34,weekly:0});
 const params=new URLSearchParams(location.search);
 document.documentElement.classList.toggle('dark',params.get('theme')==='dark');
 if(params.get('webgl')==='off')Object.defineProperty(window,'WebGL2RenderingContext',{value:undefined,configurable:true});
 function Fixture(){
+ const [progress,setProgress]=useState(initialProgress);
  const [owner,setOwner]=useState('synthetic-owner-a');
  const [mounted,setMounted]=useState(true);
  const [clicks,setClicks]=useState(0);
  // Synthetic control hooks never call real account or progress services.
  window.nubyFixture={
   switchOwner:()=>{changeOwner('synthetic-owner-b');setOwner('synthetic-owner-b');},
+  setProgress:xp=>setProgress({...initialProgress,xp}),
   unmount:()=>setMounted(false)
  };
  return <main id="personal-planner" className="mx-auto max-w-xl space-y-4 p-4 text-slate-900 dark:text-slate-50">
