@@ -38,7 +38,7 @@ test('docked Nuby retains two compact labeled icon actions and restores them aft
  const release=screen.getByRole('button',{name:'Liberar a Nuby'});
  const reflect=screen.getByRole('button',{name:'Reflexionar'});
  expect(release.parentElement).toBe(reflect.parentElement);
- expect(release.parentElement).toHaveClass('grid','grid-cols-2');
+ expect(release.parentElement).toHaveClass('grid','grid-cols-[minmax(0,7fr)_minmax(0,9fr)]');
  expect(screen.getByText('Nuby · Explorador')).toBeVisible();
  for(const [button,label] of [[release,'Liberar'],[reflect,'Reflexionar']]){
   expect(button).toHaveTextContent(label);
