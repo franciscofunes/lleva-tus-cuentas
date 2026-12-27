@@ -24,3 +24,17 @@ Three browser-discovered regressions were corrected in the scoped Nuby component
 
 ## Remaining acceptance
 The suite is component-level browser integration, not full authenticated application E2E. Actual Android/iOS touch, visual quality, native keyboard/IME, accessibility audit, device GPU/battery and full page layout remain N5 gates. N5.2 expressiveness and N5.3 dedicated-account real-model/XP acceptance remain separate. Use only an isolated synthetic account for authenticated testing, follow the existing authenticated QA target policy, never store/upload auth state, and obtain actual production evidence before closing P5.4 or N5. No historical XP regrading.
+
+## N5.2.4b — performance and physical-device acceptance
+
+Quality is ephemeral and local to the mounted renderer. Coarse pointer starts at balanced; desktop starts at full. Each quality tier caps draw scheduling, backing resolution and stage-specific particles only:
+
+| Tier | Target FPS | DPR cap | Particle fraction |
+|---|---:|---:|---:|
+| Full | 30 | 1.5 | 100% |
+| Balanced | 24 | 1.25 | 75% |
+| Economy | 15 | 1 | 50% |
+
+The controller uses >=1 second windows with at least 12 rAF intervals and 3 draw submissions. An overloaded window has >=25% gaps over 28ms or mean CPU submission >=10ms; healthy means <=8% slow gaps and mean <=5ms. Two overloaded windows downgrade one tier; five healthy windows upgrade one tier up to the initial ceiling. Pausing clears timing windows rather than treating hidden time as pressure. These are engineering heuristics, not GPU or battery measurements. DPR is capped, never increased beyond device DPR. Colors, silhouette, stage and accessory visibility do not depend on quality. A synthetic software WebGL test uses DPR 2 and injects CPU cost, verifies actual canvas dimensions, active particle count, same canvas, capped draw count and offscreen idle. No runtime metric export or browser battery API.
+
+Physical gate (still pending): use the exact deployed LTC SHA and an isolated QA account, never real financial data. On representative Android Chrome and iOS Safari, use equivalent viewport, brightness, battery mode and ambient conditions; record device/browser version, starting tier, 60s idle dock / float / conversation, 60s offscreen and 3 open/close/remount cycles. Capture frame intervals and GPU/main-thread profiling with platform tools, backing resolution and particle count; compare dropped frames and memory after cleanup against the previous release. Repeat comparable sessions (at least 3 per mode) for power/battery, separately measure device idle baseline, avoid claiming battery savings from CPU submission or short percentage changes alone. Verify visible focus, 44px actions, long press/drag/double tap, screen reader names, light/dark, reduced motion, no extra context, no changes in verified XP. Record aggregate results only, no screenshots with personal data or persistent identifiers. If quality or battery results regress, adjust the bounded policy after evidence. This is not a physical-device or WCAG certification.
