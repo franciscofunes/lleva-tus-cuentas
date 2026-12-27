@@ -219,3 +219,29 @@ html.dark .ltc-transaction-card {
 html.dark [data-nuby-hover='true']:not([data-nuby-target='dock']) {
   outline-color: #c4b5fd;
 }
+
+/* Nuby's modal owns one vertical content scroll. Keep the global LTC
+   scrollbar theme intact on all other views and retain native scroll input. */
+.ltc-nuby-universe {
+  top: var(--nuby-top, 0px);
+  bottom: auto;
+  height: 100vh;
+  height: var(--nuby-height, 100dvh);
+  overscroll-behavior: contain;
+}
+.ltc-nuby-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.ltc-nuby-universe,
+.ltc-nuby-universe *,
+.ltc-nuby-universe::backdrop {
+  scrollbar-width: none;
+  scrollbar-color: transparent transparent;
+}
+.ltc-nuby-universe::-webkit-scrollbar,
+.ltc-nuby-universe *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
