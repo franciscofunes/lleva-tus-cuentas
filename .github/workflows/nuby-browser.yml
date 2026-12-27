@@ -13,6 +13,10 @@ on:
       - 'e2e/nuby-fixture/**'
       - 'scripts/qa/nuby-fixture.cjs'
       - 'scripts/qa/nuby-live*'
+      - 'scripts/qa/nuby-ci*'
+      - 'scripts/qa/nuby-journey.cjs'
+      - 'playwright.nuby-ci.config.cjs'
+      - '.github/workflows/nuby-live-qa.yml'
       - 'scripts/qa/prepare-nuby-auth.cjs'
       - 'package.json'
       - 'package-lock.json'
@@ -31,6 +35,10 @@ on:
       - 'e2e/nuby-fixture/**'
       - 'scripts/qa/nuby-fixture.cjs'
       - 'scripts/qa/nuby-live*'
+      - 'scripts/qa/nuby-ci*'
+      - 'scripts/qa/nuby-journey.cjs'
+      - 'playwright.nuby-ci.config.cjs'
+      - '.github/workflows/nuby-live-qa.yml'
       - 'scripts/qa/prepare-nuby-auth.cjs'
       - 'package.json'
       - 'package-lock.json'
@@ -52,7 +60,11 @@ jobs:
         run: |
           node --check e2e/nuby.authenticated.spec.cjs
           node --check scripts/qa/prepare-nuby-auth.cjs
-          node --test scripts/qa/nuby-live.test.cjs
+          node --check e2e/nuby.ci.spec.cjs
+          node --check playwright.nuby-ci.config.cjs
+          node --check scripts/qa/nuby-journey.cjs
+          node --check scripts/qa/nuby-ci-reporter.cjs
+          node --test scripts/qa/nuby-live.test.cjs scripts/qa/nuby-ci-guard.test.cjs
       - name: Install locked app dependencies (no lifecycle scripts)
         run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
       - name: Install pinned Playwright in a separate tooling directory
