@@ -92,24 +92,24 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  };
  return createPortal(<dialog ref={dialog} aria-label="Universo de Nuby"
   onCancel={e=>{e.preventDefault();cancel();onClose();}}
-  className="ltc-nuby-universe fixed inset-x-0 m-0 max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-white backdrop:bg-slate-950/70 backdrop:backdrop-blur-md"
+  className="ltc-nuby-universe fixed inset-x-0 m-0 items-center justify-center open:flex max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-white backdrop:bg-slate-950/70 backdrop:backdrop-blur-md"
   style={{paddingTop:'max(8px, env(safe-area-inset-top))',paddingBottom:'max(8px, env(safe-area-inset-bottom))',paddingLeft:'max(8px, env(safe-area-inset-left))',paddingRight:'max(8px, env(safe-area-inset-right))'}}>
-  <div className="relative isolate mx-auto flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-[#17132d] text-white shadow-2xl">
+  <div className="relative isolate mx-auto flex h-full max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-2xl sm:h-auto sm:rounded-3xl bg-[#17132d] text-white shadow-2xl">
    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"><div className="absolute inset-0 scale-110 opacity-60 blur-sm motion-safe:animate-pulse" style={{backgroundImage:'radial-gradient(circle at 25% 30%, #7653b5, transparent 35%), radial-gradient(circle at 80% 70%, #247e85, transparent 40%), repeating-linear-gradient(0deg, transparent 0 18px, #30264e 18px 36px), repeating-linear-gradient(90deg, transparent 0 18px, #49336a 18px 36px)'}}/><div className="absolute inset-0 opacity-50" style={{backgroundImage:'radial-gradient(circle, #e4d5ff 1px, transparent 2px)',backgroundSize:'39px 43px'}}/></div>
    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2">
     <div><h2 className="font-mono text-lg font-bold tracking-wide text-violet-100">NUBY</h2><p className="text-xs text-slate-200">El aura de Lita</p></div>
     <button ref={close} type="button" onClick={()=>{cancel();onClose();}} className={secondary}>Salir</button>
    </header>
-   <div className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
-    <div className="flex shrink-0 items-center justify-center gap-3 sm:gap-8">
+   <div data-nuby-layout={consent?'chat':optIn?'consent':'guided'} className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
+    <div className="ltc-nuby-hero flex shrink-0 items-center justify-center gap-3 sm:gap-8">
      <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':mood}>
       <span aria-hidden="true" className="absolute left-0 top-4 h-3 w-3 bg-teal-200 motion-safe:animate-pulse"/>
       <span aria-hidden="true" className="absolute right-0 top-8 h-2 w-2 bg-amber-200 motion-safe:animate-pulse"/>
-      <div className="motion-safe:animate-nuby-drift">{renderCreature(pending?'thoughtful':mood)}</div>
+      <div className="ltc-nuby-portrait"><div className="motion-safe:animate-nuby-drift">{renderCreature(pending?'thoughtful':mood)}</div></div>
       <p className="relative text-center font-mono text-xs font-semibold text-violet-100">{form.name}</p>
       {consent&&<p className="text-xs text-teal-200">{pending?'Pensando…':moods[mood]}</p>}
      </div>
-     <div className="flex min-w-0 flex-col gap-1">
+     <div className="ltc-nuby-path flex min-w-0 flex-col gap-1">
       <p className="font-mono text-xs font-bold uppercase tracking-wider text-violet-200">Tu camino</p>
       <p className="text-2xl font-bold tabular-nums text-violet-100">{p.xp} XP</p>
       <p className="text-sm text-slate-100">{p.completed} {p.completed===1?'desafío completado':'desafíos completados'} · Nivel {p.index+1}</p>
@@ -133,7 +133,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <p className="text-xs text-slate-300">Opcional: solo esos dos contadores, nunca tus finanzas, metas guardadas ni respuestas anteriores. Conversar no da XP.</p>
       <div className="flex flex-wrap gap-2"><button type="button" className={primary} onClick={()=>{setConsent(true);setOptIn(false);}}>Acepto conversar con IA</button><button type="button" className={secondary} onClick={leaveAi}>Seguir sin IA</button></div>
      </section>}
-    </div>:<div className="mx-auto flex w-full min-w-0 max-w-xl shrink-0 flex-col gap-3">
+    </div>:<div className="mx-auto flex w-full min-w-0 max-w-xl flex-auto flex-col gap-3">
      <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs font-semibold text-teal-200">Conversación con IA</p>
       <button type="button" className={secondary} onClick={leaveAi}>Volver sin IA</button>
@@ -151,7 +151,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <div ref={latest}/>
      </div>
      {error&&<p role="alert" className="text-sm text-amber-200">{error} Tu mensaje sigue acá.</p>}
-     <form onSubmit={submit} className="flex flex-col gap-2">
+     <form onSubmit={submit} className="mt-auto flex shrink-0 flex-col gap-2">
       <label htmlFor="nuby-message" className="text-sm font-semibold text-violet-100">Tu mensaje</label>
       <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full min-w-0 resize-none rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button key="cancel" type="button" className={secondary} onClick={e=>{e.preventDefault();cancel();setPending(false);}}>Cancelar respuesta</button>:<button key="send" type="submit" disabled={!draft.trim()} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
