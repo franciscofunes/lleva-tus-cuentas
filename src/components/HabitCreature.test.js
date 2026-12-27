@@ -2,6 +2,7 @@ import React from 'react';
 import '@testing-library/jest-dom';
 import {render,screen,act,fireEvent} from '@testing-library/react';
 import HabitCreature,{clampNubyPosition} from './HabitCreature';
+import {createHabitCreatureEvolutionVisual,NUBY_MAX_PARTICLES} from '../utils/habitCreatureEvolutionVisual';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import {createHabitCreatureScene} from '../utils/habitCreatureScene';
 jest.mock('../services/nubyReflectionService',()=>({NUBY_TOPICS:['achievements','goals','learning'],nubyTurns:jest.fn(),requestNubyReflection:jest.fn(),watchNubyOwner:jest.fn()}));
@@ -276,3 +277,31 @@ test('floating Nuby celebrates only increased confirmed XP, and clears the messa
  }finally{jest.useRealTimers();}
 });
 
+
+test('visual evolution is bounded, never replays corrected XP, and snaps for reduced motion',()=>{
+ const form=xp=>habitCreatureForm({xp});
+ const visual=createHabitCreatureEvolutionVisual(form(299));
+ expect(visual.frame(0,true)).toMatchObject({stage:1,evolving:false});
+ visual.setForm(form(300),true);
+ const start=visual.frame(0,true);
+ expect(start).toMatchObject({stage:2,previous:1,evolving:true,progress:0});
+ const jumped=visual.frame(50000,true);
+ expect(jumped.progress).toBeLessThan(.1);
+ for(let i=1;i<=30;i++)visual.frame(50000+i*42,true);
+ expect(visual.frame(52000,true)).toMatchObject({stage:2,evolving:false,scale:form(300).scale});
+ visual.setForm(form(299),true);
+ expect(visual.frame(52042,true)).toMatchObject({stage:1,evolving:false});
+ visual.setForm(form(300),true);
+ expect(visual.frame(52084,true)).toMatchObject({stage:2,evolving:false});
+ visual.setForm(form(1800),true);
+ expect(visual.frame(52126,false)).toMatchObject({stage:4,evolving:false,pulse:0,profile:{particles:NUBY_MAX_PARTICLES}});
+ expect(visual.frame(52168,true).evolving).toBe(false);
+});
+test('stage profiles grow the aura without changing the XP form or animating same-stage increments',()=>{
+ const stages=[0,50,300,800,1800].map(xp=>habitCreatureForm({xp}));
+ const counts=stages.map(form=>createHabitCreatureEvolutionVisual(form).frame(0,false).profile.particles);
+ expect(counts).toEqual([3,5,7,9,12]);
+ const visual=createHabitCreatureEvolutionVisual(stages[2]);
+ visual.setForm(habitCreatureForm({xp:343}),true);
+ expect(visual.frame(42,true).evolving).toBe(false);
+});
