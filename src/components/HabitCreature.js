@@ -81,7 +81,7 @@ export function CreatureVisual({form,paused,floating,mood}){
 }
 
 // Keep a single portal target and renderer mounted while moving between dock and body.
-const HOLD_MS=2000, MOVE_TOLERANCE=10, TAP_MS=350, EDGE=12, NAV_CLEARANCE=88;
+const HOLD_MS=2000, MOVE_TOLERANCE=10, TOUCH_HOLD_TOLERANCE=24, TAP_MS=350, EDGE=12, NAV_CLEARANCE=88;
 const control='min-h-[44px] w-full rounded-lg px-2 text-xs font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-200';
 
 export function clampNubyPosition(position, size, viewport){
@@ -111,7 +111,7 @@ function viewport(){
 
 export default function HabitCreature({progress,uid}){
  const form=habitCreatureForm(progress);
- const dock=useRef(null),dockZone=useRef(null),hovered=useRef(null),reactionTimer=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false),comicTrigger=useRef(null),lastTap=useRef(null);
+ const handleRef=useRef(null),startRef=useRef(null),nativeCleanup=useRef(null),dock=useRef(null),dockZone=useRef(null),hovered=useRef(null),reactionTimer=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false),comicTrigger=useRef(null),lastTap=useRef(null);
  const [portal]=useState(()=>document.createElement('div'));
  const [position,setPosition]=useState(null),[holding,setHolding]=useState(false);
  const [comicOpen,setComicOpen]=useState(false),[dragging,setDragging]=useState(false),[overDock,setOverDock]=useState(false),[reaction,setReaction]=useState('');
@@ -145,6 +145,7 @@ export default function HabitCreature({progress,uid}){
  },[progress,floating,comicOpen,say,stopExploring]);
  const cancel=useCallback(()=>{
   if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
+  nativeCleanup.current?.();nativeCleanup.current=null;
   gesture.current=null;setHolding(false);setDragging(false);clearTarget();
  },[clearTarget]);
  const launchOrigin=useRef(null),suppressHoldClick=useRef(false);
@@ -241,10 +242,10 @@ export default function HabitCreature({progress,uid}){
  useEffect(()=>{
   const move=e=>{
    const g=gesture.current;
-   if(!g||e.pointerId!==g.id)return;
+   if(!g||e.pointerId!==g.id||(g.nativeTouch!=null&&!e.fromTouch))return;
    const distance=Math.hypot(e.clientX-g.x,e.clientY-g.y);
    if(!g.dragging){
-    if(distance>MOVE_TOLERANCE){lastTap.current=null;cancel();}
+    if(!g.held&&distance>(g.type==='touch'?TOUCH_HOLD_TOLERANCE:MOVE_TOLERANCE)){lastTap.current=null;cancel();}
     return;
    }
    if(distance<=MOVE_TOLERANCE&&!g.moved)return;
@@ -254,7 +255,7 @@ export default function HabitCreature({progress,uid}){
   };
   const finish=e=>{
    const g=gesture.current;
-   if(!g||g.id!==e.pointerId)return;
+   if(!g||g.id!==e.pointerId||(g.nativeTouch!=null&&!e.fromTouch))return;
    const now=Date.now();
    const tap=e.type==='pointerup'&&!g.held&&!g.moved&&now-g.started<=TAP_MS&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<=MOVE_TOLERANCE&&e.target instanceof Node&&g.target.contains(e.target);
    const target=e.type==='pointerup'&&g.moved?nubyTargetAt(dockZone.current,e.clientX,e.clientY):null;
@@ -277,6 +278,41 @@ export default function HabitCreature({progress,uid}){
    }else lastTap.current={time:now,type:g.type,x:g.x,y:g.y};
   };
   const abort=()=>{lastTap.current=null;cancel();};
+  // Android/iOS can cancel Pointer Events for their native long-press menu
+  // before our two-second hold expires. A non-passive listener on Nuby alone
+  // prevents the native default and keeps the actual Touch identifier as the
+  // source of truth until touchend/cancel. Pointer-only devices keep the path above.
+  const handle=handleRef.current;
+  const touchStart=e=>{
+   if(e.touches.length!==1){abort();return;}
+   const t=e.changedTouches[0];if(!t)return;
+   if(!gesture.current)startRef.current?.({pointerId:t.identifier,clientX:t.clientX,clientY:t.clientY,pointerType:'touch',button:0,isPrimary:true,currentTarget:handle});
+   const g=gesture.current;
+   if(!g||g.type!=='touch')return;
+   g.nativeTouch=t.identifier;
+   if(e.cancelable)e.preventDefault();
+   // Register blocking move/end listeners only during this one Nuby touch,
+   // so normal scrolling elsewhere in LTC keeps its compositor path.
+   if(!nativeCleanup.current){
+    window.addEventListener('touchstart',touchAdditional,true);
+    window.addEventListener('touchmove',touchMove,{passive:false,capture:true});
+    window.addEventListener('touchend',touchEnd,{passive:false,capture:true});
+    window.addEventListener('touchcancel',touchCancel,true);
+    nativeCleanup.current=()=>{window.removeEventListener('touchstart',touchAdditional,true);window.removeEventListener('touchmove',touchMove,true);window.removeEventListener('touchend',touchEnd,true);window.removeEventListener('touchcancel',touchCancel,true);};
+   }
+  };
+  const touchAdditional=e=>{if(gesture.current?.nativeTouch!=null&&e.touches.length>1)abort();};
+  const touchEvent=(e,type,callback)=>{
+   const g=gesture.current;if(!g||g.nativeTouch==null)return;
+   const t=Array.from(e.changedTouches).find(item=>item.identifier===g.nativeTouch);
+   if(!t)return;
+   if(e.cancelable)e.preventDefault();
+   callback({type,pointerId:g.id,clientX:t.clientX,clientY:t.clientY,target:t.target||e.target,fromTouch:true,cancelable:e.cancelable,preventDefault:()=>e.preventDefault()});
+  };
+  const touchMove=e=>touchEvent(e,'pointermove',move);
+  const touchEnd=e=>touchEvent(e,'pointerup',finish);
+  const touchCancel=e=>touchEvent(e,'pointercancel',finish);
+  handle?.addEventListener('touchstart',touchStart,{passive:false});
   const key=e=>{
    if(e.key==='Escape'&&gesture.current)abort();
   };
@@ -297,6 +333,7 @@ export default function HabitCreature({progress,uid}){
   return()=>{
    if(gesture.current?.timer!=null)clearTimeout(gesture.current.timer);
    gesture.current=null;hovered.current?.removeAttribute('data-nuby-hover');clearTimeout(reactionTimer.current);
+   handle?.removeEventListener('touchstart',touchStart);nativeCleanup.current?.();nativeCleanup.current=null;
    window.removeEventListener('pointerdown',newPointer,true);window.removeEventListener('click',click,true);
    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',finish);window.removeEventListener('pointercancel',finish);
    window.removeEventListener('blur',abort);window.removeEventListener('keydown',key);document.removeEventListener('visibilitychange',abort);
@@ -317,6 +354,7 @@ export default function HabitCreature({progress,uid}){
    },HOLD_MS);
   }
  };
+ startRef.current=start;
  const moveWithKeys=e=>{
   if(!floating)return;
   const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
@@ -333,9 +371,9 @@ export default function HabitCreature({progress,uid}){
   {createPortal(<div role={floating?'region':undefined} aria-label={floating?'Nuby flotante':undefined}
    className={'flex flex-col items-center '+(floating?'pointer-events-none fixed z-40 w-[112px] bg-transparent':'w-[136px]')}
    style={floating?{left:position.x,top:position.y,transition:autoMoving?'left 440ms ease-out, top 440ms ease-out':undefined}:undefined}>
-   <div onPointerDown={start} onContextMenu={e=>e.preventDefault()}
+   <div ref={handleRef} onPointerDown={start} onContextMenu={e=>e.preventDefault()}
     className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'cursor-pointer touch-none')}
-    style={{touchAction:'none',WebkitTouchCallout:'none',WebkitTapHighlightColor:'transparent'}}
+    style={{touchAction:'none',WebkitTouchCallout:'none',WebkitUserSelect:'none',userSelect:'none',WebkitTapHighlightColor:'transparent'}}
     title={floating?'Arrastrá a Nuby o tocá dos veces para reflexionar':'Doble toque para reflexionar; mantené presionado 2 segundos para liberar a Nuby'}>
     <CreatureVisual form={form} paused={comicOpen} floating={floating} mood={dragging?'curious':reactionMood}/>
     {holding&&<div role="status" className="pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-violet-700 px-1 py-1 text-center text-xs text-white">Liberando…</div>}
