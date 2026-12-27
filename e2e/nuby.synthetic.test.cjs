@@ -284,3 +284,25 @@ test('opt-in exploration visits nearby planner surfaces only, stops on input, an
  assert.equal(after.x,before.x);assert.equal(after.y,before.y);
  assert.equal(state.calls.length,0);await assertPrivacy(page,state);
 });
+
+
+test('native mobile hold with WebGL and finger drift survives pointer cancellation but not touch cancellation',{timeout:45000},async t=>{
+ const {page,context,state}=await fixture(t,{width:360,webgl:true,reducedMotion:'no-preference'});
+ const handle=page.locator('.ltc-nuby-handle');await visible(handle.locator('canvas'));
+ const cdp=await context.newCDPSession(page);
+ const touch=(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:p?[{...p,id:1}]:[]});
+ const point=async()=>{const b=await handle.boundingBox();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};};
+ const floating=page.getByRole('region',{name:'Nuby flotante'});
+ await handle.evaluate(el=>el.addEventListener('pointerdown',e=>{window.qaHoldPointerId=e.pointerId;}));
+ let p=await point();await touch('touchStart',p);await page.waitForTimeout(600);await touch('touchCancel');
+ await page.waitForTimeout(1650);assert.equal(await floating.count(),0);
+ p=await point();await touch('touchStart',p);await page.waitForTimeout(600);
+ await touch('touchMove',{x:p.x+15,y:p.y+8});
+ // Reproduce a browser's competing pointer cancellation while the touch is still down.
+ await handle.evaluate(el=>el.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:window.qaHoldPointerId,pointerType:'touch'})));
+ await page.waitForTimeout(1500);await visible(floating);
+ await touch('touchEnd');await page.waitForTimeout(600);
+ assert.equal(await floating.count(),1);assert.equal(await floating.locator('canvas').count(),1);
+ assert.equal(await page.getByTestId('fixture-clicks').textContent(),'0');
+ assert.equal(state.calls.length,0);await assertPrivacy(page,state);
+});
