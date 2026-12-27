@@ -200,7 +200,7 @@ test('real WebGL renderer identity, pause/resume, disposal and reduced motion',{
  await assertPrivacy(page,state);
 });
 
-test('short universe has no forced blank panel; long chat scrolls inside without violet bars',{timeout:45000},async t=>{
+test('guided mobile universe fills the scene; long chat scrolls inside without violet bars',{timeout:45000},async t=>{
  const {page,dialog,state}=await fixture(t,{width:360,height:844,webgl:false});
  await page.getByRole('button',{name:'Reflexionar'}).click();await visible(dialog);
  const scroll=dialog.locator('.ltc-nuby-scroll');
@@ -209,12 +209,14 @@ test('short universe has no forced blank panel; long chat scrolls inside without
   return {outerX:el.scrollWidth-el.clientWidth,innerX:area.scrollWidth-area.clientWidth,
    outerY:el.scrollHeight-el.clientHeight,innerY:area.scrollHeight-area.clientHeight,
    bar:getComputedStyle(area).scrollbarWidth,panelHeight:panel.getBoundingClientRect().height,
-   viewport:el.clientHeight,rootLock:getComputedStyle(document.documentElement).overflowY,
+   viewport:el.clientHeight,footerBottom:Array.from(el.querySelectorAll('p')).find(p=>p.textContent.startsWith('Reflexiones guiadas'))?.getBoundingClientRect().bottom,panelBottom:panel.getBoundingClientRect().bottom,rootLock:getComputedStyle(document.documentElement).overflowY,
    bodyLock:getComputedStyle(document.body).overflowY};
  });
  const short=await measure();
  assert.ok(short.outerX<=1&&short.innerX<=1&&short.outerY<=1);
- assert.ok(short.panelHeight<short.viewport-40,'Short content should not force full-height empty panel');
+ assert.ok(short.panelHeight>=short.viewport-20,'The mobile scene should use the available viewport');
+ assert.ok(short.innerY<=1,'Guided content fits without needless scrolling');
+ assert.ok(short.panelBottom-short.footerBottom<=24,'The bottom actions and disclosure use the available height');
  assert.equal(short.bar,'none');assert.equal(short.rootLock,'hidden');assert.equal(short.bodyLock,'hidden');
  await dialog.getByRole('button',{name:'Conversar con IA'}).click();
  await dialog.getByRole('button',{name:'Acepto conversar con IA'}).click();
@@ -304,5 +306,23 @@ test('native mobile hold with WebGL and finger drift survives pointer cancellati
  await touch('touchEnd');await page.waitForTimeout(600);
  assert.equal(await floating.count(),1);assert.equal(await floating.locator('canvas').count(),1);
  assert.equal(await page.getByTestId('fixture-clicks').textContent(),'0');
+ assert.equal(state.calls.length,0);await assertPrivacy(page,state);
+});
+
+
+for(const theme of ['light','dark'])test('guided universe viewport composition '+theme,{timeout:30000},async t=>{
+ const {page,dialog,state}=await fixture(t,{width:390,height:800,theme,webgl:false});
+ await page.getByRole('button',{name:'Reflexionar'}).click();await visible(dialog);
+ const measure=()=>dialog.evaluate(el=>{
+  const panel=el.firstElementChild,area=el.querySelector('.ltc-nuby-scroll'),hero=el.querySelector('.ltc-nuby-hero');
+  const rect=n=>n.getBoundingClientRect();
+  return {top:rect(panel).top,bottom:rect(panel).bottom,viewport:rect(el).height,height:rect(panel).height,
+   flow:getComputedStyle(hero).flexDirection,scrollY:area.scrollHeight-area.clientHeight,scrollX:area.scrollWidth-area.clientWidth};
+ });
+ let m=await measure();assert.ok(m.viewport-m.bottom<=12);assert.equal(m.flow,'column');assert.ok(m.scrollY<=1&&m.scrollX<=1);
+ await page.setViewportSize({width:360,height:640});
+ m=await measure();assert.equal(m.flow,'row');assert.ok(m.viewport-m.bottom<=12&&m.scrollX<=1);
+ await page.setViewportSize({width:1440,height:900});
+ m=await measure();assert.ok(Math.abs(m.top-(m.viewport-m.bottom))<=2);assert.ok(m.height<m.viewport-80&&m.scrollY<=1&&m.scrollX<=1);
  assert.equal(state.calls.length,0);await assertPrivacy(page,state);
 });
