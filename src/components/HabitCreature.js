@@ -370,7 +370,7 @@ export default function HabitCreature({progress,uid}){
    <button type="button" className={control} onClick={toggle}>Volver al lugar</button>
   </div>}
   {createPortal(<div role={floating?'region':undefined} aria-label={floating?'Nuby flotante':undefined}
-   className={floating?'pointer-events-none fixed z-40 flex w-[112px] flex-col items-center bg-transparent':'grid w-[136px] grid-cols-2 items-stretch justify-items-center gap-x-1 gap-y-2'}
+   className={floating?'pointer-events-none fixed z-40 flex w-[112px] flex-col items-center bg-transparent':'grid w-[136px] grid-cols-[minmax(0,7fr)_minmax(0,9fr)] items-stretch justify-items-center gap-x-1 gap-y-2'}
    style={floating?{left:position.x,top:position.y,transition:autoMoving?'left 440ms ease-out, top 440ms ease-out':undefined}:undefined}>
    <div ref={handleRef} onPointerDown={start} onContextMenu={e=>e.preventDefault()}
     className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'col-span-2 cursor-pointer touch-none')}
