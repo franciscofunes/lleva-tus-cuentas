@@ -325,3 +325,48 @@ test('corrected and restored XP never replay confirmed celebration',()=>{
  expect(delta).toBe(0);expect(nubyConfirmedIncrease(high,343).delta).toBe(0);
  expect(nubyConfirmedIncrease(high,350).delta).toBe(7);
 });
+
+function nativeTouch(target,type,x=20,y=30,identifier=7){
+ const event=new Event(type,{bubbles:true,cancelable:true});
+ const point={identifier,clientX:x,clientY:y,target};
+ Object.defineProperties(event,{touches:{value:['touchend','touchcancel'].includes(type)?[]:[point]},changedTouches:{value:[point]}});
+ act(()=>target.dispatchEvent(event));
+ return event;
+}
+test('native hold tolerates finger drift and pointer cancellation, then detaches exactly once',()=>{
+ jest.useFakeTimers();
+ try{
+  const {container}=render(<HabitCreature progress={{xp:343,completed:34}}/>);
+  const handle=container.querySelector('.ltc-nuby-handle');
+  pointer(handle,'pointerdown',20,30,1,'touch');
+  expect(nativeTouch(handle,'touchstart').defaultPrevented).toBe(true);
+  act(()=>jest.advanceTimersByTime(650));
+  pointer(handle,'pointercancel',20,30,1,'touch');
+  nativeTouch(handle,'touchmove',35,38);
+  act(()=>jest.advanceTimersByTime(1350));
+  const floating=screen.getByRole('region',{name:'Nuby flotante'});
+  expect(floating.contains(handle)).toBe(true);
+  nativeTouch(handle,'touchend',35,38);
+  expect(screen.getByRole('region',{name:'Nuby flotante'})).toBe(floating);
+  fireEvent.click(screen.getByRole('button',{name:'Volver a colocar a Nuby'}));
+  expect(container.contains(handle)).toBe(true);
+ }finally{jest.useRealTimers();}
+});
+test('native touch without Pointer Events works, but actual cancellation or a swipe does not release',()=>{
+ jest.useFakeTimers();
+ try{
+  const {container}=render(<HabitCreature progress={{xp:343}}/>);
+  const handle=container.querySelector('.ltc-nuby-handle');
+  for(const type of ['touchcancel','touchend','touchmove']){
+   nativeTouch(handle,'touchstart');
+   act(()=>jest.advanceTimersByTime(700));
+   nativeTouch(handle,type,80,80);
+   act(()=>jest.advanceTimersByTime(2000));
+   expect(screen.queryByRole('region',{name:'Nuby flotante'})).not.toBeInTheDocument();
+  }
+  nativeTouch(handle,'touchstart');
+  act(()=>jest.advanceTimersByTime(2000));
+  expect(screen.getByRole('region',{name:'Nuby flotante'})).toBeInTheDocument();
+  nativeTouch(handle,'touchend');
+ }finally{jest.useRealTimers();}
+});
