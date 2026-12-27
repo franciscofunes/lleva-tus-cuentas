@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
+import {createHabitCreaturePerformance} from '../utils/habitCreaturePerformance';
 import NubyComic from './NubyComic';
 import {FiX,FiMessageCircle,FiPlus,FiCompass,FiPause,FiMove} from 'react-icons/fi';
 import {evolutionProgress} from '../utils/habitEvolution';
@@ -31,38 +32,50 @@ export function CreatureVisual({form,paused,floating,mood}){
  useEffect(()=>{
   const element=host.current;
   if(!element||typeof window==='undefined'||!window.WebGL2RenderingContext)return undefined;
-  let live=true,visible=false,instance=null,loading=false,failed=false,frame=0,last=0;
+  let live=true,visible=false,instance=null,loading=false,failed=false,frame=0;
   const media=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const stop=()=>{if(frame)window.cancelAnimationFrame(frame);frame=0;};
+  const budget=createHabitCreaturePerformance({coarse:window.matchMedia?.('(pointer: coarse)')?.matches===true});
+  const active=()=>live&&visible&&!pause.current&&!document.hidden;
+  const stop=()=>{if(frame)window.cancelAnimationFrame(frame);frame=0;budget.resetTiming();};
   const remove=()=>{stop();instance?.dispose();instance=null;};
+  const draw=(time,animated)=>{
+   instance.setQuality?.(budget.quality());
+   instance.render(time,animated,expression.current);
+  };
   const tick=time=>{
-   if(!live||!instance||!visible||pause.current||document.hidden||media?.matches){frame=0;return;}
-   if(time-last>=42){last=time;instance.render(time,true,expression.current);}
-   frame=window.requestAnimationFrame(tick);
+   frame=0;
+   if(!instance||!active()||media?.matches){budget.resetTiming();return;}
+   let cost;
+   if(budget.due(time)){
+    const before=performance.now();draw(time,true);cost=performance.now()-before;
+   }
+   budget.sample(time,cost);
+   if(instance&&active()&&!media?.matches)frame=window.requestAnimationFrame(tick);
   };
   const sync=()=>{
-   stop();if(!live||!instance)return;
-   const active=visible&&!pause.current&&!document.hidden;
-   instance.setForm?.(currentForm.current,active&&!media?.matches);
-   if(!active)return;
-   // Keep the motion clock continuous on mood changes; only reduced motion snaps to a still.
-   if(media?.matches)instance.render(0,false,expression.current);
-   if(!media?.matches&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);
+   if(!live)return;
+   if(!instance){if(active())load();return;}
+   const animate=active()&&!media?.matches;
+   instance.setForm?.(currentForm.current,animate);
+   if(!active()){stop();return;}
+   // Static mode draws once, and paused/hidden/offscreen never request a frame.
+   if(!animate){stop();draw(0,false);}
+   else if(!frame&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);
   };
-  resync.current=sync;
   const load=async()=>{
-   if(!live||loading||instance||failed||!visible)return;
+   if(!active()||loading||instance||failed)return;
    loading=true;setLoadingScene(true);
    try{
     const module=await import('../utils/habitCreatureScene');
-    if(!live||!visible)return;
-    instance=module.createHabitCreatureScene(element,currentForm.current,()=>{failed=true;remove();if(live)setReady(false);});
+    if(!active())return;
+    instance=module.createHabitCreatureScene(element,currentForm.current,()=>{failed=true;remove();if(live)setReady(false);},budget.quality());
     if(!instance){failed=true;return;}
-    instance.render(0,false,expression.current);setReady(true);sync();
+    draw(0,false);setReady(true);sync();
    }catch{failed=true;remove();if(live)setReady(false);}
    finally{loading=false;if(live)setLoadingScene(false);}
   };
-  const observe=value=>{visible=value;if(value){load();sync();}else{sync();}};
+  resync.current=sync;
+  const observe=value=>{visible=value;sync();};
   const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>observe(entries.some(e=>e.isIntersecting)),{rootMargin:'0px'}):null;
   if(observer)observer.observe(element);else observe(true);
   document.addEventListener('visibilitychange',sync);

@@ -6,6 +6,7 @@ import {createHabitCreatureEvolutionVisual,NUBY_MAX_PARTICLES} from '../utils/ha
 import {chooseNubyVisit,nubyContextReaction,nubyConfirmedIncrease} from '../utils/habitCreatureContext';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import {createHabitCreatureScene} from '../utils/habitCreatureScene';
+import {createHabitCreaturePerformance,nubyRenderBudget} from '../utils/habitCreaturePerformance';
 jest.mock('../services/nubyReflectionService',()=>({NUBY_TOPICS:['achievements','goals','learning'],nubyTurns:jest.fn(),requestNubyReflection:jest.fn(),watchNubyOwner:jest.fn()}));
 jest.mock('../utils/habitCreatureScene',()=>({createHabitCreatureScene:jest.fn()}));
 
@@ -392,4 +393,50 @@ test('native touch without Pointer Events works, but actual cancellation or a sw
   expect(screen.getByRole('region',{name:'Nuby flotante'})).toBeInTheDocument();
   nativeTouch(handle,'touchend');
  }finally{jest.useRealTimers();}
+});
+
+
+test('local graphics budget paces frames, degrades under sustained pressure and recovers slowly',()=>{
+ const drive=(budget,start,duration,gap,cost)=>{
+  let frames=0;
+  for(let t=start;t<start+duration;t+=gap){
+   const draw=budget.due(t);if(draw)frames++;
+   budget.sample(t,draw?cost:undefined);
+  }
+  return frames;
+ };
+ const desktop=createHabitCreaturePerformance();
+ expect(desktop.quality().name).toBe('full');
+ expect(drive(desktop,0,2000,1000/60,2)).toBeGreaterThanOrEqual(58);
+ expect(desktop.quality().name).toBe('full');
+ desktop.resetTiming();
+ drive(desktop,3000,3000,50,14);
+ expect(desktop.quality().name).toBe('balanced');
+ drive(desktop,6000,2500,50,14);
+ expect(desktop.quality().name).toBe('economy');
+ const economyFrames=drive(desktop,8500,2000,1000/60,2);
+ expect(economyFrames).toBeLessThanOrEqual(31);
+ expect(desktop.quality().name).toBe('economy');
+ desktop.resetTiming();
+ drive(desktop,20000,6000,1000/60,2);
+ expect(desktop.quality().name).toBe('balanced');
+ drive(desktop,26000,6000,1000/60,2);
+ expect(desktop.quality().name).toBe('full');
+ const phone=createHabitCreaturePerformance({coarse:true});
+ expect(phone.quality().name).toBe('balanced');
+ expect(drive(phone,0,2000,1000/60,2)).toBeGreaterThanOrEqual(46);
+ drive(phone,2000,7000,1000/60,2);
+ expect(phone.quality().name).toBe('balanced');
+ expect(nubyRenderBudget(phone.quality(),3,7)).toEqual({dpr:1.25,particles:6});
+ expect(nubyRenderBudget(desktop.quality(),3,12)).toEqual({dpr:1.5,particles:12});
+ expect(nubyRenderBudget(desktop.quality(),.8,3)).toEqual({dpr:.8,particles:3});
+ phone.resetTiming();
+ drive(phone,100000,2500,1000/60,15);
+ expect(phone.quality().name).toBe('economy');
+ expect(nubyRenderBudget(phone.quality(),3,3)).toEqual({dpr:1,particles:2});
+ // Resume after hidden/offscreen: no backlog and no quality reset.
+ phone.resetTiming();
+ expect(phone.due(999999)).toBe(true);
+ expect(phone.due(1000000)).toBe(false);
+ expect(phone.quality().name).toBe('economy');
 });
