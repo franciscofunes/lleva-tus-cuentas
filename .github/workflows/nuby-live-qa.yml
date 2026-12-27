@@ -1,0 +1,89 @@
+name: Nuby live QA (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'preflight = login/read only; live = at most three AI requests'
+        type: choice
+        options: [preflight, live]
+        default: preflight
+        required: true
+      confirm_isolated:
+        description: 'I confirm the Secrets belong only to an isolated synthetic QA account'
+        type: boolean
+        default: false
+        required: true
+      release_verified:
+        description: 'I verified both exact READY Vercel production aliases'
+        type: boolean
+        default: false
+        required: true
+      ltc_sha:
+        description: 'Exact deployed LTC main commit SHA (40 hex characters)'
+        type: string
+        required: true
+      lita_sha:
+        description: 'Exact deployed Lita main commit SHA (40 hex characters)'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: nuby-live-qa-production
+  cancel-in-progress: false
+jobs:
+  isolated-production:
+    if: github.repository == 'franciscofunes/lleva-tus-cuentas' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NUBY_QA_MODE: ${{ inputs.mode }}
+      NUBY_QA_CONFIRM_ISOLATED: ${{ inputs.confirm_isolated }}
+      NUBY_QA_RELEASE_VERIFIED: ${{ inputs.release_verified }}
+      NUBY_QA_LTC_SHA: ${{ inputs.ltc_sha }}
+      NUBY_QA_LITA_SHA: ${{ inputs.lita_sha }}
+    steps:
+      - name: Require explicit attestations and exact main checkout
+        shell: bash
+        run: |
+          set -eu
+          [[ "$NUBY_QA_CONFIRM_ISOLATED" == true && "$NUBY_QA_RELEASE_VERIFIED" == true ]]
+          [[ "$NUBY_QA_LTC_SHA" == "$GITHUB_SHA" && "$NUBY_QA_LITA_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$NUBY_QA_MODE" == preflight || "$NUBY_QA_MODE" == live ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Offline guard checks
+        run: node --test scripts/qa/nuby-live.test.cjs scripts/qa/nuby-ci-guard.test.cjs
+      - name: Install pinned browser tooling without application scripts
+        run: |
+          npm install --prefix "$RUNNER_TEMP/nuby-live-tools" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @playwright/test@1.62.1
+          node "$RUNNER_TEMP/nuby-live-tools/node_modules/@playwright/test/cli.js" install --with-deps chromium
+      - name: Run isolated QA and emit only allowlisted result stages
+        shell: bash
+        env:
+          NUBY_QA_EMAIL: ${{ secrets.NUBY_QA_EMAIL }}
+          NUBY_QA_PASSWORD: ${{ secrets.NUBY_QA_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          unset DEBUG PWDEBUG
+          log="$(mktemp "$RUNNER_TEMP/nuby-qa.XXXXXX")"
+          trap 'rm -f "$log"; rm -rf "$RUNNER_TEMP/nuby-ci-output"' EXIT
+          status=0
+          NODE_PATH="$RUNNER_TEMP/nuby-live-tools/node_modules" node "$RUNNER_TEMP/nuby-live-tools/node_modules/@playwright/test/cli.js" test --config=playwright.nuby-ci.config.cjs >"$log" 2>&1 || status=$?
+          # Never echo raw Playwright output, error stacks, credentials or provider text.
+          pattern='^NUBY_QA_STAGE:(GATE_PASSED|LOGIN_STARTED|ACCOUNT_AUTHENTICATED|SYNTHETIC_MARKER_CHECK|MARKER_NOT_READY|MARKER_NOT_ISOLATED|SEED_REQUIRED|PREFLIGHT_PASSED|LIVE_JOURNEY_STARTED|LIVE_JOURNEY_PASSED)$|^NUBY_QA_RESULT:(PASSED|FAILED)$'
+          grep -E "$pattern" "$log" || true
+          {
+            printf '## Nuby isolated QA\n\nMode: %s\n\n' "$NUBY_QA_MODE"
+            printf 'LTC SHA: %s\n\nLita SHA: %s\n\n' "$NUBY_QA_LTC_SHA" "$NUBY_QA_LITA_SHA"
+            grep -E "$pattern" "$log" || true
+            if [[ "$status" -ne 0 ]]; then printf '\nResult: FAILED OR BLOCKED. No acceptance.\n'
+            elif [[ "$NUBY_QA_MODE" == preflight ]]; then printf '\nResult: PREFLIGHT ONLY. No AI acceptance.\n'
+            else printf '\nResult: LIVE JOURNEY COMPLETED. Human model/device/rules review still pending.\n'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

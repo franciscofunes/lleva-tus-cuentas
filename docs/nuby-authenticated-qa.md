@@ -1,6 +1,6 @@
 # N5.3a — isolated authenticated Nuby acceptance
 
-This is **local, explicitly opted-in production QA infrastructure**, not evidence of a live run. The existing loopback Chromium suite and Lita handler integration tests remain credential-free. The live spec is not executed by GitHub Actions. Never use a personal LTC session, production financial data, journals, actual habit answers or credentials in a fixture, PR, chat or CI secret. No automatic account creation, challenge completion, grading, award or financial write is performed by this harness.
+This is **local, explicitly opted-in production QA infrastructure**, not evidence of a live run. The existing loopback Chromium suite and Lita handler integration tests remain credential-free. The local live spec is not executed by GitHub Actions. The separate manual workflow below is the only CI exception, using dedicated encrypted Actions Secrets. Never use a personal LTC session, production financial data, journals, actual habit answers or credentials in a fixture, PR, chat or plaintext variable. No automatic account creation, challenge completion, grading, award or financial write is performed by this harness.
 
 ## 1. Prepare the isolated synthetic account
 
@@ -66,3 +66,14 @@ node --check scripts/qa/prepare-nuby-auth.cjs
 ~~~
 
 The dedicated Nuby browser workflow runs these checks plus the existing synthetic loopback suite, without installing credentials or executing the live spec.
+
+## 5. Manual GitHub Actions QA (N5.3b)
+
+Only the repository owner/operator may explicitly dispatch [Nuby live QA (manual)](https://github.com/franciscofunes/lleva-tus-cuentas/actions/workflows/nuby-live-qa.yml) from main after reviewing and merging the workflow. Configure repository **Actions Secrets**, not variables, with a dedicated synthetic account email and password (`NUBY_QA_EMAIL`, `NUBY_QA_PASSWORD`). Do not reuse a personal account, put secrets in workflow inputs, or share them in chat. Rotate any previously exposed password. The credentials are available only to the isolated run step; no persisted browser state or uploaded artifacts.
+
+1. Verify both exact current READY production aliases and copy their 40-character Git commit SHAs; the LTC SHA must also match the dispatched main checkout. Pause all account activity. Confirm the account is synthetic and contains no real data.
+2. In Actions select the main branch and **preflight**, set both attestations only if true, and provide both SHAs. This checks fresh sign-in, the Firebase project and owner, exactly one habit named `LTC QA Nuby Lectura demo`, and positive verified progress and visible reward history. It never sends reflection prompts. If marker/seed is missing, manually prepare the synthetic account using the legitimate challenge UI (section 1); this workflow does not create habits or grant XP.
+3. Recheck the aliases. Only after preflight passes, manually dispatch **live** with the same verified releases and isolated account. The existing guarded journey permits three scripted reflection requests and verifies consent, owner context, continuity, reset, and unchanged fresh XP/completed counters and visible recent reward history. Existing provider usage may apply. No automatic retries or challenge/award operations.
+4. Recheck both aliases after the run; discard evidence if either changed. The run summary emits only allowlisted stage/result labels, mode and verified SHA inputs. A preflight pass is not AI acceptance; a live pass is not full ledger, deployed-rules, human tone/safety or real-device acceptance. Failed/skipped runs are not acceptance.
+
+Ordinary pull request and main CI continue to use offline guard tests and loopback browser checks only. The local workflow in sections 1–4 remains available and local-only. No live production test result has been recorded for this infrastructure PR.
