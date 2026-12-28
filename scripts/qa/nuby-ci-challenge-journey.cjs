@@ -9,7 +9,7 @@ const stage=s=>console.log('NUBY_QA_STAGE:'+s);
 async function runChallengeJourney(page,fixture,baseline,login,mode,outsideSafe){
  const day=today(),fresh=mode==='challenge_fresh';
  let scenario;
- try{scenario=selectScenario(baseline,day,mode);}catch{stage('CHALLENGE_DAY_NOT_READY');throw Error('Synthetic award state does not match requested scenario.');}
+ try{scenario=selectScenario(baseline,day,mode);}catch(error){stage(['CHALLENGE_BASELINE_INVALID','CHALLENGE_FUTURE_RECEIPT','CHALLENGE_ALREADY_REWARDED','CHALLENGE_REPLAY_RECEIPT_MISSING','CHALLENGE_REPLAY_NOT_DAILY'].includes(error.message)?error.message:'CHALLENGE_DAY_NOT_READY');throw Error('Synthetic award state does not match requested scenario.');}
  const habit=page.locator('[data-nuby-target="habit"]');
  if(await habit.count()!==1||await habit.getAttribute('data-nuby-done')!=='true'){
   stage('CHALLENGE_HABIT_NOT_COMPLETED');throw Error('Complete only the synthetic habit today before dispatch.');
