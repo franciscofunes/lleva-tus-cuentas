@@ -36,9 +36,9 @@ test('reporter emits only fixed stage and result labels',()=>{
  const reporter=new Reporter(),lines=[],original=console.log;
  console.log=(line)=>lines.push(line);
  try{
-  reporter.onStdOut('private data\nNUBY_QA_STAGE:GATE_PASSED\nNUBY_QA_STAGE:UNKNOWN\nNUBY_QA_STAGE:LOGIN_STARTED unexpected\n');
+  reporter.onStdOut('private data\nNUBY_QA_STAGE:GATE_PASSED\nNUBY_QA_STAGE:CHALLENGE_EVALUATION_UNGRADED\nNUBY_QA_STAGE:CHALLENGE_EVALUATION_GRADED\nNUBY_QA_STAGE:UNKNOWN\nNUBY_QA_STAGE:LOGIN_STARTED unexpected\n');
   reporter.onStdErr('private error');
   reporter.onEnd({status:'failed'});
  }finally{console.log=original;}
- assert.deepEqual(lines,['NUBY_QA_STAGE:GATE_PASSED','NUBY_QA_RESULT:FAILED']);
+ assert.deepEqual(lines,['NUBY_QA_STAGE:GATE_PASSED','NUBY_QA_STAGE:CHALLENGE_EVALUATION_UNGRADED','NUBY_QA_STAGE:CHALLENGE_EVALUATION_GRADED','NUBY_QA_RESULT:FAILED']);
 });

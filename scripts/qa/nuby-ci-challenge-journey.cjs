@@ -2,7 +2,7 @@
 const {expect}=require('@playwright/test');
 const {HABIT}=require('./nuby-ci-guard.cjs');
 const {LTC_ORIGIN,PROGRESS_ENDPOINT,validateProgressRequest}=require('./nuby-live.cjs');
-const {ENDPOINT,ANSWER,REPLAY_ANSWER,today,sameAward,selectScenario,validateChallengeRequest,challengeReply,requireSaved,sameSaved,verifyTransition,entryUrl}=require('./nuby-ci-challenge-guard.cjs');
+const {ENDPOINT,ANSWER,REPLAY_ANSWER,today,sameAward,selectScenario,validateChallengeRequest,challengeReply,requireSaved,sameSaved,verifyTransition,entryUrl,requireGradedQuiz}=require('./nuby-ci-challenge-guard.cjs');
 const check=(x,m)=>{if(!x)throw Error(m);};
 const stage=s=>console.log('NUBY_QA_STAGE:'+s);
 
@@ -92,8 +92,9 @@ async function runChallengeJourney(page,fixture,baseline,login,mode,outsideSafe)
  const afterAward=await readProgress();
  verifyTransition(baseline,afterAward,scenario,newAward);
  // Fresh: reopen through UI and prove the saved response is unchanged.
+ let reopened;
  if(fresh){
-  const reopened=await open(2);
+  reopened=await open(2);
   sameSaved(completed,reopened);
   await expect(dialog.getByText('Recompensa acreditada',{exact:true})).toBeVisible();
   await dialog.getByRole('button',{name:'Listo',exact:true}).click();
@@ -115,5 +116,16 @@ async function runChallengeJourney(page,fixture,baseline,login,mode,outsideSafe)
  await expect(progress.getByText(final.progress.completed+' '+(final.progress.completed===1?'desafío':'desafíos'),{exact:true})).toBeVisible();
  await noUnsolicited(fresh?4:2);
  stage('CHALLENGE_REPLAY_PASSED');
+ // An award/replay pass does not prove a successful educational evaluation.
+ // Check after the ledger invariance assertions, so an ungraded result cannot
+ // turn this run into a false success or trigger an automatic reward retry.
+ if(fresh){
+  const receipt=final.awards.find(a=>a.habitId===scenario.habitId&&a.day===scenario.day&&a.frequency==='daily');
+  try{requireGradedQuiz(completed,reopened,replay,receipt);}catch(error){
+   stage(['CHALLENGE_QUIZ_MODE_REQUIRED','CHALLENGE_EVALUATION_UNGRADED','CHALLENGE_EVALUATION_UNKNOWN','CHALLENGE_EVALUATION_MISMATCH'].includes(error.message)?error.message:'CHALLENGE_EVALUATION_UNKNOWN');
+   throw Error('Fresh educational evaluation acceptance did not pass. Do not reset the reward.');
+  }
+  stage('CHALLENGE_EVALUATION_GRADED');
+ }
 }
 module.exports={runChallengeJourney};
