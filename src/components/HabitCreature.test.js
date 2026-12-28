@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import {render,screen,act,fireEvent} from '@testing-library/react';
 import HabitCreature,{clampNubyPosition} from './HabitCreature';
 import {createHabitCreatureEvolutionVisual,NUBY_MAX_PARTICLES} from '../utils/habitCreatureEvolutionVisual';
-import {chooseNubyVisit,nubyContextReaction,nubyConfirmedIncrease} from '../utils/habitCreatureContext';
+import {chooseNubyVisit,nubyContextReaction,createNubyReactionCycle,nubyConfirmedIncrease} from '../utils/habitCreatureContext';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import {createHabitCreatureScene} from '../utils/habitCreatureScene';
 import {createHabitCreaturePerformance,nubyRenderBudget} from '../utils/habitCreaturePerformance';
@@ -339,6 +339,10 @@ test('contextual visits stay within viewport, avoid controls and never read habi
  expect(chooseNubyVisit({...options,clear:()=>false}).position).toBeNull();
  expect(chooseNubyVisit({...options,blocked:[{left:0,top:0,right:390,bottom:844}]}).position).toBeNull();
  expect(chooseNubyVisit({...options,previous:'a'})).toBeNull();
+ expect(chooseNubyVisit({...options,visited:new Set(['a'])})).toBeNull();
+ const alternate={...target,key:'b',rect:{left:180,top:370,right:290,bottom:414}};
+ expect(chooseNubyVisit({...options,targets:[target,alternate],visited:new Set(['a']),clear:()=>false}).target.key).toBe('b');
+ expect(chooseNubyVisit({...options,targets:[target,alternate],visited:new Set(['a','b'])})).toBeNull();
  expect(chooseNubyVisit({...options,targets:[{...target,rect:{left:180,top:900,right:290,bottom:944}}]})).toBeNull();
  expect(nubyContextReaction('habit',true,{}).mood).toBe('warm');
  expect(nubyContextReaction('habit',false,{}).mood).toBe('curious');
@@ -440,3 +444,23 @@ test('local graphics budget paces frames, degrades under sustained pressure and 
  expect(phone.due(1000000)).toBe(false);
  expect(phone.quality().name).toBe('economy');
 });
+
+ test('Nuby rotates context messages with stage-aware personality and resets on a new mount',()=>{
+ const cycle=createNubyReactionCycle();
+ const first=cycle('habit',true,{},2);
+ expect(first).toEqual(nubyContextReaction('habit',true,{}));
+ const second=cycle('habit',true,{},2);
+ const third=cycle('habit',true,{},4);
+ expect(new Set([first.message,second.message,third.message]).size).toBe(3);
+ expect([second.mood,third.mood]).toEqual(['warm','warm']);
+ expect(cycle('habit',true,{},4)).toEqual(first);
+ expect(cycle('habit',true,{},4).message).toMatch(/constancia/);
+ expect(cycle('habit',false,{})).toEqual(nubyContextReaction('habit',false,{}));
+ expect(cycle('financial',true,{})).toBeNull();
+ expect(createNubyReactionCycle()('habit',true,{})).toEqual(first);
+ for(const progress of [{next:{xp:500}},{}]){
+  const messages=Array.from({length:3},()=>cycle('progress',false,progress,3));
+  expect(new Set(messages.map(x=>x.message)).size).toBe(3);
+  expect(messages.every(x=>x.mood==='thoughtful')).toBe(true);
+ }
+ });

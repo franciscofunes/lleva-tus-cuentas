@@ -312,7 +312,7 @@ test('opt-in exploration visits nearby planner surfaces only, stops on input, an
  await page.emulateMedia({reducedMotion:'reduce'});
  const before=await float.boundingBox();
  await explore.click();
- await visible(page.getByRole('status').filter({hasText:'Un paso ya cuenta'}));
+ await visible(page.getByRole('status').filter({hasText:/Lo que hiciste hoy merece una pausa|La constancia también puede ser amable/}));
  await visible(explore);
  const after=await float.boundingBox();
  assert.equal(after.x,before.x);assert.equal(after.y,before.y);

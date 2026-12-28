@@ -5,7 +5,7 @@ import {createHabitCreaturePerformance} from '../utils/habitCreaturePerformance'
 import NubyComic from './NubyComic';
 import {FiX,FiMessageCircle,FiPlus,FiCompass,FiPause,FiMove} from 'react-icons/fi';
 import {evolutionProgress} from '../utils/habitEvolution';
-import {chooseNubyVisit,nubyContextReaction,nubyConfirmedIncrease,NUBY_VISIT_LIMIT,NUBY_VISIT_DELAY,NUBY_VISIT_INTERVAL} from '../utils/habitCreatureContext';
+import {chooseNubyVisit,createNubyReactionCycle,nubyConfirmedIncrease,NUBY_VISIT_LIMIT,NUBY_VISIT_DELAY,NUBY_VISIT_INTERVAL} from '../utils/habitCreatureContext';
 
 function FallbackCreature({stage}){
  return <div aria-hidden="true" className="relative flex h-full w-full items-center justify-center">
@@ -131,6 +131,7 @@ export default function HabitCreature({progress,uid}){
  const [comicOpen,setComicOpen]=useState(false),[dragging,setDragging]=useState(false),[overDock,setOverDock]=useState(false),[reaction,setReaction]=useState('');
  const [reactionMood,setReactionMood]=useState('calm'),[exploring,setExploring]=useState(false),[autoMoving,setAutoMoving]=useState(false);
  const excursion=useRef(null),moveTimer=useRef(null),positionRef=useRef(position);
+ const [contextReaction]=useState(()=>createNubyReactionCycle());
  positionRef.current=position;
  const progressRef=useRef(progress),previousXp=useRef(evolutionProgress(progress).xp);
  progressRef.current=progress;
@@ -151,7 +152,7 @@ export default function HabitCreature({progress,uid}){
  },[]);
  const beginExploring=()=>{
   if(exploring){stopExploring();clearReaction();return;}
-  excursion.current={visits:0,previous:null};setExploring(true);
+  excursion.current={visits:0,visited:new Set()};setExploring(true);
  };
  useEffect(()=>{
   const {high,delta}=nubyConfirmedIncrease(previousXp.current,evolutionProgress(progress).xp);previousXp.current=high;
@@ -226,11 +227,11 @@ export default function HabitCreature({progress,uid}){
     const node=document.elementsFromPoint?.(x,y).find(el=>!portal.contains(el));
     return node&&scope.contains(node)&&!node.closest('button,a,label,input,select,textarea,[role="button"],[contenteditable]');
    });
-   const choice=chooseNubyVisit({targets,blocked,position:point,size:s,viewport:v,previous:session.previous,clear});
+   const choice=chooseNubyVisit({targets,blocked,position:point,size:s,viewport:v,visited:session.visited,clear});
    if(!choice){stopExploring();return;}
-   const reflection=nubyContextReaction(choice.target.kind,choice.target.done,evolutionProgress(progressRef.current));
+   const reflection=contextReaction(choice.target.kind,choice.target.done,evolutionProgress(progressRef.current),habitCreatureForm(progressRef.current).stage);
    if(!reflection){stopExploring();return;}
-   session.previous=choice.target.key;session.visits++;
+   session.visited.add(choice.target.key);session.visits++;
    if(choice.position&&!media?.matches&&!keyboardExplore){
     setAutoMoving(true);setPosition(choice.position);
     clearTimeout(moveTimer.current);moveTimer.current=setTimeout(()=>{moveTimer.current=null;setAutoMoving(false);},460);
@@ -252,7 +253,7 @@ export default function HabitCreature({progress,uid}){
   window.addEventListener('blur',interrupt);
   media?.addEventListener?.('change',interrupt);
   return()=>{clearTimeout(timer);window.removeEventListener('pointerdown',interrupt,true);window.removeEventListener('keydown',interrupt,true);window.removeEventListener('scroll',interrupt,true);window.removeEventListener('resize',interrupt);window.visualViewport?.removeEventListener('resize',interrupt);window.visualViewport?.removeEventListener('scroll',interrupt);document.removeEventListener('visibilitychange',interrupt);window.removeEventListener('blur',interrupt);media?.removeEventListener?.('change',interrupt);clearTimeout(moveTimer.current);};
- },[floating,exploring,comicOpen,portal,say,stopExploring,clearReaction]);
+ },[floating,exploring,comicOpen,portal,say,stopExploring,clearReaction,contextReaction]);
  useEffect(()=>{
   const move=e=>{
    const g=gesture.current;
