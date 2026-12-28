@@ -33,3 +33,5 @@ Keep existing placement and confirmed XP evolution. No independent rewards.
 No paid assets required. Next: human tone/safety, authenticated account-switch and actual device evidence; coordinate P5.4 challenge lifecycle and deployed-rule validation; N5 and all existing release gates remain pending, including representative provider metrics, independent deployed Firestore rules verification, authenticated lifecycle and actual mobile QA. No historical regrading.
 
 
+
+P5.4a follow-up (2026-12-28): run 52276820083 initially blocked on habit completion; retry passed preflight and 17 offline guards but stopped at CHALLENGE_DAY_NOT_READY before challenge POSTs. The exact receipt state was not exposed. Split baseline, future-date, existing-reward, missing-replay and non-daily blockers into fixed allowlisted stages; retain explicit Buenos Aires day and fail-closed mode selection. Never automatically switch modes or reset XP. Regression and authenticated rerun pending CI/release.

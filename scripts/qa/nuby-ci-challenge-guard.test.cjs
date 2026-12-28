@@ -61,3 +61,13 @@ test('entry read is only exact owner daily path; fresh mode requires separate wr
  requireCiGate({...env,NUBY_QA_CONFIRM_CHALLENGE_WRITE:'true'});
  requireCiGate({...env,NUBY_QA_MODE:'challenge_replay'});
 });
+
+test('day blockers are distinct and never switch modes',()=>{
+ assert.equal(today(new Date('2026-12-28T02:59:59Z')),'2026-12-27');
+ assert.equal(today(new Date('2026-12-28T03:00:00Z')),'2026-12-28');
+ assert.throws(()=>selectScenario(baseline,day,'challenge_replay'),/CHALLENGE_REPLAY_RECEIPT_MISSING/);
+ assert.throws(()=>selectScenario({...baseline,awards:[{...a,day}]},day,'challenge_fresh'),/CHALLENGE_ALREADY_REWARDED/);
+ assert.throws(()=>selectScenario({...baseline,awards:[{...a,day,frequency:'weekly'}]},day,'challenge_replay'),/CHALLENGE_REPLAY_NOT_DAILY/);
+ assert.throws(()=>selectScenario({...baseline,awards:[{...a,day:'2026-12-28'}]},day,'challenge_fresh'),/CHALLENGE_FUTURE_RECEIPT/);
+ assert.throws(()=>selectScenario({...baseline,awards:[a,a]},day,'challenge_fresh'),/CHALLENGE_BASELINE_INVALID/);
+});

@@ -23,12 +23,17 @@ function baselineState(value){
  return habitId;
 }
 function selectScenario(value,day,mode){
- const habitId=baselineState(value);
- check(date.test(day)&&value.awards.every(a=>a.day<=day),'Invalid baseline day.');
+ let habitId;
+ try { habitId=baselineState(value); } catch { throw Error('CHALLENGE_BASELINE_INVALID'); }
+ check(date.test(day),'CHALLENGE_BASELINE_INVALID');
+ check(value.awards.every(a=>a.day<=day),'CHALLENGE_FUTURE_RECEIPT');
  const receipt=value.awards.find(a=>a.day===day);
  check(mode==='challenge_fresh'||mode==='challenge_replay','Unexpected challenge mode.');
- if(mode==='challenge_fresh')check(!receipt,'Fresh award requires an unawarded day.');
- else check(receipt?.frequency==='daily','Replay requires an existing daily receipt today.');
+ if(mode==='challenge_fresh')check(!receipt,'CHALLENGE_ALREADY_REWARDED');
+ else {
+  check(receipt,'CHALLENGE_REPLAY_RECEIPT_MISSING');
+  check(receipt.frequency==='daily','CHALLENGE_REPLAY_NOT_DAILY');
+ }
  return {habitId,day,receipt};
 }
 function validateChallengeRequest({url,method,authorization,body},fixture,scenario,expected){

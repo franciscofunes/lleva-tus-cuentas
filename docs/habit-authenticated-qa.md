@@ -17,3 +17,7 @@ The fresh run may create one normal challenge and permanently save the synthetic
 `node --test scripts/qa/nuby-live.test.cjs scripts/qa/nuby-ci-guard.test.cjs scripts/qa/nuby-ci-challenge-guard.test.cjs`
 
 17/17 offline tests passed at implementation; syntax and YAML parsed. No authenticated challenge run performed at implementation.
+
+P5.4a follow-up (2026-12-28): run 52276820083 initially blocked on habit completion; retry passed preflight and 17 offline guards but stopped at CHALLENGE_DAY_NOT_READY before challenge POSTs. The exact receipt state was not exposed. Split baseline, future-date, existing-reward, missing-replay and non-daily blockers into fixed allowlisted stages; retain explicit Buenos Aires day and fail-closed mode selection. Never automatically switch modes or reset XP. Regression and authenticated rerun pending CI/release.
+
+If CHALLENGE_ALREADY_REWARDED, use challenge_replay only after verifying today's daily reward; CHALLENGE_REPLAY_RECEIPT_MISSING requires a legitimately unawarded day and separate fresh authorization. Other new blockers require investigation; never override the date or mutate receipts.
