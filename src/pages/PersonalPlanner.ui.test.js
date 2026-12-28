@@ -725,3 +725,71 @@ test('habits show the shared priority limit and allow releasing an otherwise hid
  expect(setPlannerPriority).toHaveBeenNthCalledWith(1,'qa',day,'task',expect.arrayContaining(['learn','exercise','vitamins','task']),false,['task','exercise','vitamins']);
  expect(setPlannerPriority).toHaveBeenNthCalledWith(2,'qa',day,'learn',expect.arrayContaining(['learn','exercise','vitamins','task']),true,['exercise','vitamins']);
 });
+
+test.each([
+ ['Nueva tarea','Agregar tarea','Agregando…',false],
+ ['Nuevo recordatorio','Guardar recordatorio','Guardando recordatorio…',true]
+])('planner %s shows the pending spinner until the write resolves',async(action,idle,pending,reminder)=>{
+ createPlannerItem.mockClear();
+ let resolveSave;
+ createPlannerItem.mockImplementationOnce(()=>new Promise(resolve=>{resolveSave=resolve;}));
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ if(reminder)openPlannerSection('Recordatorios');
+ openQuickAction(action);
+ const dialog=await screen.findByRole('dialog',{name:action});
+ const title=within(dialog).getByLabelText('Título');
+ fireEvent.change(title,{target:{value:'Prueba de guardado'}});
+ const button=within(dialog).getByRole('button',{name:idle});
+ expect(button).toBeEnabled();
+ expect(button.querySelector('[aria-hidden="true"]')).toBeNull();
+ fireEvent.click(button);
+ expect(within(dialog).getByRole('button',{name:pending})).toBe(button);
+ expect(button).toBeDisabled();
+ expect(button).toHaveAttribute('aria-busy','true');
+ expect(button.querySelector('span[aria-hidden="true"]')).toHaveClass('motion-safe:animate-spin','border-t-white','shrink-0');
+ expect(within(dialog).getByRole('status')).toHaveTextContent('Guardando');
+ expect(title).toBeDisabled();
+ expect(within(dialog).getByRole('button',{name:'Descartar borrador'})).toBeDisabled();
+ expect(within(dialog).getByRole('button',{name:'Cerrar',exact:true})).toBeDisabled();
+ fireEvent.click(button);
+ fireEvent.submit(button.closest('form'));
+ expect(createPlannerItem).toHaveBeenCalledTimes(1);
+ await act(async()=>resolveSave());
+ await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+test('editing stays busy until confirmation, retains the draft on failure and permits a single retry',async()=>{
+ updatePlannerItem.mockClear();
+ const now=new Date(),day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ watchPlannerItems.mockImplementation((uid,next)=>{next([{id:'test-task',type:'task',date:day,title:'Tarea existente',done:false}]);return ()=>{};});
+ let rejectSave,resolveSave;
+ updatePlannerItem.mockImplementationOnce(()=>new Promise((resolve,reject)=>{rejectSave=reject;}));
+ updatePlannerItem.mockImplementationOnce(()=>new Promise(resolve=>{resolveSave=resolve;}));
+ render(<MemoryRouter><PersonalPlanner/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Editar',exact:true}));
+ const dialog=await screen.findByRole('dialog',{name:'Editar tarea'});
+ const title=within(dialog).getByLabelText('Título');
+ fireEvent.change(title,{target:{value:'Título cambiado'}});
+ const submit=within(dialog).getByRole('button',{name:'Guardar cambios'});
+ // Two submit events within the same batch must not start two writes.
+ act(()=>{fireEvent.submit(submit.closest('form'));fireEvent.submit(submit.closest('form'));});
+ expect(updatePlannerItem).toHaveBeenCalledTimes(1);
+ expect(submit).toHaveTextContent('Guardando cambios…');
+ expect(submit).toBeDisabled();
+ expect(submit).toHaveAttribute('aria-busy','true');
+ expect(title).toBeDisabled();
+ await act(async()=>rejectSave({code:'permission-denied'}));
+ expect(within(dialog).getByRole('alert')).toHaveTextContent('No se pudo guardar.');
+ expect(title).toHaveValue('Título cambiado');
+ expect(title).toBeEnabled();
+ expect(submit).toBeEnabled();
+ expect(submit).toHaveTextContent('Guardar cambios');
+ expect(submit).toHaveAttribute('aria-busy','false');
+ expect(submit.querySelector('[aria-hidden="true"]')).toBeNull();
+ fireEvent.click(submit);
+ expect(updatePlannerItem).toHaveBeenCalledTimes(2);
+ expect(updatePlannerItem).toHaveBeenLastCalledWith('qa','test-task',expect.objectContaining({title:'Título cambiado'}),'task');
+ expect(submit).toHaveTextContent('Guardando cambios…');
+ await act(async()=>resolveSave());
+ await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});

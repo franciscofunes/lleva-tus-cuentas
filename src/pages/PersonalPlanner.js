@@ -98,7 +98,9 @@ function Planner({uid,firstName}) {
  const [ideasVisited,setIdeasVisited]=useState(requestedTab==='ideas');
  useEffect(()=>{if(tab==='ideas')setIdeasVisited(true);},[tab]);
  const [items,setItems]=useState([]),[days,setDays]=useState({}),[ready,setReady]=useState(false),[daysReady,setDaysReady]=useState(false);
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
+ const [error,setError]=useState(''),[pendingAction,setPendingAction]=useState(null),[kind,setKind]=useState('task'),[title,setTitle]=useState(''),[date,setDate]=useState(today),[target,setTarget]=useState(''),[currency,setCurrency]=useState('ARS'),[scheduled,setScheduled]=useState([1,2,3,4,5,6,7]),[confirmDelete,setConfirmDelete]=useState(''),[contributions,setContributions]=useState({});
+ const pendingActionRef=useRef(null);
+ const busy=pendingAction!==null,saving=pendingAction==='save';
  const [goalMode,setGoalMode]=useState('manual'),[goalFlow,setGoalFlow]=useState(null),[goalFlowStatus,setGoalFlowStatus]=useState('idle'),[flowRefresh,setFlowRefresh]=useState(0);
  const [hideGoalValues,setHideGoalValues]=useState(()=>{try{return JSON.parse(localStorage.getItem('ltc:transactions:view:'+uid)||'{}').isDataVisible===false;}catch{return true;}});
  const hasMonthlyGoal=items.some(i=>i.type==='goal'&&monthlyGoal(i)&&i.date>=today);
@@ -129,7 +131,7 @@ function Planner({uid,firstName}) {
  const calendar=monthDays(month),week=weekDays(day),start=[calendar[0],week[0],day].sort()[0],end=[calendar[calendar.length-1],week[6],day].sort().pop();
  useEffect(()=>watchPlannerItems(uid,value=>{setItems(value);setReady(true);},e=>{setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar la agenda. Revisá las reglas de Firestore.');setReady(false);}),[uid]);
  useEffect(()=>{setDaysReady(false);return watchPlannerDays(uid,start,end,value=>{priorityQueue.current.observe(value,start,end);setDays(value);setDaysReady(true);},e=>{setDaysReady(false);setError(isFirestoreQuotaError(e)?plannerErrorMessage(e):'No se pudo cargar el historial de la agenda.');});},[uid,start,end]);
- const run=async action=>{if(busy)return;setBusy(true);setError('');try{await action();}catch(e){setError(plannerErrorMessage(e));}finally{setBusy(false);}};
+ const run=async(action,operation='other')=>{if(pendingActionRef.current)return;pendingActionRef.current=operation;setPendingAction(operation);setError('');try{await action();}catch(e){setError(plannerErrorMessage(e));}finally{pendingActionRef.current=null;setPendingAction(null);}};
  const completeHabit=(item,date,done)=>run(async()=>{await toggleHabit(uid,date,item.id,done);if(!done&&date===today){let pref=readHabitChallengePreference(uid,item.id);try{pref=await Promise.race([loadHabitChallengePreference(uid,item.id),new Promise(resolve=>setTimeout(()=>resolve(pref),2500))])||pref;}catch{}if(pref.mode!=='off')setChallenge({item,day:date,completed:true});}});
  const selectDay=value=>{if(!validPlannerDay(value))return;setDay(value);setMonth(value.slice(0,7));if(!draftActive)setDate(value);};
  const changeMonth=offset=>{const d=dateFromDay(month+'-01');d.setMonth(d.getMonth()+offset);selectDay(localDay(d));};
@@ -141,7 +143,7 @@ function Planner({uid,firstName}) {
  };
  const openForm=(requested)=>{if(!draftActive){setFormExtras({options:false,notes:false,list:false,type:false});const classic=requested==='reminder';setReminderForm(classic);setKind(classic?'task':requested||'task');setDate(classic?(localClock()<'09:00'?today:shiftDay(today,1)):day);if(classic){setTime('09:00');setRemind(true);}setError('');setDraftActive(true);}setShowForm(true);};
  const openImportant=()=>openForm('countdown');
- const closeForm=()=>{if(!busy)setShowForm(false);};
+ const closeForm=()=>{if(!pendingActionRef.current)setShowForm(false);};
  const newCheckEntry=text=>({id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14),text,done:false});
  const appendCheck=()=>{const text=checkText.trim();if(!text)return;if(checklist.length>=MAX_TASK_CHECKLIST){setError('Máximo 20 elementos en la lista.');return;}setChecklist(old=>[...old,newCheckEntry(text)]);setCheckText('');};
  const add=e=>{e.preventDefault();run(async()=>{
@@ -160,7 +162,7 @@ function Planner({uid,firstName}) {
    if(kind==='habit'||kind==='recurringTask'){if(!scheduled.length)throw Error('Elegí al menos un día.');item.weekdays=scheduled;}
    if(kind==='goal'){const cents=parseCents(target);if(!cents)throw Error('Ingresá un objetivo válido.');if(goalMode==='monthlyFlow'&&(original?.savedCents>0||original?.ledger?.length))throw Error('Revertí los aportes antes de cambiar a seguimiento automático.');Object.assign(item,editing?{targetCents:cents,...(goalMode==='monthlyFlow'||original?.goalMode?{goalMode}: {})}:{currency,targetCents:cents,savedCents:0,...(goalMode==='monthlyFlow'?{goalMode}: {})});}
    if(editing){delete item.type;await updatePlannerItem(uid,editing,item,original?.type);}else await createPlannerItem(uid,item);resetForm();
- });};
+ },'save');};
  const formTitle=reminderForm?(editing?'Editar recordatorio':'Nuevo recordatorio'):editing?'Editar '+kinds[kind].toLowerCase():creationLabels[kind];
  const pageTitle=tab==='journal'?'Mi diario':tab==='today'?(firstName?'Hola, '+firstName:'Tu día'):tabs.find(([id])=>id===tab)?.[1]||'Tu día';
  const createDisabled=!ready||(tab!=='reminders'&&!daysReady)||busy;
@@ -277,10 +279,11 @@ function Planner({uid,firstName}) {
  {challengeHistory&&<HabitChallengeHistory key={challengeHistory.id} uid={uid} habit={challengeHistory} onClose={()=>setChallengeHistory(null)} secondary={secondary}/>}
  {challenge&&<HabitChallenge key={challenge.item.id+':'+challenge.day} uid={uid} habit={challenge.item} habits={habits} day={challenge.day} completed={challenge.completed} onClose={()=>setChallenge(null)} onPreferences={()=>{setChallenge(null);navigate('/preferencias?habitChallenge='+encodeURIComponent(challenge.item.id)+'#habit-challenge-preferences');}} onReward={()=>setEvolutionRevision(n=>n+1)} onViewProgress={()=>{setChallenge(null);setShowEvolutionHistory(true);setTab('habits');setEvolutionRevision(n=>n+1);}} field={field} primary={primary} secondary={secondary}/>}
  {(!['journal','ideas'].includes(tab)||draftActive)&&ready&&<FloatingMenu actions={quickActions} isModalOpen={showForm||!!challenge}/>}
- <GenericModal show={showForm} closeModal={closeForm} dialogLabel={formTitle} component={<div className="pb-2 text-slate-900 dark:text-white">
+ <GenericModal show={showForm} closeModal={closeForm} closeDisabled={busy} dialogLabel={formTitle} component={<div className="pb-2 text-slate-900 dark:text-white">
  <CollapsibleHeading title={formTitle} />
  {error&&<p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
-  <form onSubmit={add} className="mt-4 grid gap-4 sm:grid-cols-2">
+  <form onSubmit={add}>
+  <fieldset disabled={saving} className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
  <label className="min-w-0 space-y-1 text-sm font-semibold">Título<input required maxLength={120} className={field} value={title} onChange={e=>setTitle(e.target.value)}/></label>
  <label className="min-w-0 space-y-1 text-sm font-semibold">{(kind==='habit'||kind==='recurringTask')?'Fecha de inicio':kind==='goal'?(goalMode==='monthlyFlow'?'Vigente hasta':'Fecha objetivo'):'Fecha'}<input required type="date" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
  {['task','recurringTask','event','countdown','habit'].includes(kind)&&<><label className="min-w-0 space-y-1 text-sm font-semibold">{reminderForm?'Hora del aviso':'Hora (opcional)'}<input required={reminderForm} type="time" className={field} value={time} onChange={e=>setTime(e.target.value)}/></label>{reminderForm?<div className="flex min-h-11 items-center gap-2 text-sm text-slate-600 dark:text-slate-300 sm:col-span-2"><FaRegBell aria-hidden="true"/> Aviso activado <InfoTooltip compact label="Cuándo se envía el recordatorio" content="Aparece en la campanita el día anterior y el mismo día. El push depende de la configuración del dispositivo y del despacho del servidor; puede demorarse." placement="top" isInteractive={false}/></div>:<div className="flex items-center gap-2 sm:col-span-2"><label className="flex min-h-11 flex-1 items-center gap-2 text-sm"><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)}/>Activar aviso</label><InfoTooltip compact label="Cuándo se envía el recordatorio" content={kind==='habit'?'Aviso en LTC los días programados, a partir de la hora elegida.':'Aviso en LTC el día anterior y el mismo día.'} placement="top" isInteractive={false}/></div>}</>}
@@ -291,7 +294,9 @@ function Planner({uid,firstName}) {
  {kind==='task'&&(!reminderForm||checklist.length>0)&&<div className="min-w-0 sm:col-span-2"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} aria-expanded={formExtras.list} aria-controls="planner-form-list" onClick={()=>setFormExtras(v=>({...v,list:!v.list}))}>{formExtras.list?'Ocultar lista':checklist.length?'Ver lista ('+checklist.length+')':'Agregar lista'}</button><div id="planner-form-list" hidden={!formExtras.list}><fieldset className="min-w-0 space-y-2 sm:col-span-2"><legend className="text-sm font-bold">Lista <span className="font-normal text-slate-500 dark:text-slate-400">{checklist.length}/{MAX_TASK_CHECKLIST}</span></legend>{checklist.map((entry,index)=><div key={entry.id} className="flex min-w-0 items-center gap-2"><input className={field+' flex-1'} aria-label={'Elemento '+(index+1)} maxLength={120} value={entry.text} onChange={e=>setChecklist(old=>old.map(value=>value.id===entry.id?{...value,text:e.target.value}:value))}/><button type="button" aria-label={'Quitar elemento '+(index+1)} className={secondary+' shrink-0'} onClick={()=>setChecklist(old=>old.filter(value=>value.id!==entry.id))}>Quitar</button></div>)}{checklist.length<MAX_TASK_CHECKLIST&&<div className="flex min-w-0 gap-2"><input className={field+' flex-1'} aria-label="Nuevo elemento de lista" placeholder="Ej. Leche" maxLength={120} value={checkText} onChange={e=>setCheckText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();appendCheck();}}}/><button type="button" className={secondary+' shrink-0'} disabled={!checkText.trim()} onClick={appendCheck}>Agregar</button></div>}</fieldset></div></div>}
  {!reminderForm&&<div className="sm:col-span-2"><button type="button" className={FINANCIAL_RECORD_DISCLOSURE_STYLES} aria-expanded={formExtras.type} aria-controls="planner-form-type" onClick={()=>setFormExtras(v=>({...v,type:!v.type}))}>{formExtras.type?'Ocultar tipo':'Cambiar tipo'}</button><div id="planner-form-type" hidden={!formExtras.type}><label className="min-w-0 space-y-1 text-sm font-semibold">Tipo<select disabled={!!editing} className={field} value={kind} onChange={e=>{if(e.target.value!=='task'&&(checklist.length||checkText.trim())){setError('Quitá los elementos de la lista antes de cambiar el tipo.');return;}setError('');setKind(e.target.value);}}>{Object.entries(kinds).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label></div></div>}
  </div></div>
- <div className="flex flex-wrap justify-end gap-2 sm:col-span-2"><button type="button" disabled={busy} className={secondary} onClick={resetForm}>Descartar borrador</button><button className={primary} disabled={busy}>{editing?'Guardar cambios':reminderForm?'Guardar recordatorio':'Agregar '+kinds[kind].toLowerCase()}</button></div>
+ <div className="flex flex-wrap justify-end gap-2 sm:col-span-2"><button type="button" disabled={busy} className={secondary} onClick={resetForm}>Descartar borrador</button><button type="submit" className={primary+' disabled:cursor-wait'} disabled={busy} aria-busy={saving}>{saving&&<span aria-hidden="true" className="h-4 w-4 shrink-0 rounded-full border-2 border-white/40 border-t-white motion-safe:animate-spin"/>}{saving?(editing?'Guardando cambios…':reminderForm?'Guardando recordatorio…':'Agregando…'):(editing?'Guardar cambios':reminderForm?'Guardar recordatorio':'Agregar '+kinds[kind].toLowerCase())}</button></div>
+ </fieldset>
+ <span role="status" className="sr-only">{saving?'Guardando, esperá la confirmación.':''}</span>
  </form>
  </div>}/>
  </main>;
