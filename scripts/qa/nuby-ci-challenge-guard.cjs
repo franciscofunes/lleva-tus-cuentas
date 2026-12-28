@@ -47,7 +47,24 @@ function validateChallengeRequest({url,method,authorization,body},fixture,scenar
 function challengeReply(status,headers,result,scenario){
  const c=result?.challenge;
  check(status===200&&/\bno-store\b/i.test(headers['cache-control']||'')&&c&&c.habitId===scenario.habitId&&c.title===HABIT&&c.day===scenario.day&&c.period===scenario.day&&c.frequency==='daily'&&MODES.includes(c.mode)&&typeof c.question==='string'&&c.question.trim(),'Invalid challenge response.');
- return c;
+ return {...c,evaluation:result.evaluation};
+}
+// Only a server-returned, versioned rubric consistent with the receipt is graded.
+// Zero bonus can be a genuine all-zero rubric; participation alone is not one.
+function assessmentKey(c){
+ const e=c?.evaluation;
+ if(!award(c?.award)||e?.version!==1)return 'unknown';
+ if(e.status==='ungraded'&&c.award.bonus===0)return 'ungraded';
+ const r=e.rubric,keys=['relevance','clarity','application'];
+ if(e.status!=='graded'||!r||!keys.every(k=>integer(r[k])&&r[k]<=2)||Math.floor((4*r.relevance+3*r.clarity+3*r.application)/2)!==c.award.bonus)return 'unknown';
+ return 'graded:'+keys.map(k=>r[k]).join(':');
+}
+function requireGradedQuiz(completed,reopened,replay,receipt){
+ if(completed.mode!=='quiz')throw Error('CHALLENGE_QUIZ_MODE_REQUIRED');
+ const key=assessmentKey(completed);
+ if(key==='ungraded')throw Error('CHALLENGE_EVALUATION_UNGRADED');
+ if(key==='unknown')throw Error('CHALLENGE_EVALUATION_UNKNOWN');
+ if(![reopened,replay,{award:receipt,evaluation:receipt?.evaluation}].every(c=>assessmentKey(c)===key))throw Error('CHALLENGE_EVALUATION_MISMATCH');
 }
 function requireSaved(c,expectedAnswer){
  check(typeof c.answer==='string'&&c.answer.trim()&&typeof c.feedback==='string'&&c.feedback.trim()&&award(c.award),'Saved completion and valid award required.');
@@ -76,4 +93,4 @@ function entryUrl(login,fixture,scenario){
  check(login&&id.test(login.localId||'')&&digest(login.localId)===fixture.ownerSha256&&ownerAuthorized('Bearer '+login.idToken,fixture.ownerSha256)&&id.test(scenario.habitId)&&date.test(scenario.day),'Invalid isolated owner entry read.');
  return 'https://firestore.googleapis.com/v1/projects/lleva-tus-cuentas/databases/(default)/documents/users/'+encodeURIComponent(login.localId)+'/plannerHabitChallenges/'+encodeURIComponent(scenario.habitId)+'/entries/daily-'+scenario.day;
 }
-module.exports={ENDPOINT,ANSWER,REPLAY_ANSWER,today,award,sameAward,selectScenario,validateChallengeRequest,challengeReply,requireSaved,sameSaved,verifyTransition,entryUrl};
+module.exports={ENDPOINT,ANSWER,REPLAY_ANSWER,today,award,sameAward,selectScenario,validateChallengeRequest,challengeReply,requireSaved,sameSaved,verifyTransition,entryUrl,assessmentKey,requireGradedQuiz};

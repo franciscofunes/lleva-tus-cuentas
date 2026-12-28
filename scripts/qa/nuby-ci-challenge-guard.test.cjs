@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {digest}=require('./nuby-live.cjs');
 const {requireCiGate,HABIT}=require('./nuby-ci-guard.cjs');
-const {ENDPOINT,ANSWER,REPLAY_ANSWER,today,selectScenario,validateChallengeRequest,challengeReply,requireSaved,sameSaved,verifyTransition,entryUrl}=require('./nuby-ci-challenge-guard.cjs');
+const {ENDPOINT,ANSWER,REPLAY_ANSWER,today,selectScenario,validateChallengeRequest,challengeReply,requireSaved,sameSaved,verifyTransition,entryUrl,assessmentKey,requireGradedQuiz}=require('./nuby-ci-challenge-guard.cjs');
 const uid='synthetic-owner',auth='Bearer e30.'+Buffer.from(JSON.stringify({sub:uid})).toString('base64url')+'.c2ln',fixture={ownerSha256:digest(uid)};
 const day='2026-12-27',id='synthetic-habit',a={habitId:id,day:'2026-12-26',frequency:'daily',xp:10,base:10,bonus:0,evaluation:{status:'ungraded'}};
 const baseline={progress:{xp:10,completed:1,weekly:0},awards:[a]};
@@ -70,4 +70,22 @@ test('day blockers are distinct and never switch modes',()=>{
  assert.throws(()=>selectScenario({...baseline,awards:[{...a,day,frequency:'weekly'}]},day,'challenge_replay'),/CHALLENGE_REPLAY_NOT_DAILY/);
  assert.throws(()=>selectScenario({...baseline,awards:[{...a,day:'2026-12-28'}]},day,'challenge_fresh'),/CHALLENGE_FUTURE_RECEIPT/);
  assert.throws(()=>selectScenario({...baseline,awards:[a,a]},day,'challenge_fresh'),/CHALLENGE_BASELINE_INVALID/);
+});
+
+test('fresh grading gate distinguishes genuine zero score, participation and invalid/inconsistent rubrics',()=>{
+ const base={mode:'quiz',award:{xp:10,base:10,bonus:0}};
+ const zero={...base,evaluation:{status:'graded',version:1,rubric:{relevance:0,clarity:0,application:0}}};
+ const complete={...base,award:{xp:20,base:10,bonus:10},evaluation:{status:'graded',version:1,rubric:{relevance:2,clarity:2,application:2}}};
+ const receipt=c=>({...c.award,evaluation:c.evaluation});
+ assert.equal(assessmentKey(zero),'graded:0:0:0');
+ requireGradedQuiz(zero,zero,zero,receipt(zero));
+ requireGradedQuiz(complete,complete,complete,receipt(complete));
+ assert.throws(()=>requireGradedQuiz({...base,evaluation:{status:'ungraded',version:1}},zero,zero,receipt(zero)),/CHALLENGE_EVALUATION_UNGRADED/);
+ assert.throws(()=>requireGradedQuiz(base,zero,zero,receipt(zero)),/CHALLENGE_EVALUATION_UNKNOWN/);
+ assert.throws(()=>requireGradedQuiz({...zero,mode:'reflection'},zero,zero,receipt(zero)),/CHALLENGE_QUIZ_MODE_REQUIRED/);
+ assert.throws(()=>requireGradedQuiz({...zero,award:complete.award},zero,zero,receipt(zero)),/CHALLENGE_EVALUATION_UNKNOWN/);
+ assert.throws(()=>requireGradedQuiz(complete,zero,complete,receipt(complete)),/CHALLENGE_EVALUATION_MISMATCH/);
+ assert.throws(()=>requireGradedQuiz(complete,complete,complete,receipt(zero)),/CHALLENGE_EVALUATION_MISMATCH/);
+ const packed=challengeReply(200,{'cache-control':'no-store'},{challenge:{habitId:id,title:HABIT,day,period:day,frequency:'daily',question:'synthetic',...zero},evaluation:zero.evaluation},scenario);
+ assert.equal(assessmentKey(packed),'graded:0:0:0');
 });
