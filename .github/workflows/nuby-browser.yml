@@ -73,7 +73,7 @@ jobs:
           node --check scripts/qa/nuby-journey.cjs
           node --check scripts/qa/nuby-ci-reporter.cjs
           node --check scripts/qa/nuby-ci-challenge-journey.cjs
-          node --test scripts/qa/nuby-live.test.cjs scripts/qa/nuby-ci-guard.test.cjs scripts/qa/nuby-ci-challenge-guard.test.cjs
+          node --test scripts/qa/nuby-live.test.cjs scripts/qa/nuby-ci-guard.test.cjs scripts/qa/nuby-ci-challenge-guard.test.cjs scripts/qa/nuby-ci-memory-rules.test.cjs
       - name: Install locked app dependencies (no lifecycle scripts)
         run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
       - name: Install pinned Playwright in a separate tooling directory

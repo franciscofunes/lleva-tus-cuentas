@@ -11,9 +11,13 @@ function requireCiGate(env){
  check(env.GITHUB_ACTIONS==='true'&&env.GITHUB_EVENT_NAME==='workflow_dispatch'&&env.GITHUB_REPOSITORY==='franciscofunes/lleva-tus-cuentas'&&env.GITHUB_REF==='refs/heads/main','Only manual LTC main workflow may run remote QA.');
  check(env.NUBY_QA_CONFIRM_ISOLATED==='true'&&env.NUBY_QA_RELEASE_VERIFIED==='true','Explicit synthetic account and release attestations required.');
  check(sha.test(env.NUBY_QA_LTC_SHA||'')&&env.NUBY_QA_LTC_SHA===env.GITHUB_SHA&&sha.test(env.NUBY_QA_LITA_SHA||''),'Exact LTC checkout and verified Lita SHA required.');
- check(['preflight','live','challenge_replay','challenge_fresh'].includes(env.NUBY_QA_MODE),'Choose a supported QA mode.');
+ check(['preflight','live','challenge_replay','challenge_fresh','memory_rules'].includes(env.NUBY_QA_MODE),'Choose a supported QA mode.');
  check(env.NUBY_QA_MODE!=='challenge_fresh'||env.NUBY_QA_CONFIRM_CHALLENGE_WRITE==='true','Explicit synthetic challenge write consent required.');
  check(typeof env.NUBY_QA_EMAIL==='string'&&env.NUBY_QA_EMAIL.trim().length>3&&typeof env.NUBY_QA_PASSWORD==='string'&&env.NUBY_QA_PASSWORD.length>0,'Missing dedicated QA secrets.');
+ if(env.NUBY_QA_MODE==='memory_rules'){
+  check(env.NUBY_QA_CONFIRM_MEMORY_WRITE==='true','Explicit synthetic notebook write consent required.');
+  check(typeof env.NUBY_QA_SECOND_EMAIL==='string'&&env.NUBY_QA_SECOND_EMAIL.trim().length>3&&!emailMatch(env.NUBY_QA_EMAIL,env.NUBY_QA_SECOND_EMAIL)&&typeof env.NUBY_QA_SECOND_PASSWORD==='string'&&env.NUBY_QA_SECOND_PASSWORD.length>0,'Distinct dedicated second QA account required.');
+ }
 }
 function isLoginUrl(value){
  try{const u=new URL(value);return u.origin===LOGIN_HOST&&u.pathname===LOGIN_PATH&&u.searchParams.has('key')&&!u.hash&&!u.username&&!u.password;}
