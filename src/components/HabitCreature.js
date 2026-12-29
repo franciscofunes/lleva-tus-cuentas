@@ -390,7 +390,7 @@ export default function HabitCreature({progress,uid}){
     className={'ltc-nuby-handle relative select-none '+(floating?'pointer-events-auto cursor-grab touch-none active:cursor-grabbing':'col-span-2 cursor-pointer touch-none')}
     style={{touchAction:'none',WebkitTouchCallout:'none',WebkitUserSelect:'none',userSelect:'none',WebkitTapHighlightColor:'transparent'}}
     title={floating?'Arrastrá a Nuby o tocá dos veces para reflexionar':'Doble toque para reflexionar; mantené presionado 2 segundos para liberar a Nuby'}>
-    <CreatureVisual form={form} paused={comicOpen} floating={floating} mood={dragging?'curious':reactionMood}/>
+    <CreatureVisual form={form} paused={comicOpen} floating={floating} mood={holding?'listening':dragging||autoMoving?'curious':reactionMood}/>
     {holding&&<div role="status" className="pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-violet-700 px-1 py-1 text-center text-xs text-white">Liberando…</div>}
    </div>
    <button ref={action} type="button" className={floating?iconControl+' right-0 top-0 '+(dragging?'opacity-100':'opacity-80 hover:opacity-100'):dockControl+' border-slate-300 bg-white hover:bg-violet-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700'} onClick={toggle} onKeyDown={moveWithKeys}
