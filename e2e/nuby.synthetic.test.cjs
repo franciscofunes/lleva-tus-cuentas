@@ -218,6 +218,13 @@ test('real WebGL renderer identity, pause/resume, disposal and reduced motion',{
   }
  });
  await waitFor(async()=>await dock.evaluate(el=>window.qaDraws(el))>0);
+ const portrait=page.locator('.ltc-nuby-handle [data-nuby-portrait]');
+ const bounds=await portrait.boundingBox();
+ await page.mouse.move(bounds.x+8,bounds.y+15);
+ await page.waitForTimeout(250);
+ await page.mouse.move(bounds.x+bounds.width-8,bounds.y+15);
+ assert.equal(await dock.evaluate(el=>el===window.qaDockCanvas),true);
+ await page.mouse.move(0,0);
  await page.getByRole('button',{name:'Reflexionar'}).click();const scene=dialog.locator('canvas');await visible(scene);
  await waitFor(async()=>await scene.evaluate(el=>window.qaDraws(el))>0);
  await scene.evaluate(el=>{window.qaComicCanvas=el;});
@@ -235,7 +242,7 @@ test('real WebGL renderer identity, pause/resume, disposal and reduced motion',{
  assert.equal(await dock.evaluate(el=>el===window.qaDockCanvas),true);
  await waitFor(async()=>await dock.evaluate(el=>window.qaDraws(el))>paused);
  await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(250);
- const still=await dock.evaluate(el=>window.qaDraws(el));await page.waitForTimeout(350);
+ const still=await dock.evaluate(el=>window.qaDraws(el));await portrait.hover();await page.mouse.move(0,0);await page.waitForTimeout(350);
  assert.equal(await dock.evaluate(el=>window.qaDraws(el)),still);
  await page.getByRole('button',{name:'Reflexionar'}).click();await visible(dialog);await visible(dialog.locator('canvas'));
  assert.equal(await dialog.locator('[class*="animate-nuby-drift"]').evaluate(el=>getComputedStyle(el).animationName),'none');

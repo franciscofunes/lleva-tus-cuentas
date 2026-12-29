@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
+import {nubyPortraitAttention} from '../utils/habitCreatureMotion';
 import {createHabitCreaturePerformance} from '../utils/habitCreaturePerformance';
 import NubyComic from './NubyComic';
 import {FiX,FiMessageCircle,FiPlus,FiCompass,FiPause,FiMove} from 'react-icons/fi';
@@ -25,6 +26,11 @@ function FallbackCreature({stage}){
 
 export function CreatureVisual({form,paused,floating,mood}){
  const host=useRef(null),[ready,setReady]=useState(false);
+ const attention=useRef(null),attentionEnabled=useRef(false);
+ const clearAttention=()=>{attention.current=null;};
+ const observeAttention=e=>{
+  attention.current=attentionEnabled.current?nubyPortraitAttention(e,e.currentTarget.getBoundingClientRect()):null;
+ };
  const {stage,scale,color}=form;
  const [loadingScene,setLoadingScene]=useState(false);
  const pause=useRef(paused),expression=useRef(mood),currentForm=useRef({stage,scale,color}),resync=useRef(null);
@@ -36,15 +42,15 @@ export function CreatureVisual({form,paused,floating,mood}){
   const media=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const budget=createHabitCreaturePerformance({coarse:window.matchMedia?.('(pointer: coarse)')?.matches===true});
   const active=()=>live&&visible&&!pause.current&&!document.hidden;
-  const stop=()=>{if(frame)window.cancelAnimationFrame(frame);frame=0;budget.resetTiming();};
+  const stop=()=>{attentionEnabled.current=false;attention.current=null;instance?.resetAttention?.();if(frame)window.cancelAnimationFrame(frame);frame=0;budget.resetTiming();};
   const remove=()=>{stop();instance?.dispose();instance=null;};
   const draw=(time,animated)=>{
    instance.setQuality?.(budget.quality());
-   instance.render(time,animated,expression.current);
+   instance.render(time,animated,expression.current,animated?attention.current:null);
   };
   const tick=time=>{
    frame=0;
-   if(!instance||!active()||media?.matches){budget.resetTiming();return;}
+   if(!instance||!active()||media?.matches){stop();return;}
    let cost;
    if(budget.due(time)){
     const before=performance.now();draw(time,true);cost=performance.now()-before;
@@ -60,7 +66,7 @@ export function CreatureVisual({form,paused,floating,mood}){
    if(!active()){stop();return;}
    // Static mode draws once, and paused/hidden/offscreen never request a frame.
    if(!animate){stop();draw(0,false);}
-   else if(!frame&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);
+   else{attentionEnabled.current=true;if(!frame&&typeof window.requestAnimationFrame==='function')frame=window.requestAnimationFrame(tick);}
   };
   const load=async()=>{
    if(!active()||loading||instance||failed)return;
@@ -83,7 +89,7 @@ export function CreatureVisual({form,paused,floating,mood}){
   return()=>{live=false;resync.current=null;observer?.disconnect();document.removeEventListener('visibilitychange',sync);media?.removeEventListener?.('change',sync);remove();};
  },[]);
  return <div className="flex shrink-0 flex-col items-center">
-  <div className={'relative h-[125px] w-[112px] overflow-hidden rounded-2xl '+(floating?'bg-transparent':'bg-violet-100 dark:bg-slate-800')} aria-hidden="true">
+  <div data-nuby-portrait onPointerMove={observeAttention} onPointerLeave={clearAttention} onPointerDown={clearAttention} onPointerCancel={clearAttention} className={'relative h-[125px] w-[112px] overflow-hidden rounded-2xl '+(floating?'bg-transparent':'bg-violet-100 dark:bg-slate-800')} aria-hidden="true">
    <div className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready?'opacity-0':'opacity-100')}><div className={'h-full w-full '+(loadingScene?'motion-safe:animate-pulse':'')}><FallbackCreature stage={stage}/></div></div>
    <div ref={host} className={'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none '+(ready?'opacity-100':'opacity-0')}/>
    {loadingScene&&!ready&&<div className="absolute inset-2 rounded-full border-2 border-dashed border-violet-400/70 motion-safe:animate-spin"/>}

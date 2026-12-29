@@ -1,7 +1,7 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import {render,screen,act,fireEvent} from '@testing-library/react';
-import HabitCreature,{clampNubyPosition} from './HabitCreature';
+import HabitCreature,{clampNubyPosition,CreatureVisual} from './HabitCreature';
 import {createHabitCreatureEvolutionVisual,NUBY_MAX_PARTICLES} from '../utils/habitCreatureEvolutionVisual';
 import {chooseNubyVisit,nubyContextReaction,createNubyReactionCycle,nubyConfirmedIncrease} from '../utils/habitCreatureContext';
 import {habitCreatureForm} from '../utils/habitCreatureForm';
@@ -464,3 +464,68 @@ test('local graphics budget paces frames, degrades under sustained pressure and 
   expect(messages.every(x=>x.mood==='thoughtful')).toBe(true);
  }
  });
+
+test('portrait hover is local, consumes only the existing budgeted frame, and clears on pause',async()=>{
+ const original=window.WebGL2RenderingContext;
+ const hidden=jest.spyOn(document,'hidden','get').mockReturnValue(false);
+ const raf=jest.spyOn(window,'requestAnimationFrame').mockReturnValue(42);
+ const cancel=jest.spyOn(window,'cancelAnimationFrame').mockImplementation(()=>{});
+ const scene={render:jest.fn(),dispose:jest.fn(),resetAttention:jest.fn()};
+ createHabitCreatureScene.mockImplementation(()=>scene);
+ try{
+  Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:function(){}});
+  const progress=Object.freeze({xp:343,completed:34}),form=habitCreatureForm(progress);
+  const view=render(<CreatureVisual form={form} floating={false} paused={false} mood="calm"/>);
+  await act(async()=>{});
+  const portrait=view.container.querySelector('[data-nuby-portrait]');
+  jest.spyOn(portrait,'getBoundingClientRect').mockReturnValue({left:10,top:20,width:100,height:100});
+  const frame=(t)=>act(()=>raf.mock.calls[raf.mock.calls.length-1][0](t));
+  const scheduled=raf.mock.calls.length;
+  pointer(portrait,'pointermove',100,30);
+  expect(raf).toHaveBeenCalledTimes(scheduled);
+  frame(100);
+  expect(scene.render).toHaveBeenLastCalledWith(100,true,'calm',{x:.8,y:.8});
+  pointer(document.body,'pointermove',15,25);
+  frame(200);
+  expect(scene.render).toHaveBeenLastCalledWith(200,true,'calm',{x:.8,y:.8});
+  pointer(portrait,'pointercancel',100,30);
+  frame(300);
+  expect(scene.render).toHaveBeenLastCalledWith(300,true,'calm',null);
+  pointer(portrait,'pointermove',100,30,1,'touch');
+  frame(400);
+  expect(scene.render).toHaveBeenLastCalledWith(400,true,'calm',null);
+  pointer(portrait,'pointermove',100,30);
+  view.rerender(<CreatureVisual form={form} floating={false} paused mood="calm"/>);
+  expect(scene.resetAttention).toHaveBeenCalled();
+  view.rerender(<CreatureVisual form={form} floating={false} paused={false} mood="calm"/>);
+  frame(500);
+  expect(scene.render).toHaveBeenLastCalledWith(500,true,'calm',null);
+  expect(createHabitCreatureScene).toHaveBeenCalledTimes(1);
+  expect(progress).toEqual({xp:343,completed:34});
+  view.unmount();
+  expect(scene.dispose).toHaveBeenCalledTimes(1);
+ }finally{Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:original});hidden.mockRestore();raf.mockRestore();cancel.mockRestore();}
+});
+
+test('reduced motion ignores portrait hover without extra redraw or animation scheduling',async()=>{
+ const original=window.WebGL2RenderingContext,originalMedia=window.matchMedia;
+ const hidden=jest.spyOn(document,'hidden','get').mockReturnValue(false);
+ const raf=jest.spyOn(window,'requestAnimationFrame').mockReturnValue(42);
+ const scene={render:jest.fn(),dispose:jest.fn(),resetAttention:jest.fn()};
+ createHabitCreatureScene.mockImplementation(()=>scene);
+ try{
+  Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:function(){}});
+  window.matchMedia=jest.fn(query=>({matches:query.includes('reduced-motion'),addEventListener:jest.fn(),removeEventListener:jest.fn()}));
+  const view=render(<CreatureVisual form={habitCreatureForm({xp:343})} floating paused={false} mood="warm"/>);
+  await act(async()=>{});
+  const portrait=view.container.querySelector('[data-nuby-portrait]');
+  jest.spyOn(portrait,'getBoundingClientRect').mockReturnValue({left:10,top:20,width:100,height:100});
+  expect(scene.render).toHaveBeenLastCalledWith(0,false,'warm',null);
+  const draws=scene.render.mock.calls.length;
+  pointer(portrait,'pointermove',100,30);
+  pointer(portrait,'pointercancel',100,30);
+  expect(scene.render).toHaveBeenCalledTimes(draws);
+  expect(raf).not.toHaveBeenCalled();
+  view.unmount();
+ }finally{Object.defineProperty(window,'WebGL2RenderingContext',{configurable:true,value:original});window.matchMedia=originalMedia;hidden.mockRestore();raf.mockRestore();}
+});
