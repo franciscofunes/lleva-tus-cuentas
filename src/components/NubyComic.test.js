@@ -179,3 +179,56 @@ test('motion interpolates moods, blinks, and settles in a static reduced-motion 
  expect(still).toMatchObject({stretch:1,arm:0,leaf:0,wing:0});
  expect(motion(0,false,'__proto__')).toEqual(calm);
 });
+
+test('local attention follows composition, pending, cancellation and validated replies without changing requests or XP',async()=>{
+ let finish;
+ global.fetch.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+ render(<NubyComic {...props}/>);
+ const expression=()=>screen.getByTestId('creature').getAttribute('data-mood');
+ expect(expression()).toBe('calm');
+ enter();
+ fireEvent.change(screen.getByLabelText('Tu mensaje'),{target:{value:'Una reflexión'}});
+ expect(expression()).toBe('listening');
+ expect(global.fetch).not.toHaveBeenCalled();
+ click('Enviar');
+ expect(expression()).toBe('processing');
+ await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+ expect(payload(0)).toEqual({consent:true,shareProgress:false,topic:'achievements',messages:[{role:'user',content:'Una reflexión'}]});
+ click('Cancelar respuesta');
+ expect(expression()).toBe('listening');
+ await act(async()=>finish(response({...reply,mood:'warm'})));
+ expect(expression()).toBe('listening');
+ global.fetch.mockResolvedValueOnce(response({...reply,mood:'warm'}));
+ click('Enviar');
+ await screen.findByText(reply.bubbles[0]);
+ expect(expression()).toBe('warm');
+ click('Volver sin IA');
+ expect(expression()).toBe('calm');
+ expect(progress).toEqual({xp:343,completed:34});
+ expect(()=>validateNubyReply({...reply,mood:'processing'},false)).toThrow();
+});
+
+test('body language differentiates attention, processing and warmth with bounded motion and a static aura',()=>{
+ const motion=createHabitCreatureMotion();
+ const listen=motion(0,false,'listening'),think=motion(0,false,'processing'),warm=motion(0,false,'warm');
+ expect(listen.eye).toBeGreaterThan(think.eye);
+ expect(listen.gaze).toBeGreaterThan(think.gaze);
+ expect(warm.mouth).toBeGreaterThan(think.mouth);
+ expect(warm.aura).toBeGreaterThan(think.aura);
+ expect(listen.auraWave).toBe(0);
+ expect(motion(50000,false,'listening')).toEqual(listen);
+ let prev=motion(50010,true,'processing');
+ expect(prev.gaze).toBeCloseTo(listen.gaze);
+ for(let t=50050;t<54000;t+=40){
+  const pose=motion(t,true,'processing');
+  expect(Object.values(pose).every(Number.isFinite)).toBe(true);
+  expect(Math.abs(pose.gaze)).toBeLessThanOrEqual(.019);
+  expect(Math.abs(pose.gazeY)).toBeLessThanOrEqual(.019);
+  expect(pose.auraWave).toBeGreaterThanOrEqual(0);
+  expect(pose.auraWave).toBeLessThanOrEqual(1);
+  expect(Math.abs(pose.nod-prev.nod)).toBeLessThan(.1);
+  prev=pose;
+ }
+ expect(prev.gaze).toBeCloseTo(think.gaze,3);
+ expect(motion(900000,false,'processing')).toEqual(think);
+});
