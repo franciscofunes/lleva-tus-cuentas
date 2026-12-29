@@ -147,12 +147,14 @@ test('AI consent, bounded continuity, resized viewport, privacy, opt-out and no 
  // Resize approximates keyboard-reduced viewport; not a real Android IME.
  await page.setViewportSize({width:390,height:470});
  const input=dialog.getByLabel('Tu mensaje');await input.fill('Reflexión sintética uno.');
+ assert.equal(await dialog.locator('[data-nuby-expression]').getAttribute('data-nuby-expression'),'listening');
  await input.scrollIntoViewIfNeeded();
  assert.equal(await input.evaluate(el=>el.getBoundingClientRect().bottom<=window.innerHeight+1),true);
  await dialog.getByRole('button',{name:'Enviar',exact:true}).click();
  await visible(dialog.getByText('Una pausa también es avanzar.'));
  assert.equal(state.calls.length,1);assert.equal(state.calls[0].body.shareProgress,false);
  assert.equal(await dialog.locator('[data-nuby-mood]').getAttribute('data-nuby-mood'),'curious');
+ assert.equal(await dialog.locator('[data-nuby-expression]').getAttribute('data-nuby-expression'),'curious');
  // Switch replies to unique text to avoid ambiguous locators.
  state.reply=async()=>({status:200,body:{...response(),bubbles:['Segunda viñeta sintética']}});
  await send(dialog,'Segundo turno');await visible(dialog.getByText('Segunda viñeta sintética'));
@@ -179,12 +181,14 @@ test('provider failure, retry, cancel, account switch and stale response isolati
  state.reply=()=>new Promise(resolve=>{release=resolve;});
  await dialog.getByRole('button',{name:'Reintentar'}).click();
  await waitFor(()=>state.calls.length===2&&!!release);
+ assert.equal(await dialog.locator('[data-nuby-expression]').getAttribute('data-nuby-expression'),'processing');
  assert.deepEqual(state.calls[0].body,state.calls[1].body);
  await dialog.getByRole('button',{name:'Cancelar respuesta'}).click();
  release({status:200,body:response()});
  await waitFor(()=>state.settled>=2);
  assert.equal(state.calls.length,2,'Cancel must not submit the form again');
  assert.equal(await dialog.getByLabel('Tu mensaje').inputValue(),'Borrador sintético');
+ assert.equal(await dialog.locator('[data-nuby-expression]').getAttribute('data-nuby-expression'),'listening');
  assert.equal(await dialog.getByText('Una pausa también es avanzar.').count(),0);
  release=null;await dialog.getByRole('button',{name:'Enviar',exact:true}).click();
  await waitFor(()=>state.calls.length===3&&!!release);
@@ -216,6 +220,15 @@ test('real WebGL renderer identity, pause/resume, disposal and reduced motion',{
  await waitFor(async()=>await dock.evaluate(el=>window.qaDraws(el))>0);
  await page.getByRole('button',{name:'Reflexionar'}).click();const scene=dialog.locator('canvas');await visible(scene);
  await waitFor(async()=>await scene.evaluate(el=>window.qaDraws(el))>0);
+ await scene.evaluate(el=>{window.qaComicCanvas=el;});
+ await dialog.getByRole('button',{name:'Conversar con IA'}).click();
+ await dialog.getByRole('button',{name:'Acepto conversar con IA'}).click();
+ await dialog.getByLabel('Tu mensaje').fill('Estoy reflexionando.');
+ assert.equal(await dialog.locator('[data-nuby-expression]').getAttribute('data-nuby-expression'),'listening');
+ assert.equal(await scene.evaluate(el=>el===window.qaComicCanvas),true);
+ assert.equal(state.calls.length,0);
+ await dialog.getByRole('button',{name:'Volver sin IA'}).click();
+ assert.equal(await dialog.locator('[data-nuby-expression]').getAttribute('data-nuby-expression'),'calm');
  const paused=await dock.evaluate(el=>window.qaDraws(el));
  await page.waitForTimeout(350);assert.equal(await dock.evaluate(el=>window.qaDraws(el)),paused);
  await dialog.getByRole('button',{name:'Salir'}).click();await absent(dialog);

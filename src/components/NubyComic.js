@@ -25,6 +25,9 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  const [topic,setTopic]=useState(0),[step,setStep]=useState(0),[optIn,setOptIn]=useState(false),[consent,setConsent]=useState(false),[share,setShare]=useState(false);
  const [draft,setDraft]=useState(''),[exchanges,setExchanges]=useState([]),[pending,setPending]=useState(false),[error,setError]=useState(''),[mood,setMood]=useState('calm'),[context,setContext]=useState(null);
  const p=evolutionProgress(progress);
+ // Local visual state only: do not inspect message meaning or add fields to requests.
+ const composing=consent&&Boolean(draft.trim());
+ const visualMood=pending?'processing':composing?'listening':mood;
  const cancel=useCallback(()=>{
   const request=active.current;active.current=null;
   if(request){clearTimeout(request.timer);request.controller.abort();}
@@ -102,12 +105,12 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
    </header>
    <div data-nuby-layout={consent?'chat':optIn?'consent':'guided'} className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
     <div className="ltc-nuby-hero flex shrink-0 items-center justify-center gap-3 sm:gap-8">
-     <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':mood}>
+     <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':mood} data-nuby-expression={visualMood}>
       <span aria-hidden="true" className="absolute left-0 top-4 h-3 w-3 bg-teal-200 motion-safe:animate-pulse"/>
       <span aria-hidden="true" className="absolute right-0 top-8 h-2 w-2 bg-amber-200 motion-safe:animate-pulse"/>
-      <div className="ltc-nuby-portrait"><div className="motion-safe:animate-nuby-drift">{renderCreature(pending?'thoughtful':mood)}</div></div>
+      <div className="ltc-nuby-portrait"><div className="motion-safe:animate-nuby-drift">{renderCreature(visualMood)}</div></div>
       <p className="relative text-center font-mono text-xs font-semibold text-violet-100">{form.name}</p>
-      {consent&&<p className="text-xs text-teal-200">{pending?'Pensando…':moods[mood]}</p>}
+      {consent&&<p className="text-xs text-teal-200">{pending?'Pensando…':composing?'Escuchando…':moods[mood]}</p>}
      </div>
      <div className="ltc-nuby-path flex min-w-0 flex-col gap-1">
       <p className="font-mono text-xs font-bold uppercase tracking-wider text-violet-200">Tu camino</p>
