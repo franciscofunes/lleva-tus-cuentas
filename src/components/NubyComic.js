@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import NubyMemory from './NubyMemory';
 import {evolutionProgress} from '../utils/habitEvolution';
 import {NUBY_TOPICS,nubyTurns,requestNubyReflection,watchNubyOwner} from '../services/nubyReflectionService';
 
@@ -22,6 +23,8 @@ function Bubble({children,own=false,delay=0}){
 export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  const dialog=useRef(null),close=useRef(null),composer=useRef(null),latest=useRef(null),active=useRef(null),closeFn=useRef(onClose);
  closeFn.current=onClose;
+ const [memoryOpen,setMemoryOpen]=useState(false),memoryButton=useRef(null),wasMemory=useRef(false);
+ useEffect(()=>{if(!memoryOpen&&wasMemory.current)memoryButton.current?.focus();wasMemory.current=memoryOpen;},[memoryOpen]);
  const [topic,setTopic]=useState(0),[step,setStep]=useState(0),[optIn,setOptIn]=useState(false),[consent,setConsent]=useState(false),[share,setShare]=useState(false);
  const [draft,setDraft]=useState(''),[exchanges,setExchanges]=useState([]),[pending,setPending]=useState(false),[error,setError]=useState(''),[mood,setMood]=useState('calm'),[context,setContext]=useState(null);
  const p=evolutionProgress(progress);
@@ -64,7 +67,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  },[cancel]);
  useEffect(()=>{
   if(!uid)return undefined;
-  return watchNubyOwner(uid,()=>{reset();setConsent(false);setOptIn(false);setShare(false);closeFn.current();});
+  return watchNubyOwner(uid,()=>{reset();setConsent(false);setOptIn(false);setShare(false);setMemoryOpen(false);closeFn.current();});
  },[uid,reset]);
  useEffect(()=>{
   if(consent&&exchanges.length)latest.current?.scrollIntoView?.({block:'nearest',behavior:'auto'});
@@ -94,16 +97,17 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
   }
  };
  return createPortal(<dialog ref={dialog} aria-label="Universo de Nuby"
-  onCancel={e=>{e.preventDefault();cancel();onClose();}}
+  onCancel={e=>{e.preventDefault();cancel();setMemoryOpen(false);onClose();}}
   className="ltc-nuby-universe fixed inset-x-0 m-0 items-center justify-center open:flex max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-white backdrop:bg-slate-950/70 backdrop:backdrop-blur-md"
   style={{paddingTop:'max(8px, env(safe-area-inset-top))',paddingBottom:'max(8px, env(safe-area-inset-bottom))',paddingLeft:'max(8px, env(safe-area-inset-left))',paddingRight:'max(8px, env(safe-area-inset-right))'}}>
   <div className="relative isolate mx-auto flex h-full max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-2xl sm:h-auto sm:rounded-3xl bg-[#17132d] text-white shadow-2xl">
    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"><div className="absolute inset-0 scale-110 opacity-60 blur-sm motion-safe:animate-pulse" style={{backgroundImage:'radial-gradient(circle at 25% 30%, #7653b5, transparent 35%), radial-gradient(circle at 80% 70%, #247e85, transparent 40%), repeating-linear-gradient(0deg, transparent 0 18px, #30264e 18px 36px), repeating-linear-gradient(90deg, transparent 0 18px, #49336a 18px 36px)'}}/><div className="absolute inset-0 opacity-50" style={{backgroundImage:'radial-gradient(circle, #e4d5ff 1px, transparent 2px)',backgroundSize:'39px 43px'}}/></div>
    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2">
     <div><h2 className="font-mono text-lg font-bold tracking-wide text-violet-100">NUBY</h2><p className="text-xs text-slate-200">El aura de Lita</p></div>
-    <button ref={close} type="button" onClick={()=>{cancel();onClose();}} className={secondary}>Salir</button>
+    <div className="flex flex-wrap gap-2">{uid&&!memoryOpen&&<button ref={memoryButton} type="button" className={secondary} onClick={()=>{leaveAi();setMemoryOpen(true);}}>Mis recuerdos</button>}<button ref={close} type="button" onClick={()=>{cancel();setMemoryOpen(false);onClose();}} className={secondary}>Salir</button></div>
    </header>
-   <div data-nuby-layout={consent?'chat':optIn?'consent':'guided'} className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
+   <div data-nuby-layout={memoryOpen?'memory':consent?'chat':optIn?'consent':'guided'} className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
+    {memoryOpen?<NubyMemory key={uid} uid={uid} onBack={()=>setMemoryOpen(false)}/>:<>
     <div className="ltc-nuby-hero flex shrink-0 items-center justify-center gap-3 sm:gap-8">
      <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':mood} data-nuby-expression={visualMood}>
       <span aria-hidden="true" className="absolute left-0 top-4 h-3 w-3 bg-teal-200 motion-safe:animate-pulse"/>
@@ -161,6 +165,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
      </form>
      <p className="text-xs text-slate-300">Nuby usa solo los turnos recientes. Al salir se descarta la charla. No reemplaza asesoramiento profesional.</p>
     </div>}
+    </>}
    </div>
   </div>
  </dialog>,document.body);

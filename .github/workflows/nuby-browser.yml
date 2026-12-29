@@ -4,6 +4,10 @@ on:
     paths:
       - 'src/components/HabitCreature*'
       - 'src/components/NubyComic*'
+      - 'src/components/NubyMemory*'
+      - 'src/services/nubyMemoryService*'
+      - 'src/utils/nubyMemoryLimits.js'
+      - 'firestore.rules.nubyMemory'
       - 'src/utils/habitCreature*'
       - 'src/utils/habitEvolution*'
       - 'src/services/nubyReflectionService.js'
@@ -26,6 +30,10 @@ on:
     paths:
       - 'src/components/HabitCreature*'
       - 'src/components/NubyComic*'
+      - 'src/components/NubyMemory*'
+      - 'src/services/nubyMemoryService*'
+      - 'src/utils/nubyMemoryLimits.js'
+      - 'firestore.rules.nubyMemory'
       - 'src/utils/habitCreature*'
       - 'src/utils/habitEvolution*'
       - 'src/services/nubyReflectionService.js'

@@ -1,0 +1,37 @@
+name: Nuby memory rules
+on:
+  pull_request:
+    paths:
+      - 'firestore.rules.nubyMemory'
+      - 'tests/nuby-memory-rules.cjs'
+      - '.github/workflows/nuby-memory-rules.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules.nubyMemory'
+      - 'tests/nuby-memory-rules.cjs'
+      - '.github/workflows/nuby-memory-rules.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install isolated pinned emulator tooling
+        run: npm install --prefix "$RUNNER_TEMP/nuby-rules" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund firebase-tools@13.35.1 @firebase/rules-unit-testing@3.0.4 firebase@10.14.1
+      - name: Compile and test snippet on local demo Firestore only
+        run: |
+          DIR="$RUNNER_TEMP/nuby-rules"
+          { printf "rules_version = '2'; service cloud.firestore { match /databases/{database}/documents {\n"; cat firestore.rules.nubyMemory; printf '\n}}\n'; } > "$DIR/firestore.rules"
+          printf '%s' '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8080},"ui":{"enabled":false}}}' > "$DIR/firebase.json"
+          NODE_PATH="$DIR/node_modules" "$DIR/node_modules/.bin/firebase" emulators:exec --only firestore --project demo-nuby-memory --config "$DIR/firebase.json" "node --test \"$GITHUB_WORKSPACE/tests/nuby-memory-rules.cjs\""

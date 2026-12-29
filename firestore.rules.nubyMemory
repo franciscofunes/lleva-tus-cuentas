@@ -1,0 +1,33 @@
+// Add inside match /databases/{database}/documents. Do not replace existing rules.
+// Owner-only singleton with strictly bounded slots and no XP or AI fields.
+match /users/{uid}/nubyMemory/notebook {
+  function owner() { return request.auth != null && request.auth.uid == uid; }
+  function validMemory(m) {
+    return m is map
+      && m.keys().hasAll(['topic','text','revision'])
+      && m.keys().hasOnly(['topic','text','revision'])
+      && m.topic in ['achievements','goals','learning']
+      && m.text is string && m.text.size() > 0 && m.text.size() <= 360
+      && m.revision is string && m.revision.matches('^[A-Za-z0-9]{20}$');
+  }
+  function validNotebook() {
+    let d = request.resource.data;
+    let r = d.records;
+    return d.keys().hasAll(['records']) && d.keys().hasOnly(['records'])
+      && r is map && r.size() > 0
+      && r.keys().hasOnly(['m0','m1','m2','m3','m4','m5','m6','m7','m8','m9'])
+      && (!('m0' in r) || validMemory(r.m0))
+      && (!('m1' in r) || validMemory(r.m1))
+      && (!('m2' in r) || validMemory(r.m2))
+      && (!('m3' in r) || validMemory(r.m3))
+      && (!('m4' in r) || validMemory(r.m4))
+      && (!('m5' in r) || validMemory(r.m5))
+      && (!('m6' in r) || validMemory(r.m6))
+      && (!('m7' in r) || validMemory(r.m7))
+      && (!('m8' in r) || validMemory(r.m8))
+      && (!('m9' in r) || validMemory(r.m9));
+  }
+  allow get, delete: if owner();
+  allow list: if false;
+  allow create, update: if owner() && validNotebook();
+}

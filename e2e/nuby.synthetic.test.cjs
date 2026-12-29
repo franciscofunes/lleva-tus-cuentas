@@ -423,3 +423,38 @@ test('adaptive WebGL budget lowers drawing resolution and particles without repl
  assert.equal(await page.locator('canvas').count(),0);
  assert.equal(state.calls.length,0);await assertPrivacy(page,state);
 });
+
+test('consented private memories CRUD, reopen, owner switch and no AI or XP writes',{timeout:45000},async t=>{
+ const {page,dialog,state}=await fixture(t,{webgl:false});
+ await page.getByRole('button',{name:'Reflexionar'}).click();
+ await dialog.getByRole('button',{name:'Mis recuerdos',exact:true}).click();
+ assert.equal(await dialog.getByLabel('Recuerdo',{exact:true}).count(),0);
+ await dialog.getByRole('button',{name:'Acepto abrir mis recuerdos'}).click();
+ await visible(dialog.getByText('Todavía no guardaste recuerdos.'));
+ await dialog.getByLabel('Recuerdo',{exact:true}).fill('Aprendizaje de prueba');
+ await dialog.getByRole('button',{name:'Guardar recuerdo'}).click();
+ await visible(dialog.locator('article').getByText('Aprendizaje de prueba',{exact:true}));
+ await dialog.getByRole('button',{name:'Editar recuerdo'}).click();
+ await dialog.getByLabel('Recuerdo',{exact:true}).fill('Meta de prueba');
+ await dialog.getByRole('button',{name:'Guardar recuerdo'}).click();
+ await visible(dialog.locator('article').getByText('Meta de prueba',{exact:true}));
+ await dialog.getByRole('button',{name:'Cerrar cuaderno'}).click();
+ assert.equal(await dialog.locator('article').getByText('Meta de prueba',{exact:true}).count(),0);
+ await dialog.getByRole('button',{name:'Acepto abrir mis recuerdos'}).click();
+ await visible(dialog.locator('article').getByText('Meta de prueba',{exact:true}));
+ await dialog.getByRole('button',{name:'Eliminar recuerdo',exact:true}).click();
+ await dialog.getByRole('button',{name:'Confirmar eliminación'}).click();
+ await visible(dialog.getByText('Todavía no guardaste recuerdos.'));
+ await dialog.getByLabel('Recuerdo',{exact:true}).fill('Solo cuenta A');
+ await dialog.getByRole('button',{name:'Guardar recuerdo'}).click();
+ await visible(dialog.locator('article').getByText('Solo cuenta A',{exact:true}));
+ await page.evaluate(()=>window.nubyFixture.switchOwner());
+ await absent(dialog);
+ await page.getByRole('button',{name:'Reflexionar'}).click();
+ await dialog.getByRole('button',{name:'Mis recuerdos',exact:true}).click();
+ await dialog.getByRole('button',{name:'Acepto abrir mis recuerdos'}).click();
+ await visible(dialog.getByText('Todavía no guardaste recuerdos.'));
+ assert.equal(await dialog.locator('article').getByText('Solo cuenta A',{exact:true}).count(),0);
+ assert.equal(state.calls.length,0);
+ await assertPrivacy(page,state);
+});
