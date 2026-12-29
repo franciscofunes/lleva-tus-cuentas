@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import NubyMemory from './NubyMemory';
+import NubyMemoryShare from './NubyMemoryShare';
 import {evolutionProgress} from '../utils/habitEvolution';
 import {NUBY_TOPICS,nubyTurns,requestNubyReflection,watchNubyOwner} from '../services/nubyReflectionService';
 
@@ -25,6 +26,9 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  closeFn.current=onClose;
  const [memoryOpen,setMemoryOpen]=useState(false),memoryButton=useRef(null),wasMemory=useRef(false);
  useEffect(()=>{if(!memoryOpen&&wasMemory.current)memoryButton.current?.focus();wasMemory.current=memoryOpen;},[memoryOpen]);
+ // Default disabled until N5.5a's deployed rules, privacy and QA gates pass.
+ const memoryEnabled=process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED==='true';
+ const [memoryPicker,setMemoryPicker]=useState(false),[memorySelection,setMemorySelection]=useState(null);
  const [topic,setTopic]=useState(0),[step,setStep]=useState(0),[optIn,setOptIn]=useState(false),[consent,setConsent]=useState(false),[share,setShare]=useState(false);
  const [draft,setDraft]=useState(''),[exchanges,setExchanges]=useState([]),[pending,setPending]=useState(false),[error,setError]=useState(''),[mood,setMood]=useState('calm'),[context,setContext]=useState(null);
  const p=evolutionProgress(progress);
@@ -36,7 +40,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
   if(request){clearTimeout(request.timer);request.controller.abort();}
  },[]);
  const reset=useCallback(()=>{
-  cancel();setPending(false);setDraft('');setExchanges([]);setError('');setMood('calm');setContext(null);
+  cancel();setPending(false);setDraft('');setExchanges([]);setError('');setMood('calm');setContext(null);setMemoryPicker(false);setMemorySelection(null);
  },[cancel]);
  const leaveAi=()=>{reset();setConsent(false);setOptIn(false);setShare(false);};
  useEffect(()=>{
@@ -72,13 +76,13 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  useEffect(()=>{
   if(consent&&exchanges.length)latest.current?.scrollIntoView?.({block:'nearest',behavior:'auto'});
  },[consent,exchanges]);
- useEffect(()=>{if(consent)composer.current?.focus();},[consent]);
+ useEffect(()=>{if(consent&&!memoryPicker)composer.current?.focus();},[consent,memoryPicker]);
  const selectTopic=i=>{if(i!==topic){reset();setTopic(i);setStep(0);}};
  const submit=async event=>{
   event.preventDefault();
-  if(!uid||!consent||active.current||!draft.trim())return;
+  if(!uid||!consent||active.current||memoryPicker||!draft.trim())return;
   let messages;
-  try{messages=nubyTurns(exchanges,draft,NUBY_TOPICS[topic],share);}catch{setError('Escribí un mensaje de hasta 1200 caracteres.');return;}
+  try{messages=nubyTurns(exchanges,draft,NUBY_TOPICS[topic],share,memorySelection);}catch{setError('Escribí un mensaje de hasta 1200 caracteres.');return;}
   const user=draft.trim(),controller=new AbortController();
   const request={controller,timer:null};active.current=request;
   setPending(true);setError('');
@@ -87,11 +91,14 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
    cancel();setPending(false);setError('Nuby tardó demasiado. Podés reintentar con tu mensaje.');
   },32000);
   try{
-   const reply=await requestNubyReflection(uid,{consent:true,shareProgress:share,topic:NUBY_TOPICS[topic],messages},controller.signal);
+   const reply=await requestNubyReflection(uid,{consent:true,shareProgress:share,topic:NUBY_TOPICS[topic],messages,...(memorySelection?{memorySelection}:{})},controller.signal);
    if(active.current!==request||controller.signal.aborted)return;
    setExchanges(previous=>[...previous.slice(-3),{user,bubbles:reply.bubbles}]);setDraft('');setMood(reply.mood);setContext(reply.contextStatus);
   }catch(e){
-   if(active.current===request&&!controller.signal.aborted)setError(e?.message||'Nuby no pudo responder ahora.');
+   if(active.current===request&&!controller.signal.aborted){
+    if(e?.code==='NUBY_MEMORY_UNAVAILABLE'){reset();setError('Los recuerdos ya no están disponibles o cambiaron. Volvé a elegirlos para iniciar una nueva charla.');}
+    else setError(e?.message||'Nuby no pudo responder ahora.');
+   }
   }finally{
    if(active.current===request){clearTimeout(request.timer);active.current=null;setPending(false);}
   }
@@ -137,7 +144,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
      {optIn&&<section className="space-y-3 rounded-2xl border border-violet-300/50 bg-slate-900 p-4 text-white" aria-label="Consentimiento de Nuby">
       <p className="text-sm">Si aceptás, tus mensajes y el tema elegido se envían al proveedor de IA de Lita. Evitá incluir información sensible. No guardamos esta charla en LTC ni en Lita; el proveedor puede procesarla o retenerla según sus políticas.</p>
       <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir mis XP y desafíos completados</label>
-      <p className="text-xs text-slate-300">Opcional: solo esos dos contadores, nunca tus finanzas, metas guardadas ni respuestas anteriores. Conversar no da XP.</p>
+      <p className="text-xs text-slate-300">Opcional: solo esos dos contadores, nunca tus finanzas ni respuestas de desafíos. Conversar no da XP.</p>
       <div className="flex flex-wrap gap-2"><button type="button" className={primary} onClick={()=>{setConsent(true);setOptIn(false);}}>Acepto conversar con IA</button><button type="button" className={secondary} onClick={leaveAi}>Seguir sin IA</button></div>
      </section>}
     </div>:<div className="mx-auto flex w-full min-w-0 max-w-xl flex-auto flex-col gap-3">
@@ -146,6 +153,10 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <button type="button" className={secondary} onClick={leaveAi}>Volver sin IA</button>
      </div>
      <label className="flex min-h-[44px] items-center gap-2 text-xs text-slate-100"><input type="checkbox" checked={share} onChange={e=>{reset();setShare(e.target.checked);}} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir progreso (cambiarlo reinicia esta charla)</label>
+     {memoryEnabled&&<div className="space-y-2 rounded-xl border border-violet-300/40 bg-slate-900 p-3">
+      {memorySelection?<><p role="status" className="text-xs text-teal-200">{memorySelection.records.length} recuerdo(s) autorizado(s) para esta charla. Se verifican al enviar.</p><button type="button" className={secondary} onClick={reset}>Dejar de compartir recuerdos</button></>:!memoryPicker&&<><p className="text-xs text-slate-200">Sin recuerdos compartidos. Si elegís recuerdos, se reinicia la charla.</p><button type="button" className={secondary} onClick={()=>{reset();setMemoryPicker(true);}}>Elegir recuerdos para la IA</button></>}
+      {memoryPicker&&<NubyMemoryShare key={uid} uid={uid} primary={primary} secondary={secondary} onCancel={()=>setMemoryPicker(false)} onApply={records=>{setMemorySelection({consent:true,records});setMemoryPicker(false);}}/>}
+     </div>}
      {context==='unavailable'&&<p role="status" className="text-xs text-amber-200">No se pudo verificar tu progreso. Nuby respondió sin esos datos.</p>}
      {context==='verified'&&<p className="text-xs text-teal-200">Progreso verificado compartido.</p>}
      <div className="flex flex-col gap-3" aria-live="polite" aria-label="Viñetas de la conversación">
@@ -157,13 +168,13 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       {pending&&<><Bubble own>{draft.trim()}</Bubble><Bubble><span className="motion-safe:animate-pulse">Nuby está pensando…</span></Bubble></>}
       <div ref={latest}/>
      </div>
-     {error&&<p role="alert" className="text-sm text-amber-200">{error} Tu mensaje sigue acá.</p>}
+     {error&&<p role="alert" className="text-sm text-amber-200">{error}{draft.trim()?' Tu mensaje sigue acá.':''}</p>}
      <form onSubmit={submit} className="mt-auto flex shrink-0 flex-col gap-2">
       <label htmlFor="nuby-message" className="text-sm font-semibold text-violet-100">Tu mensaje</label>
-      <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full min-w-0 resize-none rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button key="cancel" type="button" className={secondary} onClick={e=>{e.preventDefault();cancel();setPending(false);}}>Cancelar respuesta</button>:<button key="send" type="submit" disabled={!draft.trim()} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
+      <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending||memoryPicker} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full min-w-0 resize-none rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button key="cancel" type="button" className={secondary} onClick={e=>{e.preventDefault();cancel();setPending(false);}}>Cancelar respuesta</button>:<button key="send" type="submit" disabled={!draft.trim()||memoryPicker} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
      </form>
-     <p className="text-xs text-slate-300">Nuby usa solo los turnos recientes. Al salir se descarta la charla. No reemplaza asesoramiento profesional.</p>
+     <p className="text-xs text-slate-300">Nuby usa los turnos recientes y solo los recuerdos que autorizaste. Al salir se descarta la charla. No reemplaza asesoramiento profesional.</p>
     </div>}
     </>}
    </div>

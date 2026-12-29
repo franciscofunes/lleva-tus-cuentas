@@ -12,3 +12,6 @@ Backend N4.1 merged and production-ready at exact SHA before LTC integration. Ru
 
 ## N5.5a — separate private notebook
 See [Nuby memory](nuby-memory.md). The optional notebook is distinct from the volatile AI conversation. Opening it clears the chat; the model request schema, provider access and XP contract are unchanged. No notebook text or automatic suggestions enter the AI context. Explicit memory sharing, if ever implemented, requires a separately reviewed consent contract.
+
+## N5.5b — selected contextual notes (disabled by default)
+See [Nuby memory rollout and consent](nuby-memory.md#n55b--contextual-sharing-prepared-disabled-by-default). Explicit review and selection are separate from AI and progress consent. Only selected slot/revision refs travel from LTC; server resolves the owner-token-masked notes. Selection changes, denial, revocation and account switches discard previous conversation, so echoes are not reused after revocation. No existing progress/XP behavior changes.
