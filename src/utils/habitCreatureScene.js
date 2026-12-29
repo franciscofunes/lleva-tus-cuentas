@@ -26,7 +26,7 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   const obj=new THREE.Mesh(geometry,mat);obj.position.set(x,y,z);obj.scale.set(sx,sy,sz);obj.rotation.z=rz;creature.add(obj);return obj;
  };
  const oval=(...args)=>mesh(sphere,...args);
- const eyes=[],arms=[],leaves=[],wings=[];
+ const eyes=[],arms=[],leaves=[],wings=[],ears=[],cheeks=[];
  const motion=createHabitCreatureMotion(),evolution=createHabitCreatureEvolutionVisual(form);
  const accessories=[];
  let halo,haloMat,particles,particleMat,particleGeo,stalk,mouth;
@@ -60,7 +60,7 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   for(const side of [-1,1]){
    arms.push({mesh:oval(skin,side*0.78,0.78,0.06,0.23,0.40,0.28,side*0.33),side});
    eyes.push({x:side*0.30,eye:oval(face,side*0.30,1.18,0.61,0.115,0.145,0.07),glint:oval(shine,side*0.30-0.028,1.235,0.668,0.035,0.045,0.027)});
-   oval(blush,side*0.49,0.99,0.53,0.11,0.055,0.037);
+   cheeks.push(oval(blush,side*0.49,0.99,0.53,0.11,0.055,0.037));
   }
   mouth=oval(face,0,0.99,0.673,0.070,0.036,0.035);
   const stalkHeight=form.stage===0?0.15:0.23;
@@ -68,10 +68,11 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   leaves.push(oval(mint,-0.14,1.92,0.01,0.20,0.10,0.075,0.55));
   leaves.push(oval(mint,0.14,1.96,0.01,0.20,0.11,0.075,-0.55));
   {
-   unlock(1,oval(skin,-0.59,1.52,-0.07,0.24,0.35,0.23,0.36));
-   unlock(1,oval(skin,0.59,1.52,-0.07,0.24,0.35,0.23,-0.36));
-   unlock(1,oval(belly,-0.60,1.53,0.08,0.10,0.20,0.09,0.36));
-   unlock(1,oval(belly,0.60,1.53,0.08,0.10,0.20,0.09,-0.36));
+   for(const side of [-1,1]){
+    const angle=-side*.36;
+    ears.push({side,angle,outer:unlock(1,oval(skin,side*.59,1.52,-.07,.24,.35,.23,angle)),
+     inner:unlock(1,oval(belly,side*.60,1.53,.08,.10,.20,.09,angle))});
+   }
   }
   for(const side of [-1,1]){
    wings.push({mesh:unlock(2,oval(mint,side*0.78,0.91,-0.41,0.28,0.61,0.18,-side*0.62)),side,angle:-side*0.62});
@@ -100,9 +101,9 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   if(ratio!==pixelRatio){pixelRatio=ratio;renderer.setPixelRatio(ratio);}
   if(canvas.dataset.nubyQuality!==quality.name)canvas.dataset.nubyQuality=quality.name;
  };
- const render=(time=0,animated=false,mood)=>{
+ const render=(time=0,animated=false,mood,attention)=>{
   if(disposed)return;
-  const visual=evolution.frame(time,animated),pose=motion(time,animated,mood);
+  const visual=evolution.frame(time,animated),pose=motion(time,animated,mood,attention);
   const {profile,pulse,stage,evolving,progress,previous,scale}=visual;
   skin.color.setHex(visual.color);
   stalk.scale.y=stage===0?0.15:0.23;
@@ -145,8 +146,10 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
    glint.visible=pose.eye>0.35;
   }
   for(const {mesh,side} of arms)mesh.rotation.z=side*(0.33+pose.arm);
-  leaves[0].rotation.z=0.55+pose.leaf;
-  leaves[1].rotation.z=-0.55-pose.leaf;
+  for(const {side,angle,outer,inner} of ears)outer.rotation.z=inner.rotation.z=angle+side*pose.ear+pose.earBias;
+  for(const blush of cheeks)blush.scale.x=.11*pose.cheek;
+  leaves[0].rotation.z=0.55+pose.leaf+pose.leafAccent;
+  leaves[1].rotation.z=-0.55-pose.leaf+pose.leafAccent;
   for(const {mesh,side,angle} of wings)mesh.rotation.z=angle+side*pose.wing*profile.energy;
   renderer.render(scene,camera);
  };
@@ -156,6 +159,6 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
   scene.clear();renderer.dispose();renderer.forceContextLoss();canvas.remove();
  };
- return {render,dispose,setForm:evolution.setForm,setQuality};
+ return {render,dispose,setForm:evolution.setForm,setQuality,resetAttention:motion.resetAttention};
 }
 
