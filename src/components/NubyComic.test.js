@@ -1,4 +1,4 @@
-import {createHabitCreatureMotion} from "../utils/habitCreatureMotion";
+import {createHabitCreatureMotion,nubyPortraitAttention} from "../utils/habitCreatureMotion";
 import React from 'react';
 import '@testing-library/jest-dom';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
@@ -231,4 +231,43 @@ test('body language differentiates attention, processing and warmth with bounded
  }
  expect(prev.gaze).toBeCloseTo(think.gaze,3);
  expect(motion(900000,false,'processing')).toEqual(think);
+});
+
+test('portrait attention normalizes only primary unpressed mouse or pen inside the local bounds',()=>{
+ const rect={left:10,top:20,width:100,height:80};
+ const event={isPrimary:true,buttons:0,pointerType:'mouse',clientX:110,clientY:20};
+ expect(nubyPortraitAttention(event,rect)).toEqual({x:1,y:1});
+ expect(nubyPortraitAttention({...event,pointerType:'pen',clientX:10,clientY:100},rect)).toEqual({x:-1,y:-1});
+ for(const invalid of [{isPrimary:false},{buttons:1},{pointerType:'touch'},{clientX:111},{clientY:NaN}])
+  expect(nubyPortraitAttention({...event,...invalid},rect)).toBeNull();
+ expect(nubyPortraitAttention(event,{...rect,width:0})).toBeNull();
+});
+test('directional gaze, microexpressions and emotional transitions stay bounded and settle',()=>{
+ const motion=createHabitCreatureMotion();
+ const neutral=motion(0,false,'calm');
+ let pose;
+ for(let t=100;t<1600;t+=40)pose=motion(t,true,'calm',{x:1,y:1});
+ expect(pose.gaze).toBeGreaterThan(.03);
+ expect(pose.gazeY).toBeGreaterThan(.02);
+ expect(pose.earBias).toBeGreaterThan(.04);
+ for(let t=1600;t<3200;t+=40)pose=motion(t,true,'calm',{x:-1,y:-1});
+ expect(pose.gaze).toBeLessThan(-.03);
+ expect(pose.gazeY).toBeLessThan(-.02);
+ const before=pose;
+ pose=motion(3240,true,'warm',{x:Infinity,y:NaN});
+ expect(Math.abs(pose.gaze-before.gaze)).toBeLessThan(.025);
+ for(let t=3280;t<9000;t+=40){
+  pose=motion(t,true,'warm');
+  expect(Object.values(pose).every(Number.isFinite)).toBe(true);
+  expect(Math.abs(pose.gaze)).toBeLessThanOrEqual(.065);
+  expect(Math.abs(pose.ear)).toBeLessThan(.07);
+  expect(pose.cheek).toBeGreaterThanOrEqual(1);
+  expect(pose.cheek).toBeLessThanOrEqual(1.13);
+ }
+ expect(pose.gaze).toBeCloseTo(0,3);
+ expect(motion(9001,false,'calm',{x:1,y:1})).toEqual(neutral);
+ motion(9002,true,'calm',{x:1,y:1});
+ motion(9400,true,'calm',{x:1,y:1});
+ motion.resetAttention();
+ expect(motion(999999,true,'calm').gaze).toBeCloseTo(0,3);
 });
