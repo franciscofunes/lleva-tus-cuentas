@@ -29,7 +29,7 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
  const eyes=[],arms=[],leaves=[],wings=[];
  const motion=createHabitCreatureMotion(),evolution=createHabitCreatureEvolutionVisual(form);
  const accessories=[];
- let halo,haloMat,particles,particleMat,particleGeo,stalk;
+ let halo,haloMat,particles,particleMat,particleGeo,stalk,mouth;
  const positions=new Float32Array(NUBY_MAX_PARTICLES*3);
  const unlock=(stage,object)=>{accessories.push({stage,object,scale:object.scale.clone()});return object;};
  try{
@@ -59,10 +59,10 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   oval(skin,0.40,0.13,0.20,0.31,0.20,0.40,0.13);
   for(const side of [-1,1]){
    arms.push({mesh:oval(skin,side*0.78,0.78,0.06,0.23,0.40,0.28,side*0.33),side});
-   eyes.push({eye:oval(face,side*0.30,1.18,0.61,0.115,0.145,0.07),glint:oval(shine,side*0.30-0.028,1.235,0.668,0.035,0.045,0.027)});
+   eyes.push({x:side*0.30,eye:oval(face,side*0.30,1.18,0.61,0.115,0.145,0.07),glint:oval(shine,side*0.30-0.028,1.235,0.668,0.035,0.045,0.027)});
    oval(blush,side*0.49,0.99,0.53,0.11,0.055,0.037);
   }
-  oval(face,0,0.99,0.673,0.070,0.036,0.035);
+  mouth=oval(face,0,0.99,0.673,0.070,0.036,0.035);
   const stalkHeight=form.stage===0?0.15:0.23;
   stalk=oval(leaf,0,1.80,0,0.075,stalkHeight,0.078);
   leaves.push(oval(mint,-0.14,1.92,0.01,0.20,0.10,0.075,0.55));
@@ -111,14 +111,16 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
    if(item.object.visible)item.object.scale.copy(item.scale).multiplyScalar(evolving&&item.stage>previous?Math.max(.02,progress):1);
   }
   haloMat.uniforms.tint.value.setHex(profile.aura);
-  haloMat.uniforms.energy.value=pulse;
-  haloMat.uniforms.opacity.value=.55+stage*.065+pulse*.28;
+  // Bounded expression overlay; stage hue, geometry and particle budget remain authoritative.
+  haloMat.uniforms.energy.value=Math.min(1,pulse+pose.auraWave*.24);
+  haloMat.uniforms.opacity.value=Math.min(1,.49+stage*.065+pulse*.28+pose.aura*.13);
+  halo.scale.setScalar(1+pose.auraWave*.035);
   particleMat.color.setHex(profile.aura);
-  particleMat.opacity=.60+pulse*.25;
+  particleMat.opacity=Math.min(1,.54+pulse*.25+pose.aura*.12);
   const count=nubyRenderBudget(quality,pixelRatio,evolving?NUBY_MAX_PARTICLES:profile.particles).particles;
   for(let i=0;i<count;i++){
    const angle=i*2.39996+visual.clock*(.22+profile.energy*.15);
-   const radius=.93+(i%3)*.095+pulse*.15;
+   const radius=.93+(i%3)*.095+pulse*.15+pose.auraWave*.06;
    positions[i*3]=Math.cos(angle)*radius;positions[i*3+1]=Math.sin(angle)*radius;positions[i*3+2]=0;
   }
   particleGeo.setDrawRange(0,count);
@@ -131,10 +133,15 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   creature.position.y=0.045+(pose.lift-0.045)*profile.energy+pulse*.10;
   creature.rotation.set(pose.nod,pose.yaw,pose.tilt);
   creature.scale.set(scale/Math.sqrt(pose.stretch),scale*pose.stretch,scale/Math.sqrt(pose.stretch));
-  for(const {eye,glint} of eyes){
+  mouth.scale.x=.070*pose.mouth;
+  mouth.scale.y=.036*(2-pose.mouth);
+  for(const {x,eye,glint} of eyes){
+   eye.position.x=x+pose.gaze;
+   eye.position.y=1.18+pose.gazeY;
+   glint.position.x=x-.028+pose.gaze;
    eye.scale.y=0.145*pose.eye;
    glint.scale.y=0.045*pose.eye;
-   glint.position.y=1.18+0.055*pose.eye;
+   glint.position.y=1.18+pose.gazeY+0.055*pose.eye;
    glint.visible=pose.eye>0.35;
   }
   for(const {mesh,side} of arms)mesh.rotation.z=side*(0.33+pose.arm);
