@@ -271,3 +271,18 @@ test('directional gaze, microexpressions and emotional transitions stay bounded 
  motion.resetAttention();
  expect(motion(999999,true,'calm').gaze).toBeCloseTo(0,3);
 });
+
+test('opening memories clears the conversational session and does not send or persist chat',async()=>{
+ global.fetch.mockResolvedValue(response());
+ render(<NubyComic {...props}/>);
+ enter();send('Texto privado de la charla');
+ await screen.findByText(reply.bubbles[0]);
+ click('Mis recuerdos');
+ expect(screen.getByRole('region',{name:'Mis recuerdos de Nuby'})).toBeInTheDocument();
+ expect(screen.queryByText('Texto privado de la charla')).not.toBeInTheDocument();
+ expect(screen.queryByLabelText('Recuerdo')).not.toBeInTheDocument();
+ click('Volver a Nuby');
+ expect(screen.getByText(/Reflexiones guiadas, sin IA/)).toBeInTheDocument();
+ expect(global.fetch).toHaveBeenCalledTimes(1);
+ expect(progress).toEqual({xp:343,completed:34});
+});
