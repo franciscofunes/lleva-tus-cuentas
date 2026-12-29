@@ -42,3 +42,9 @@ test('reporter emits only fixed stage and result labels',()=>{
  }finally{console.log=original;}
  assert.deepEqual(lines,['NUBY_QA_STAGE:GATE_PASSED','NUBY_QA_STAGE:CHALLENGE_EVALUATION_UNGRADED','NUBY_QA_STAGE:CHALLENGE_EVALUATION_GRADED','NUBY_QA_RESULT:FAILED']);
 });
+
+test('memory rules mode requires separately confirmed writes and a distinct synthetic owner',()=>{
+ const memory={...env,NUBY_QA_MODE:'memory_rules',NUBY_QA_CONFIRM_MEMORY_WRITE:'true',NUBY_QA_SECOND_EMAIL:'second@example.invalid',NUBY_QA_SECOND_PASSWORD:'test-only'};
+ requireCiGate(memory);
+ for(const patch of [{NUBY_QA_CONFIRM_MEMORY_WRITE:'false'},{NUBY_QA_SECOND_EMAIL:env.NUBY_QA_EMAIL.toUpperCase()},{NUBY_QA_SECOND_EMAIL:''},{NUBY_QA_SECOND_PASSWORD:''}])assert.throws(()=>requireCiGate({...memory,...patch}));
+});

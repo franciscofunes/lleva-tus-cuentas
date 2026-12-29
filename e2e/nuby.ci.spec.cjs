@@ -3,6 +3,7 @@ const {test,expect}=require('@playwright/test');
 const {LTC_ORIGIN,PROGRESS_ENDPOINT,validateProgressRequest}=require('../scripts/qa/nuby-live.cjs');
 const {HABIT,requireCiGate,isLoginUrl,validateLoginRequest,loginOwner,fixtureFromBaseline}=require('../scripts/qa/nuby-ci-guard.cjs');
 const {runChallengeJourney}=require('../scripts/qa/nuby-ci-challenge-journey.cjs');
+const {runMemoryRulesQA}=require('../scripts/qa/nuby-ci-memory-rules.cjs');
 const {runNubyJourney}=require('../scripts/qa/nuby-journey.cjs');
 const stage=value=>console.log('NUBY_QA_STAGE:'+value);
 
@@ -78,6 +79,11 @@ test('Nuby remote isolated production QA',async({page})=>{
  if(violation)throw Error('Unexpected request during preflight.');
  stage('PREFLIGHT_PASSED');
  if(process.env.NUBY_QA_MODE==='preflight')return;
+ if(process.env.NUBY_QA_MODE==='memory_rules'){
+  await runMemoryRulesQA({login,loginUrl:response.url(),env:process.env,stage});
+  if(violation)throw Error('Unexpected request during memory rules QA.');
+  return;
+ }
  if(process.env.NUBY_QA_MODE.startsWith('challenge_')){
   await runChallengeJourney(page,fixture,baseline,login,process.env.NUBY_QA_MODE,()=>!violation);
   if(violation)throw Error('Unexpected request outside challenge guard.');
