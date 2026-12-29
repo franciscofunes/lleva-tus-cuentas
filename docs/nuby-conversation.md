@@ -9,3 +9,6 @@ The backend contract is in [Lita N4.1](https://github.com/franciscofunes/lita-as
 
 ## Release and acceptance
 Backend N4.1 merged and production-ready at exact SHA before LTC integration. Run the Personal planner checks including HabitCreature and NubyComic suites; local isolated Jest 27 / React 18: 19 tests passed, no live API calls. Full locked build runs in GitHub CI. Verify exact LTC production deployment after merge, then use a dedicated isolated account: opt in, send synthetic messages in all three topics, verify multi-turn replies and mood, revoke progress/consent, retry/cancel, switch account and verify no extra XP; inspect provider quality and privacy using synthetic dialogue only. Keep N5/P5.4, independent rules validation and representative P5 telemetry gates open.
+
+## N5.5a — separate private notebook
+See [Nuby memory](nuby-memory.md). The optional notebook is distinct from the volatile AI conversation. Opening it clears the chat; the model request schema, provider access and XP contract are unchanged. No notebook text or automatic suggestions enter the AI context. Explicit memory sharing, if ever implemented, requires a separately reviewed consent contract.
