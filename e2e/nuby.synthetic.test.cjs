@@ -12,7 +12,7 @@ const response=(share=false)=>({source:'ai',mood:'curious',bubbles:['Una pausa t
 const visible=locator=>locator.waitFor({state:'visible',timeout:15000});
 const absent=locator=>locator.waitFor({state:'detached',timeout:10000});
 const waitFor=async(fn,timeout=10000)=>{const deadline=Date.now()+timeout;while(Date.now()<deadline){if(await fn())return;await new Promise(r=>setTimeout(r,50));}assert.fail('Timed out waiting for browser condition');};
-async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMotion='reduce',webgl=true,roam=false,deviceScaleFactor=1}={}){
+async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMotion='reduce',webgl=true,roam=false,deviceScaleFactor=1,fixtureServer=server}={}){
  const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,deviceScaleFactor,reducedMotion,serviceWorkers:'block'});
  const page=await context.newPage();
  const state={calls:[],settled:0,blocked:[],errors:[],reply:async body=>({status:200,body:response(body.shareProgress)})};
@@ -20,8 +20,8 @@ async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMo
  // Record attempts, allow only three fixture assets and intercept the single AI endpoint.
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
-  if(url.origin===server.origin&&req.method()==='GET'&&['/','/fixture.js','/fixture.css'].includes(url.pathname)){await route.continue();return;}
-  if(url.origin===server.origin&&req.method()==='POST'&&url.pathname==='/api/ltc/nuby-reflection'){
+  if(url.origin===fixtureServer.origin&&req.method()==='GET'&&['/','/fixture.js','/fixture.css'].includes(url.pathname)){await route.continue();return;}
+  if(url.origin===fixtureServer.origin&&req.method()==='POST'&&url.pathname==='/api/ltc/nuby-reflection'){
    const body=req.postDataJSON();
    state.calls.push({body,auth:req.headers().authorization});
    const reply=await state.reply(body);
@@ -29,11 +29,11 @@ async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMo
    return;
   }
   // Chromium may request an implicit local favicon; no external network or writes.
-  if(url.origin===server.origin&&url.pathname==='/favicon.ico'&&req.method()==='GET'){await route.fulfill({status:204,body:''});return;}
+  if(url.origin===fixtureServer.origin&&url.pathname==='/favicon.ico'&&req.method()==='GET'){await route.fulfill({status:204,body:''});return;}
   state.blocked.push(req.method()+' '+url.origin+url.pathname);await route.abort();
  });
  t.after(async()=>{await context.close();assert.deepEqual(state.blocked,[],'Unexpected network attempt');assert.deepEqual(state.errors,[],'Uncaught browser errors');});
- await page.goto(server.origin+'/?theme='+theme+'&webgl='+(webgl?'on':'off')+'&roam='+(roam?'on':'off'));
+ await page.goto(fixtureServer.origin+'/?theme='+theme+'&webgl='+(webgl?'on':'off')+'&roam='+(roam?'on':'off'));
  await visible(page.getByRole('button',{name:'Reflexionar'}));
  return {page,context,state,dialog:page.getByRole('dialog',{name:'Universo de Nuby'})};
 }
@@ -457,4 +457,41 @@ test('consented private memories CRUD, reopen, owner switch and no AI or XP writ
  assert.equal(await dialog.locator('article').getByText('Solo cuenta A',{exact:true}).count(),0);
  assert.equal(state.calls.length,0);
  await assertPrivacy(page,state);
+});
+
+test('contextual memory consent, selected refs only, revoke and clean next conversation',{timeout:45000},async t=>{
+ const contextual=await startNubyFixture({contextualMemory:true});t.after(()=>contextual.close());
+ const {page,dialog,state}=await fixture(t,{width:390,webgl:false,fixtureServer:contextual});
+ await page.getByRole('button',{name:'Reflexionar'}).click();
+ await dialog.getByRole('button',{name:'Mis recuerdos',exact:true}).click();
+ await dialog.getByRole('button',{name:'Acepto abrir mis recuerdos'}).click();
+ await visible(dialog.getByText('Todavía no guardaste recuerdos.'));
+ await dialog.getByLabel('Recuerdo',{exact:true}).fill('Nota sintética elegida');
+ await dialog.getByRole('button',{name:'Guardar recuerdo'}).click();
+ await visible(dialog.locator('article').getByText('Nota sintética elegida',{exact:true}));
+ await dialog.getByRole('button',{name:'Volver a Nuby'}).click();
+ await dialog.getByRole('button',{name:'Conversar con IA'}).click();
+ await dialog.getByRole('button',{name:'Acepto conversar con IA'}).click();
+ await dialog.getByRole('button',{name:'Elegir recuerdos para la IA'}).click();
+ assert.equal(await dialog.getByText('Nota sintética elegida').count(),0);
+ await dialog.getByRole('button',{name:'Acepto revisar mis recuerdos'}).click();
+ await dialog.getByRole('checkbox',{name:/Nota sintética elegida/}).check();
+ assert.equal(state.calls.length,0);
+ await dialog.getByRole('button',{name:'Compartir selección (1/3)'}).click();
+ assert.equal(await dialog.getByText('Nota sintética elegida').count(),0);
+ state.reply=async body=>({status:200,body:{...response(body.shareProgress),...(body.memorySelection?{memoryContext:'shared'}:{})}});
+ await send(dialog,'¿Cómo sigo?');await waitFor(()=>state.calls.length===1);await visible(dialog.getByText(response().bubbles[0]));
+ assert.equal(state.calls.length,1);const first=state.calls[0].body;
+ assert.equal(first.memorySelection.consent,true);assert.equal(first.memorySelection.records.length,1);
+ assert.deepEqual(Object.keys(first.memorySelection.records[0]).sort(),['revision','slot']);
+ assert.ok(!JSON.stringify(first).includes('Nota sintética elegida'));
+ await dialog.getByRole('button',{name:'Dejar de compartir recuerdos'}).click();
+ assert.equal(await dialog.getByText(response().bubbles[0]).count(),0);
+ await send(dialog,'Sin recuerdos');await waitFor(()=>state.calls.length===2);await visible(dialog.getByText(response().bubbles[0]));
+ assert.equal(state.calls.length,2);assert.equal(state.calls[1].body.memorySelection,undefined);
+ assert.deepEqual(state.calls[1].body.messages,[{role:'user',content:'Sin recuerdos'}]);
+ assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ assert.equal(await page.getByTestId('fixture-xp').textContent(),'343 XP');
+ assert.equal(await page.getByTestId('fixture-completed').textContent(),'34 desafíos');
+ assert.deepEqual(await page.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,databases:(await indexedDB.databases()).length})),{local:0,session:0,databases:0});
 });

@@ -4,16 +4,19 @@ import '@testing-library/jest-dom';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {TextEncoder} from 'util';
 import NubyComic from './NubyComic';
+import {loadNubyMemories} from '../services/nubyMemoryService';
+jest.mock('../services/nubyMemoryService',()=>({loadNubyMemories:jest.fn()}));
 import {auth} from '../shared/config/firebase/firebase.config';
 import {nubyTurns,requestNubyReflection,validateNubyReply} from '../services/nubyReflectionService';
 
 jest.mock('../shared/config/firebase/firebase.config',()=>({auth:{currentUser:null,onAuthStateChanged:jest.fn()}}));
-let oldFetch,oldEncoder,showModal,closeModal,ownerChanged;
+let oldFetch,oldEncoder,showModal,closeModal,ownerChanged,oldMemoryFlag;
 const progress=Object.freeze({xp:343,completed:34});
 const reply={source:'ai',mood:'curious',bubbles:['Una pausa también es avanzar.','¿Qué descubriste hoy?'],context:{status:'not_shared'}};
 const response=(data=reply,status=200)=>({ok:status===200,status,json:async()=>data});
 const props={uid:'owner-a',progress,form:{name:'Explorador'},renderCreature:mood=><div data-testid="creature" data-mood={mood}/>,onClose:jest.fn()};
 beforeEach(()=>{
+ oldMemoryFlag=process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED;delete process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED;loadNubyMemories.mockReset();
  oldFetch=global.fetch;oldEncoder=global.TextEncoder;global.TextEncoder=TextEncoder;global.fetch=jest.fn();
  auth.currentUser={uid:'owner-a',getIdToken:jest.fn().mockResolvedValue('test-owner-token')};
  auth.onAuthStateChanged.mockImplementation(fn=>{ownerChanged=fn;return jest.fn();});
@@ -22,6 +25,7 @@ beforeEach(()=>{
  HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
 });
 afterEach(()=>{
+ if(oldMemoryFlag===undefined)delete process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED;else process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED=oldMemoryFlag;
  global.fetch=oldFetch;global.TextEncoder=oldEncoder;
  HTMLDialogElement.prototype.showModal=showModal;HTMLDialogElement.prototype.close=closeModal;
 });
@@ -285,4 +289,74 @@ test('opening memories clears the conversational session and does not send or pe
  expect(screen.getByText(/Reflexiones guiadas, sin IA/)).toBeInTheDocument();
  expect(global.fetch).toHaveBeenCalledTimes(1);
  expect(progress).toEqual({xp:343,completed:34});
+});
+
+test('contextual memory defaults off even with AI consent',()=>{
+ render(<NubyComic {...props}/>);enter();
+ expect(screen.queryByRole('button',{name:'Elegir recuerdos para la IA'})).not.toBeInTheDocument();
+ expect(loadNubyMemories).not.toHaveBeenCalled();
+});
+const notes=Array.from({length:4},(_,i)=>({slot:'m'+i,revision:String(i).repeat(20),topic:'learning',text:'Nota sintética '+i}));
+async function chooseMemory(){
+ click('Elegir recuerdos para la IA');
+ expect(loadNubyMemories).not.toHaveBeenCalled();
+ click('Acepto revisar mis recuerdos');
+ await screen.findByText(notes[0].text);
+}
+test('memory review and selection require separate consent; only refs, bounded selection, no XP',async()=>{
+ process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED='true';
+ loadNubyMemories.mockResolvedValue(notes);
+ global.fetch.mockResolvedValueOnce(response({...reply,memoryContext:'shared'})).mockResolvedValueOnce(response());
+ render(<NubyComic {...props}/>);enter();
+ await chooseMemory();
+ const checks=screen.getByRole('region',{name:'Compartir recuerdos con Nuby'}).querySelectorAll('input');
+ fireEvent.click(checks[0]);fireEvent.click(checks[1]);fireEvent.click(checks[2]);expect(checks[3]).toBeDisabled();
+ expect(global.fetch).not.toHaveBeenCalled();
+ click('Compartir selección (3/3)');
+ expect(screen.queryByText(notes[0].text)).not.toBeInTheDocument();
+ send('¿Cómo puedo seguir?');await screen.findByText(reply.bubbles[0]);
+ expect(payload(0).memorySelection).toEqual({consent:true,records:notes.slice(0,3).map(({slot,revision})=>({slot,revision}))});
+ expect(JSON.stringify(payload(0))).not.toContain('Nota sintética');
+ expect(payload(0).shareProgress).toBe(false);
+ click('Dejar de compartir recuerdos');
+ expect(screen.queryByText(reply.bubbles[0])).not.toBeInTheDocument();
+ send('Nueva conversación');await screen.findByText(reply.bubbles[0]);
+ expect(payload(1)).not.toHaveProperty('memorySelection');
+ expect(payload(1).messages).toEqual([{role:'user',content:'Nueva conversación'}]);
+ expect(progress).toEqual({xp:343,completed:34});
+});
+test('revocation aborts a selected-memory request and ignores a late response; cancelled review hides late notes',async()=>{
+ process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED='true';
+ let finishReview,finishReply;
+ loadNubyMemories.mockImplementationOnce(()=>new Promise(resolve=>{finishReview=resolve;})).mockResolvedValueOnce(notes);
+ global.fetch.mockImplementationOnce(()=>new Promise(resolve=>{finishReply=resolve;}));
+ render(<NubyComic {...props}/>);enter();
+ click('Elegir recuerdos para la IA');click('Acepto revisar mis recuerdos');
+ await waitFor(()=>expect(loadNubyMemories).toHaveBeenCalledTimes(1));
+ click('Cancelar selección');
+ await act(async()=>finishReview(notes));
+ expect(loadNubyMemories.mock.calls[0][1].signal.aborted).toBe(true);
+ expect(screen.queryByText(notes[0].text)).not.toBeInTheDocument();
+ click('Elegir recuerdos para la IA');click('Acepto revisar mis recuerdos');
+ await screen.findByText(notes[0].text);
+ fireEvent.click(screen.getByLabelText(/Nota sintética 0/));click('Compartir selección (1/3)');
+ send('Consulta privada');await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+ click('Dejar de compartir recuerdos');expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+ await act(async()=>finishReply(response({...reply,memoryContext:'shared'})));
+ expect(screen.queryByText(reply.bubbles[0])).not.toBeInTheDocument();
+ expect(screen.queryByText('Consulta privada')).not.toBeInTheDocument();
+});
+test('changed or denied memory clears selection and volatile prior conversation, never silently retries',async()=>{
+ process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED='true';
+ loadNubyMemories.mockResolvedValue(notes);
+ global.fetch.mockResolvedValueOnce(response({...reply,memoryContext:'shared'})).mockResolvedValueOnce(response({code:'NUBY_MEMORY_UNAVAILABLE'},409));
+ render(<NubyComic {...props}/>);enter();await chooseMemory();
+ fireEvent.click(screen.getByLabelText(/Nota sintética 0/));click('Compartir selección (1/3)');
+ send('Primera consulta');await screen.findByText(reply.bubbles[0]);
+ send('Segunda consulta');await screen.findByRole('alert');
+ expect(screen.queryByText(reply.bubbles[0])).not.toBeInTheDocument();
+ expect(screen.queryByText('Primera consulta')).not.toBeInTheDocument();
+ expect(screen.getByLabelText('Tu mensaje')).toHaveValue('');
+ expect(screen.queryByRole('button',{name:'Dejar de compartir recuerdos'})).not.toBeInTheDocument();
+ expect(global.fetch).toHaveBeenCalledTimes(2);
 });
