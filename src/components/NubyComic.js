@@ -2,6 +2,8 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import NubyMemory from './NubyMemory';
 import NubyMemoryShare from './NubyMemoryShare';
+import {auth} from '../shared/config/firebase/firebase.config';
+import {NUBY_DEFAULT_STYLE,NUBY_PERSONALITIES,personalityPayload,nubyPersonalityKey,readNubyPersonality,writeNubyPersonality} from '../utils/nubyPersonality';
 import {evolutionProgress} from '../utils/habitEvolution';
 import {NUBY_TOPICS,nubyTurns,requestNubyReflection,watchNubyOwner} from '../services/nubyReflectionService';
 
@@ -31,10 +33,27 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  const [memoryPicker,setMemoryPicker]=useState(false),[memorySelection,setMemorySelection]=useState(null);
  const [topic,setTopic]=useState(0),[step,setStep]=useState(0),[optIn,setOptIn]=useState(false),[consent,setConsent]=useState(false),[share,setShare]=useState(false);
  const [draft,setDraft]=useState(''),[exchanges,setExchanges]=useState([]),[pending,setPending]=useState(false),[error,setError]=useState(''),[mood,setMood]=useState('calm'),[context,setContext]=useState(null);
+ const [styleState,setStyleState]=useState({owner:uid,style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null});
+ const [personalityOpen,setPersonalityOpen]=useState(false),[styleNotice,setStyleNotice]=useState('');
+ const personalityButton=useRef(null),wasPersonality=useRef(false),styleTouched=useRef(false);
+ const ownerStyle=styleState.owner===uid?styleState:{style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null};
+ const style=ownerStyle.style,profile=NUBY_PERSONALITIES[style],selection=personalityPayload(style);
+ useEffect(()=>{
+  let active=true;styleTouched.current=false;
+  setStyleState({owner:uid,style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null});
+  if(uid&&auth.currentUser?.uid===uid)nubyPersonalityKey(uid).then(key=>{
+   if(!active||auth.currentUser?.uid!==uid||!key)return;
+   let saved=NUBY_DEFAULT_STYLE;try{saved=readNubyPersonality(window.localStorage,key);}catch{}
+   setStyleState(previous=>({owner:uid,key,saved,style:styleTouched.current&&previous.owner===uid?previous.style:saved}));
+  });
+  return()=>{active=false;};
+ },[uid]);
+ useEffect(()=>{if(!personalityOpen&&wasPersonality.current)personalityButton.current?.focus();wasPersonality.current=personalityOpen;},[personalityOpen]);
  const p=evolutionProgress(progress);
  // Local visual state only: do not inspect message meaning or add fields to requests.
  const composing=consent&&Boolean(draft.trim());
- const visualMood=pending?'processing':composing?'listening':mood;
+ const portraitMood=exchanges.length?mood:profile.mood;
+ const visualMood=pending?'processing':composing?'listening':portraitMood;
  const cancel=useCallback(()=>{
   const request=active.current;active.current=null;
   if(request){clearTimeout(request.timer);request.controller.abort();}
@@ -43,6 +62,21 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
   cancel();setPending(false);setDraft('');setExchanges([]);setError('');setMood('calm');setContext(null);setMemoryPicker(false);setMemorySelection(null);
  },[cancel]);
  const leaveAi=()=>{reset();setConsent(false);setOptIn(false);setShare(false);};
+ const chooseStyle=next=>{
+  if(auth.currentUser?.uid!==uid||!Object.prototype.hasOwnProperty.call(NUBY_PERSONALITIES,next)||next===style)return;
+  styleTouched.current=true;leaveAi();setStep(0);setStyleNotice('');
+  setStyleState(previous=>({...previous,owner:uid,style:next}));
+ };
+ const rememberStyle=next=>{
+  if(!uid||auth.currentUser?.uid!==uid)return;
+  styleTouched.current=true;
+  let saved=false;try{saved=writeNubyPersonality(window.localStorage,ownerStyle.key,next);}catch{}
+  if(saved){
+   setStyleState(previous=>({...previous,saved:next}));
+   setStyleNotice(next===NUBY_DEFAULT_STYLE?'Preferencia borrada de este dispositivo.':'Estilo guardado en este dispositivo.');
+  }else setStyleNotice('No pudimos guardar o borrar la preferencia en este navegador.');
+ };
+ const resetStyle=()=>{chooseStyle(NUBY_DEFAULT_STYLE);if(ownerStyle.key)rememberStyle(NUBY_DEFAULT_STYLE);};
  useEffect(()=>{
   const element=dialog.current,previous=document.activeElement;
   const body=document.body,root=document.documentElement;
@@ -71,18 +105,18 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  },[cancel]);
  useEffect(()=>{
   if(!uid)return undefined;
-  return watchNubyOwner(uid,()=>{reset();setConsent(false);setOptIn(false);setShare(false);setMemoryOpen(false);closeFn.current();});
+  return watchNubyOwner(uid,()=>{reset();setConsent(false);setOptIn(false);setShare(false);setMemoryOpen(false);setPersonalityOpen(false);setStyleState({owner:null,style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null});closeFn.current();});
  },[uid,reset]);
  useEffect(()=>{
   if(consent&&exchanges.length)latest.current?.scrollIntoView?.({block:'nearest',behavior:'auto'});
  },[consent,exchanges]);
- useEffect(()=>{if(consent&&!memoryPicker)composer.current?.focus();},[consent,memoryPicker]);
+ useEffect(()=>{if(consent&&!memoryPicker&&!personalityOpen)composer.current?.focus();},[consent,memoryPicker,personalityOpen]);
  const selectTopic=i=>{if(i!==topic){reset();setTopic(i);setStep(0);}};
  const submit=async event=>{
   event.preventDefault();
-  if(!uid||!consent||active.current||memoryPicker||!draft.trim())return;
+  if(!uid||!consent||active.current||memoryPicker||personalityOpen||!draft.trim())return;
   let messages;
-  try{messages=nubyTurns(exchanges,draft,NUBY_TOPICS[topic],share,memorySelection);}catch{setError('Escribí un mensaje de hasta 1200 caracteres.');return;}
+  try{messages=nubyTurns(exchanges,draft,NUBY_TOPICS[topic],share,memorySelection,selection);}catch{setError('Escribí un mensaje de hasta 1200 caracteres.');return;}
   const user=draft.trim(),controller=new AbortController();
   const request={controller,timer:null};active.current=request;
   setPending(true);setError('');
@@ -91,7 +125,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
    cancel();setPending(false);setError('Nuby tardó demasiado. Podés reintentar con tu mensaje.');
   },32000);
   try{
-   const reply=await requestNubyReflection(uid,{consent:true,shareProgress:share,topic:NUBY_TOPICS[topic],messages,...(memorySelection?{memorySelection}:{})},controller.signal);
+   const reply=await requestNubyReflection(uid,{consent:true,shareProgress:share,topic:NUBY_TOPICS[topic],messages,...(memorySelection?{memorySelection}:{}),...(selection?{personality:selection}:{})},controller.signal);
    if(active.current!==request||controller.signal.aborted)return;
    setExchanges(previous=>[...previous.slice(-3),{user,bubbles:reply.bubbles}]);setDraft('');setMood(reply.mood);setContext(reply.contextStatus);
   }catch(e){
@@ -110,18 +144,33 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
   <div className="relative isolate mx-auto flex h-full max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-2xl sm:h-auto sm:rounded-3xl bg-[#17132d] text-white shadow-2xl">
    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"><div className="absolute inset-0 scale-110 opacity-60 blur-sm motion-safe:animate-pulse" style={{backgroundImage:'radial-gradient(circle at 25% 30%, #7653b5, transparent 35%), radial-gradient(circle at 80% 70%, #247e85, transparent 40%), repeating-linear-gradient(0deg, transparent 0 18px, #30264e 18px 36px), repeating-linear-gradient(90deg, transparent 0 18px, #49336a 18px 36px)'}}/><div className="absolute inset-0 opacity-50" style={{backgroundImage:'radial-gradient(circle, #e4d5ff 1px, transparent 2px)',backgroundSize:'39px 43px'}}/></div>
    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2">
-    <div><h2 className="font-mono text-lg font-bold tracking-wide text-violet-100">NUBY</h2><p className="text-xs text-slate-200">El aura de Lita</p></div>
-    <div className="flex flex-wrap gap-2">{uid&&!memoryOpen&&<button ref={memoryButton} type="button" className={secondary} onClick={()=>{leaveAi();setMemoryOpen(true);}}>Mis recuerdos</button>}<button ref={close} type="button" onClick={()=>{cancel();setMemoryOpen(false);onClose();}} className={secondary}>Salir</button></div>
+    <div><h2 className="font-mono text-lg font-bold tracking-wide text-violet-100">{uid&&!memoryOpen?<button ref={personalityButton} type="button" aria-label="Estilo de Nuby" aria-expanded={personalityOpen} disabled={pending||memoryPicker} className="min-h-[44px] rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" onClick={()=>setPersonalityOpen(v=>!v)}>NUBY<span className="block font-sans text-xs font-normal tracking-normal text-violet-200">{profile.label} · Estilo</span></button>:'NUBY'}</h2>{(!uid||memoryOpen)&&<p className="text-xs text-slate-200">El aura de Lita</p>}</div>
+    <div className="flex flex-wrap gap-2">{uid&&!memoryOpen&&!personalityOpen&&<button ref={memoryButton} type="button" className={secondary} onClick={()=>{leaveAi();setMemoryOpen(true);}}>Mis recuerdos</button>}<button ref={close} type="button" onClick={()=>{cancel();setMemoryOpen(false);onClose();}} className={secondary}>Salir</button></div>
    </header>
-   <div data-nuby-layout={memoryOpen?'memory':consent?'chat':optIn?'consent':'guided'} className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
-    {memoryOpen?<NubyMemory key={uid} uid={uid} onBack={()=>setMemoryOpen(false)}/>:<>
+   <div data-nuby-layout={memoryOpen?'memory':personalityOpen?'personality':consent?'chat':optIn?'consent':'guided'} className="ltc-nuby-scroll flex min-h-0 min-w-0 flex-auto flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6">
+    {memoryOpen?<NubyMemory key={uid} uid={uid} onBack={()=>setMemoryOpen(false)}/>:personalityOpen?<section aria-label="Personalidad de Nuby" className="mx-auto w-full max-w-xl space-y-3 rounded-2xl border border-violet-300/50 bg-slate-900 p-4 text-white">
+     <h3 className="text-lg font-semibold text-violet-100">¿Cómo preferís conversar?</h3>
+     <p className="text-sm text-slate-200">Elegí el estilo de Nuby. Cambia sus preguntas, su expresión y, si aceptás conversar con IA, la forma de responder. Cambiarlo reinicia la charla. No analiza tu personalidad ni otorga XP.</p>
+     <div role="group" aria-label="Estilos de conversación" className="grid gap-2 sm:grid-cols-2">
+      {Object.entries(NUBY_PERSONALITIES).map(([key,value])=><button key={key} type="button" aria-pressed={style===key} className={(style===key?primary:secondary)+' !rounded-xl text-left'} onClick={()=>chooseStyle(key)}><span className="block">{value.label}</span><span className="block text-xs font-normal">{value.description}</span></button>)}
+     </div>
+     <p className="text-xs text-slate-300">Si querés, recordá solo el estilo en este navegador. No se guardan mensajes, recuerdos ni progreso. Si no lo guardás, al salir vuelve el último estilo guardado o el equilibrado. No se sincroniza; otras personas con acceso al dispositivo podrían ver datos locales.</p>
+     {!ownerStyle.key&&<p className="text-xs text-slate-300">Si el navegador no permite guardar preferencias, el estilo se aplica solo a esta charla.</p>}
+     {ownerStyle.saved!==NUBY_DEFAULT_STYLE&&<p className="text-xs text-teal-200">Guardado en este dispositivo: {NUBY_PERSONALITIES[ownerStyle.saved].label}</p>}
+     <div className="flex flex-wrap gap-2">
+      <button type="button" className={primary} disabled={!ownerStyle.key||style===NUBY_DEFAULT_STYLE||style===ownerStyle.saved} onClick={()=>rememberStyle(style)}>Recordar estilo en este dispositivo</button>
+      <button type="button" className={secondary} onClick={resetStyle}>Restablecer estilo</button>
+      <button type="button" className={secondary} onClick={()=>setPersonalityOpen(false)}>Volver a Nuby</button>
+     </div>
+     {styleNotice&&<p role="status" className="text-xs text-teal-200">{styleNotice}</p>}
+    </section>:<>
     <div className="ltc-nuby-hero flex shrink-0 items-center justify-center gap-3 sm:gap-8">
-     <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':mood} data-nuby-expression={visualMood}>
+     <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':portraitMood} data-nuby-expression={visualMood}>
       <span aria-hidden="true" className="absolute left-0 top-4 h-3 w-3 bg-teal-200 motion-safe:animate-pulse"/>
       <span aria-hidden="true" className="absolute right-0 top-8 h-2 w-2 bg-amber-200 motion-safe:animate-pulse"/>
       <div className="ltc-nuby-portrait"><div className="motion-safe:animate-nuby-drift">{renderCreature(visualMood)}</div></div>
       <p className="relative text-center font-mono text-xs font-semibold text-violet-100">{form.name}</p>
-      {consent&&<p className="text-xs text-teal-200">{pending?'Pensando…':composing?'Escuchando…':moods[mood]}</p>}
+      {consent&&<p className="text-xs text-teal-200">{pending?'Pensando…':composing?'Escuchando…':moods[portraitMood]}</p>}
      </div>
      <div className="ltc-nuby-path flex min-w-0 flex-col gap-1">
       <p className="font-mono text-xs font-bold uppercase tracking-wider text-violet-200">Tu camino</p>
@@ -135,14 +184,14 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       className={topic===i?primary:secondary} onClick={()=>selectTopic(i)}>{t.name}</button>)}
     </div>
     {!consent?<div className="mx-auto flex w-full min-w-0 max-w-xl shrink-0 flex-col gap-3">
-     <div aria-live="polite"><Bubble><p className="mb-1 font-mono text-xs font-bold text-violet-200">NUBY · {topics[topic].name}</p>{topics[topic].lines[step]}</Bubble></div>
+     <div aria-live="polite"><Bubble><p className="mb-1 font-mono text-xs font-bold text-violet-200">NUBY · {topics[topic].name}</p>{(profile.lines?.[topic]||topics[topic].lines)[step]}</Bubble></div>
      <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" className={secondary} onClick={()=>setStep(s=>(s+1)%topics[topic].lines.length)}>Otra pregunta</button>
-      {uid&&!optIn&&<button type="button" className={primary} onClick={()=>setOptIn(true)}>Conversar con IA</button>}
+      {uid&&!optIn&&<button type="button" className={primary} onClick={()=>{styleTouched.current=true;setOptIn(true);}}>Conversar con IA</button>}
      </div>
      <p className="text-xs text-slate-200">Reflexiones guiadas, sin IA. No se guardan respuestas ni se otorgan XP.</p>
      {optIn&&<section className="space-y-3 rounded-2xl border border-violet-300/50 bg-slate-900 p-4 text-white" aria-label="Consentimiento de Nuby">
-      <p className="text-sm">Si aceptás, tus mensajes y el tema elegido se envían al proveedor de IA de Lita. Evitá incluir información sensible. No guardamos esta charla en LTC ni en Lita; el proveedor puede procesarla o retenerla según sus políticas.</p>
+      <p className="text-sm">Si aceptás, tus mensajes, el tema y el estilo de conversación elegido (si no es el predeterminado) se envían al proveedor de IA de Lita. Evitá incluir información sensible. No guardamos esta charla en LTC ni en Lita; el proveedor puede procesarla o retenerla según sus políticas.</p>
       <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir mis XP y desafíos completados</label>
       <p className="text-xs text-slate-300">Opcional: solo esos dos contadores, nunca tus finanzas ni respuestas de desafíos. Conversar no da XP.</p>
       <div className="flex flex-wrap gap-2"><button type="button" className={primary} onClick={()=>{setConsent(true);setOptIn(false);}}>Acepto conversar con IA</button><button type="button" className={secondary} onClick={leaveAi}>Seguir sin IA</button></div>

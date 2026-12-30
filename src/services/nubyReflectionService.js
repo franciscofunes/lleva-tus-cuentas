@@ -1,4 +1,5 @@
 import {auth} from '../shared/config/firebase/firebase.config';
+import {isNubyPersonality} from '../utils/nubyPersonality';
 import {LITA_CHAT_LOCALHOST,LITA_CHAT_VERCEL_URL} from '../shared/constants/urls.const';
 
 export const NUBY_TOPICS=['achievements','goals','learning'];
@@ -15,14 +16,14 @@ const alive=(uid,signal)=>{
 };
 
 // Keep complete recent exchanges only, never split a user/assistant pair.
-export function nubyTurns(exchanges,draft,topic,shareProgress,memorySelection){
+export function nubyTurns(exchanges,draft,topic,shareProgress,memorySelection,personality){
  const text=draft.trim();
  if(!text||draft.length>1200||!NUBY_TOPICS.includes(topic)||typeof shareProgress!=='boolean')throw Error('Mensaje inválido.');
  const messages=exchanges.slice(-3).flatMap(exchange=>[
   {role:'user',content:exchange.user},{role:'assistant',content:exchange.bubbles.join('\n')}
  ]);
  messages.push({role:'user',content:text});
- const payload={consent:true,shareProgress,topic,messages,...(memorySelection?{memorySelection}: {})};
+ const payload={consent:true,shareProgress,topic,messages,...(memorySelection?{memorySelection}: {}),...(personality?{personality}:{})};
  while(messages.length>1&&(messages.reduce((n,m)=>n+m.content.length,0)>6000||
   new TextEncoder().encode(JSON.stringify(payload)).byteLength>10000))messages.splice(0,2);
  return messages;
@@ -49,17 +50,18 @@ function memoryError(){
  error.code='NUBY_MEMORY_UNAVAILABLE';
  return error;
 }
-export async function requestNubyReflection(uid,{consent,shareProgress,topic,messages,memorySelection},signal){
+export async function requestNubyReflection(uid,{consent,shareProgress,topic,messages,memorySelection,personality},signal){
  if(consent!==true||typeof shareProgress!=='boolean'||!NUBY_TOPICS.includes(topic))throw Error('Se necesita tu consentimiento.');
  if(memorySelection&&(memorySelection.consent!==true||!Array.isArray(memorySelection.records)||memorySelection.records.length<1||memorySelection.records.length>3||
   !memorySelection.records.every(r=>r&&Object.keys(r).length===2&&typeof r.slot==='string'&&typeof r.revision==='string'&&/^m[0-9]$/.test(r.slot)&&/^[A-Za-z0-9]{20}$/.test(r.revision))||
   new Set(memorySelection.records.map(r=>r.slot)).size!==memorySelection.records.length))throw memoryError();
+ if(personality!==undefined&&!isNubyPersonality(personality))throw Error('Estilo de Nuby inválido.');
  const token=await alive(uid,signal).getIdToken();
  alive(uid,signal);
  const base=process.env.NODE_ENV==='development'?LITA_CHAT_LOCALHOST:LITA_CHAT_VERCEL_URL;
  const response=await fetch(new URL('/api/ltc/nuby-reflection',base).toString(),{
   method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-  body:JSON.stringify({consent:true,shareProgress,topic,messages,...(memorySelection?{memorySelection:{consent:true,records:memorySelection.records.map(({slot,revision})=>({slot,revision}))}}:{})}),cache:'no-store',signal
+  body:JSON.stringify({consent:true,shareProgress,topic,messages,...(memorySelection?{memorySelection:{consent:true,records:memorySelection.records.map(({slot,revision})=>({slot,revision}))}}:{}),...(personality?{personality:{consent:true,style:personality.style}}:{})}),cache:'no-store',signal
  });
  alive(uid,signal);
  if(!response.ok){

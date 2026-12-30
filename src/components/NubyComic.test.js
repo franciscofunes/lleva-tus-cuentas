@@ -360,3 +360,27 @@ test('changed or denied memory clears selection and volatile prior conversation,
  expect(screen.queryByRole('button',{name:'Dejar de compartir recuerdos'})).not.toBeInTheDocument();
  expect(global.fetch).toHaveBeenCalledTimes(2);
 });
+
+test('chosen style changes guided language and portrait, and sends only an explicit enum after AI consent',async()=>{
+ global.fetch.mockResolvedValue(response());
+ render(<NubyComic {...props}/>);
+ click('Estilo de Nuby');
+ fireEvent.click(screen.getByRole('button',{name:/Exploradora/}));
+ click('Volver a Nuby');
+ expect(screen.getByText(/Qué descubriste sobre tu manera/)).toBeInTheDocument();
+ expect(screen.getByTestId('creature')).toHaveAttribute('data-mood','curious');
+ expect(global.fetch).not.toHaveBeenCalled();
+ enter();send('Quiero explorar una idea.');
+ await screen.findByText(reply.bubbles[0]);
+ expect(payload(0).personality).toEqual({consent:true,style:'explorer'});
+ expect(payload(0)).not.toHaveProperty('memorySelection');
+ expect(progress.xp).toBe(343);
+ click('Estilo de Nuby');
+ click('Restablecer estilo');
+ click('Volver a Nuby');
+ expect(screen.queryByText(reply.bubbles[0])).not.toBeInTheDocument();
+ expect(screen.getByTestId('creature')).toHaveAttribute('data-mood','calm');
+ enter();send('Otro tema.');
+ await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(2));
+ expect(payload(1)).not.toHaveProperty('personality');
+});
