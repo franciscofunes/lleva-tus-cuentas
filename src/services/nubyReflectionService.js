@@ -5,10 +5,11 @@ import {LITA_CHAT_LOCALHOST,LITA_CHAT_VERCEL_URL} from '../shared/constants/urls
 export const NUBY_TOPICS=['achievements','goals','learning'];
 export const NUBY_MOODS=['calm','curious','warm','thoughtful'];
 const count=n=>Number.isSafeInteger(n)&&n>=0;
+// Keep Firebase access inside the reflection service, including local preference checks.
+export function isCurrentNubyOwner(uid){return Boolean(uid&&auth.currentUser?.uid===uid);}
 const current=uid=>{
- const user=auth.currentUser;
- if(!uid||!user||user.uid!==uid)throw Error('Sesión inválida.');
- return user;
+ if(!isCurrentNubyOwner(uid))throw Error('Sesión inválida.');
+ return auth.currentUser;
 };
 const alive=(uid,signal)=>{
  if(signal?.aborted)throw new DOMException('Cancelado','AbortError');

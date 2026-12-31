@@ -2,10 +2,9 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import NubyMemory from './NubyMemory';
 import NubyMemoryShare from './NubyMemoryShare';
-import {auth} from '../shared/config/firebase/firebase.config';
 import {NUBY_DEFAULT_STYLE,NUBY_PERSONALITIES,personalityPayload,nubyPersonalityKey,readNubyPersonality,writeNubyPersonality} from '../utils/nubyPersonality';
 import {evolutionProgress} from '../utils/habitEvolution';
-import {NUBY_TOPICS,nubyTurns,requestNubyReflection,watchNubyOwner} from '../services/nubyReflectionService';
+import {NUBY_TOPICS,nubyTurns,requestNubyReflection,watchNubyOwner,isCurrentNubyOwner} from '../services/nubyReflectionService';
 
 const topics=[
  {name:'Mis logros',lines:['Lo que repetís con intención puede convertirse en parte de quien sos. ¿Qué pequeño logro merece que lo reconozcas hoy?','A veces el progreso parece invisible. ¿Qué cambió en tu manera de actuar, aunque nadie más lo haya notado?']},
@@ -41,8 +40,8 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  useEffect(()=>{
   let active=true;styleTouched.current=false;
   setStyleState({owner:uid,style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null});
-  if(uid&&auth.currentUser?.uid===uid)nubyPersonalityKey(uid).then(key=>{
-   if(!active||auth.currentUser?.uid!==uid||!key)return;
+  if(isCurrentNubyOwner(uid))nubyPersonalityKey(uid).then(key=>{
+   if(!active||!isCurrentNubyOwner(uid)||!key)return;
    let saved=NUBY_DEFAULT_STYLE;try{saved=readNubyPersonality(window.localStorage,key);}catch{}
    setStyleState(previous=>({owner:uid,key,saved,style:styleTouched.current&&previous.owner===uid?previous.style:saved}));
   });
@@ -63,12 +62,12 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  },[cancel]);
  const leaveAi=()=>{reset();setConsent(false);setOptIn(false);setShare(false);};
  const chooseStyle=next=>{
-  if(auth.currentUser?.uid!==uid||!Object.prototype.hasOwnProperty.call(NUBY_PERSONALITIES,next)||next===style)return;
+  if(!isCurrentNubyOwner(uid)||!Object.prototype.hasOwnProperty.call(NUBY_PERSONALITIES,next)||next===style)return;
   styleTouched.current=true;leaveAi();setStep(0);setStyleNotice('');
   setStyleState(previous=>({...previous,owner:uid,style:next}));
  };
  const rememberStyle=next=>{
-  if(!uid||auth.currentUser?.uid!==uid)return;
+  if(!isCurrentNubyOwner(uid))return;
   styleTouched.current=true;
   let saved=false;try{saved=writeNubyPersonality(window.localStorage,ownerStyle.key,next);}catch{}
   if(saved){

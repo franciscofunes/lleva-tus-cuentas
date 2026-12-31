@@ -23,7 +23,7 @@ export const personalityPayload=style=>NUBY_STYLES.includes(style)?{consent:true
 export const isNubyPersonality=value=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===2&&Object.prototype.hasOwnProperty.call(value,'consent')&&Object.prototype.hasOwnProperty.call(value,'style')&&value.consent===true&&NUBY_STYLES.includes(value.style);
 // The only persisted value is the opt-in enum, with a hashed per-owner key.
 // A browser preference is not an authentication or encryption boundary.
-export async function nubyPersonalityKey(uid,subtle=globalThis.crypto?.subtle){
+export async function nubyPersonalityKey(uid,subtle=typeof window==='undefined'?undefined:window.crypto?.subtle){
  if(!uid||!subtle)return null;
  try{
   const digest=await subtle.digest('SHA-256',new TextEncoder().encode('ltc:nuby-style:v1:'+uid));

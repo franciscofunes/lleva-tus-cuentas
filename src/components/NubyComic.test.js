@@ -7,7 +7,7 @@ import NubyComic from './NubyComic';
 import {loadNubyMemories} from '../services/nubyMemoryService';
 jest.mock('../services/nubyMemoryService',()=>({loadNubyMemories:jest.fn()}));
 import {auth} from '../shared/config/firebase/firebase.config';
-import {nubyTurns,requestNubyReflection,validateNubyReply} from '../services/nubyReflectionService';
+import {nubyTurns,requestNubyReflection,validateNubyReply,isCurrentNubyOwner} from '../services/nubyReflectionService';
 
 jest.mock('../shared/config/firebase/firebase.config',()=>({auth:{currentUser:null,onAuthStateChanged:jest.fn()}}));
 let oldFetch,oldEncoder,showModal,closeModal,ownerChanged,oldMemoryFlag;
@@ -383,4 +383,12 @@ test('chosen style changes guided language and portrait, and sends only an expli
  enter();send('Otro tema.');
  await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(2));
  expect(payload(1)).not.toHaveProperty('personality');
+});
+
+test('local personality access is authorized only for the currently authenticated owner',()=>{
+ expect(isCurrentNubyOwner('owner-a')).toBe(true);
+ expect(isCurrentNubyOwner('owner-b')).toBe(false);
+ expect(isCurrentNubyOwner(undefined)).toBe(false);
+ auth.currentUser=null;
+ expect(isCurrentNubyOwner('owner-a')).toBe(false);
 });

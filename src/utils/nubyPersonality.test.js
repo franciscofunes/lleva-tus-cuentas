@@ -26,3 +26,9 @@ test('invalid, corrupt or unavailable device preferences fail to balanced style'
  expect(readNubyPersonality({getItem:()=>'unknown'},'key')).toBe(NUBY_DEFAULT_STYLE);
  expect(writeNubyPersonality({setItem:()=>{throw Error();}},'key','gentle')).toBe(false);
 });
+
+test('browser without a usable SubtleCrypto API gracefully disables persistence',async()=>{
+ expect(await nubyPersonalityKey('synthetic-owner',null)).toBeNull();
+ expect(await nubyPersonalityKey('',{digest:jest.fn()})).toBeNull();
+ expect(await nubyPersonalityKey('synthetic-owner',{digest:async()=>{throw Error('unavailable');}})).toBeNull();
+});
