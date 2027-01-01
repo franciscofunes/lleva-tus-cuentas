@@ -512,9 +512,14 @@ test('N5.6 rotates original guided questions offline, then acknowledges a valida
  });
  await dialog.getByRole('button',{name:'Conversar con IA'}).click();
  await dialog.getByRole('button',{name:'Acepto conversar con IA'}).click();
- state.reply=async()=>{await new Promise(resolve=>setTimeout(resolve,450));return {status:200,body:{...response(),mood:'warm',bubbles:['Un paso pequeño también merece atención.']}};};
+ let deliver;
+ state.reply=()=>new Promise(resolve=>{deliver=resolve;});
  await send(dialog,'Un logro de prueba.');
- await canvas.scrollIntoViewIfNeeded();
+ await waitFor(()=>state.calls.length===1&&!!deliver);
+ // The live canvas drifts continuously; Playwright's stable-element action would time out.
+ await canvas.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}));
+ await waitFor(()=>canvas.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('.ltc-nuby-scroll').getBoundingClientRect();return r.bottom>Math.max(0,p.top)&&r.top<Math.min(innerHeight,p.bottom);}));
+ deliver({status:200,body:{...response(),mood:'warm',bubbles:['Un paso pequeño también merece atención.']}});
  await visible(dialog.locator('[aria-label="Viñetas de la conversación"]').getByText('Un paso pequeño también merece atención.'));
  await waitFor(()=>page.evaluate(()=>window.qaN56Reactions.includes('true')),15000);
  await waitFor(async()=>await canvas.getAttribute('data-nuby-reacting')==='false',15000);
