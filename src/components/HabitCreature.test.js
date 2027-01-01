@@ -7,7 +7,7 @@ import {chooseNubyVisit,nubyContextReaction,createNubyReactionCycle,nubyConfirme
 import {habitCreatureForm} from '../utils/habitCreatureForm';
 import {createHabitCreatureScene} from '../utils/habitCreatureScene';
 import {createHabitCreaturePerformance,nubyRenderBudget} from '../utils/habitCreaturePerformance';
-jest.mock('../services/nubyReflectionService',()=>({NUBY_TOPICS:['achievements','goals','learning'],nubyTurns:jest.fn(),requestNubyReflection:jest.fn(),watchNubyOwner:jest.fn()}));
+jest.mock('../services/nubyReflectionService',()=>({NUBY_TOPICS:['achievements','goals','learning'],nubyTurns:jest.fn(),requestNubyReflection:jest.fn(),isCurrentNubyOwner:jest.fn(()=>false),watchNubyOwner:jest.fn()}));
 jest.mock('../utils/habitCreatureScene',()=>({createHabitCreatureScene:jest.fn()}));
 
 test('creature grows from confirmed XP without awarding a separate balance',()=>{
