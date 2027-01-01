@@ -101,9 +101,11 @@ export function createHabitCreatureScene(host,form,onContextLost,initialQuality=
   if(ratio!==pixelRatio){pixelRatio=ratio;renderer.setPixelRatio(ratio);}
   if(canvas.dataset.nubyQuality!==quality.name)canvas.dataset.nubyQuality=quality.name;
  };
- const render=(time=0,animated=false,mood,attention)=>{
+ const render=(time=0,animated=false,mood,attention,responseCue)=>{
   if(disposed)return;
-  const visual=evolution.frame(time,animated),pose=motion(time,animated,mood,attention);
+  const visual=evolution.frame(time,animated),pose=motion(time,animated,mood,attention,responseCue);
+  const reacting=String(pose.reaction>0);
+  if(canvas.dataset.nubyReacting!==reacting)canvas.dataset.nubyReacting=reacting;
   const {profile,pulse,stage,evolving,progress,previous,scale}=visual;
   skin.color.setHex(visual.color);
   stalk.scale.y=stage===0?0.15:0.23;
