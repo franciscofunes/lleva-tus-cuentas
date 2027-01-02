@@ -17,13 +17,13 @@ test('selects native currency independently and shows coverage and recorded matu
  expect(screen.getByRole('button',{name:'USD'})).toHaveAttribute('aria-pressed','true');
  expect(screen.getByText(/Cobertura incompleta: 2 de 3/)).toBeInTheDocument();
  const maturities=screen.getByRole('region',{name:'Vencimientos registrados'});
- expect(within(maturities).getByRole('link',{name:'USD fixed deposit'})).toHaveAttribute('href','/portfolio/b');
+ expect(within(maturities).getByRole('link',{name:'Bank B · USD fixed deposit'})).toHaveAttribute('href','/portfolio/b');
  expect(within(maturities).getByText('En 30 días')).toBeInTheDocument();
- expect(screen.getByRole('link',{name:'Missing currency'})).toHaveAttribute('href','/portfolio/d');
+ expect(screen.getByRole('link',{name:'Bank A · Missing currency'})).toHaveAttribute('href','/portfolio/d');
  fireEvent.click(screen.getByRole('button',{name:'ARS'}));
  expect(screen.getByRole('button',{name:'ARS'})).toHaveAttribute('aria-pressed','true');
  expect(screen.queryByText(/Cobertura incompleta/)).not.toBeInTheDocument();
- expect(within(maturities).queryByRole('link',{name:'USD fixed deposit'})).not.toBeInTheDocument();
+ expect(within(maturities).queryByRole('link',{name:'Bank B · USD fixed deposit'})).not.toBeInTheDocument();
  expect(within(screen.getByRole('region',{name:'Concentración por institución'})).getByText('Bank C')).toBeInTheDocument();
 });
 test('privacy unmounts all financial values, names, controls and bars',()=>{
@@ -41,7 +41,7 @@ test('separates actionable issues from model assumptions and links existing deta
  fireEvent.change(within(quality).getByLabelText('Mostrar observaciones'),{target:{value:'assumptions'}});
  expect(within(quality).getByText('Escenario sin renovación al vencimiento')).toBeInTheDocument();
  expect(within(quality).queryByText('Tasa pendiente de actualización')).not.toBeInTheDocument();
- expect(within(quality).getByRole('link',{name:'USD fixed deposit'})).toHaveAttribute('href','/portfolio/b');
+ expect(within(quality).getByRole('link',{name:'Bank B · USD fixed deposit'})).toHaveAttribute('href','/portfolio/b');
 });
 test('handles an empty portfolio or no valid currency without fabricating values',()=>{
  const {unmount}=setup({positions:[],analytics:buildPortfolioAnalytics([],[],now)});

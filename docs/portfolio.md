@@ -13,6 +13,8 @@ A position stores institution, display name, category, currency, current balance
 annual rate when applicable, accumulated/realized return, fees, start/end dates
 and notes.
 
+In **Distribución por posición**, the recorded institution/platform is the primary label and the product/account is the secondary label. The asset-return selector and analysis links use the same institution-first identity; missing or repeated labels fall back to a single meaningful name. Positions are keyed by their own IDs, not product names, so two accounts with the same product remain separate. This is display-only: existing balances, sorting, currency filters and privacy masking are unchanged.
+
 For **Plazo fijo** records, optional `depositAccruedInterest` (interest accrued
 but not credited), `depositTotalInterest` (bank-reported total expected at
 maturity), `depositContractNumber` (string, retaining leading zeroes) and

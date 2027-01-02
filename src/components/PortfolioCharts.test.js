@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import PortfolioCharts from './PortfolioCharts';
 
 jest.mock('@tremor/react', () => ({
@@ -53,4 +53,44 @@ test('currency switches preserve accurate currency denomination; privacy hides p
 test('empty positions do not render a blank visual panel', () => {
   const {container}=render(<PortfolioCharts positions={[]} snapshots={[]} />);
   expect(container.firstChild).toBeNull();
+});
+
+test('allocation identifies each institution first, preserves the product and keeps duplicate product names separate', () => {
+  const sameProduct = [
+    { ...positions[0], id:'bank-a', institution:'Banco A', name:'Dólares remunerados', balance:1500 },
+    { ...positions[0], id:'bank-b', institution:'Banco B', name:'Dólares remunerados', balance:2500 },
+  ];
+  const {rerender} = render(<PortfolioCharts positions={sameProduct} snapshots={[]} />);
+  const list = screen.getByRole('list', {name:'Posiciones por saldo'});
+  const [first, second] = within(list).getAllByRole('listitem');
+  expect(first).toHaveClass('bg-white','dark:bg-slate-800');
+  expect(within(first).getByText('Banco B')).toHaveClass('font-bold','dark:text-slate-50');
+  expect(within(first).getByText('Dólares remunerados')).toHaveClass('text-xs','dark:text-slate-200');
+  expect(within(first).getByText(/2\.500/)).toBeInTheDocument();
+  expect(within(second).getByText('Banco A')).toBeInTheDocument();
+  expect(within(second).getByText('Dólares remunerados')).toBeInTheDocument();
+  expect(within(second).getByText(/1\.500/)).toBeInTheDocument();
+  expect(screen.getByRole('option', {name:'Banco A · Dólares remunerados'})).toHaveValue('bank-a');
+  expect(screen.getByRole('option', {name:'Banco B · Dólares remunerados'})).toHaveValue('bank-b');
+  rerender(<PortfolioCharts positions={sameProduct} snapshots={[]} hideValues />);
+  expect(within(list).queryByText(/2\.500|1\.500/)).not.toBeInTheDocument();
+  expect(within(list).getAllByText('••••••')).toHaveLength(2);
+  within(list).getAllByRole('listitem').forEach(row => {
+    expect(row.querySelector('[aria-hidden="true"]')).toHaveStyle({width:'0%'});
+  });
+});
+
+test('legacy or redundant position identity renders a single useful label', () => {
+  const legacy = [
+    { ...positions[0], id:'product-only', institution:'  ', name:'Producto heredado' },
+    { ...positions[0], id:'institution-only', institution:' Plataforma ', name:'' },
+    { ...positions[0], id:'same-label', institution:'Billetera', name:'Billetera ' },
+    { ...positions[0], id:'missing', institution:null, name:null },
+  ];
+  render(<PortfolioCharts positions={legacy} snapshots={[]} />);
+  const list = screen.getByRole('list', {name:'Posiciones por saldo'});
+  ['Producto heredado','Plataforma','Billetera','Posición'].forEach(label => {
+    expect(within(list).getByText(label)).toBeInTheDocument();
+    expect(screen.getByRole('option',{name:label})).toBeInTheDocument();
+  });
 });

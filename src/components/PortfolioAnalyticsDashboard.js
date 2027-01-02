@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {isPortfolioReviewIssue as isReview} from '../utils/portfolioAnalytics';
+import {getPortfolioPositionIdentity} from '../utils/portfolioPositionLabel';
 
 const liquidityLabels={
   immediate:'Inmediata',one_to_three_days:'Hasta 3 días (según registro)',
@@ -40,8 +41,8 @@ function Bar({value,color='bg-violet-500'}){
   return <div aria-hidden='true' className='h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700'><div className={'h-full rounded-full '+color} style={{width:Math.max(0,Math.min(100,value||0))+'%'}}/></div>;
 }
 function PositionLink({position}){
-  const name=position?.name||'Posición';
-  return position?.id ? <Link to={'/portfolio/'+encodeURIComponent(position.id)} className='inline-flex min-h-[44px] items-center break-all font-semibold text-violet-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-300'>{name}</Link> : <span className='break-words font-semibold'>{name}</span>;
+  const {label}=getPortfolioPositionIdentity(position);
+  return position?.id ? <Link to={'/portfolio/'+encodeURIComponent(position.id)} className='inline-flex min-h-[44px] items-center break-all font-semibold text-violet-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-300'>{label}</Link> : <span className='break-words font-semibold'>{label}</span>;
 }
 export default function PortfolioAnalyticsDashboard({analytics,positions=[],hideValues=false}){
   const [selected,setSelected]=useState('');

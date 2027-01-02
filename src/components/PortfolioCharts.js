@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { AreaChart } from '@tremor/react';
 import CollapsibleSection from './CollapsibleSection';
 import { projectPortfolioPosition } from '../utils/portfolioAnalytics';
+import { getPortfolioPositionIdentity } from '../utils/portfolioPositionLabel';
 
 const compactAxisValue = (value) =>
   new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 2 }).format(Number(value || 0));
@@ -61,7 +62,7 @@ const PortfolioCharts = ({ positions, snapshots, hideValues = false }) => {
 	const allocation = useMemo(
 		() => positions
 			.filter((item) => (item.currency || 'ARS') === currency)
-			.map((item) => ({ name: item.name || item.institution || 'Posición', value: Number(item.balance || 0) }))
+			.map((item) => ({ id: item.id, ...getPortfolioPositionIdentity(item), value: Number(item.balance || 0) }))
 			.sort((a, b) => b.value - a.value),
 		[positions, currency]
 	);
@@ -77,11 +78,28 @@ const PortfolioCharts = ({ positions, snapshots, hideValues = false }) => {
 				onToggle={() => setAllocationOpen((open) => !open)}
 				contentClassName='space-y-4'>
 				<div className='flex flex-wrap gap-2' role='group' aria-label='Moneda de distribución'>
-					{currencies.map((item) => <button key={item} type='button' onClick={() => setCurrency(item)} aria-pressed={currency === item} className={`min-h-[40px] rounded-lg border px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${currency === item ? 'border-violet-600 bg-violet-600 text-white dark:border-violet-400 dark:bg-violet-500' : 'border-slate-300 bg-white text-slate-700 hover:border-violet-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100'}`}>{item}</button>)}
+					{currencies.map((item) => <button key={item} type='button' onClick={() => setCurrency(item)} aria-pressed={currency === item} className={`min-h-[44px] rounded-lg border px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${currency === item ? 'border-violet-600 bg-violet-600 text-white dark:border-violet-400 dark:bg-violet-500' : 'border-slate-300 bg-white text-slate-700 hover:border-violet-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100'}`}>{item}</button>)}
 				</div>
 				<div className='space-y-2'>
 					<div className='flex justify-between gap-3 px-1 text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300'><span>Posición</span><span>Saldo</span></div>
-					{allocation.map((item) => { const max = allocation[0]?.value || 1; const width = hideValues ? 0 : Math.max(6, (item.value / max) * 100); return <div key={item.name} className='relative min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800'><div className='absolute inset-y-0 left-0 bg-violet-100 dark:bg-violet-500/20' style={{ width: `${width}%` }} /><div className='relative flex min-w-0 items-center justify-between gap-3 px-3 py-3'><span className='min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-slate-900 dark:text-slate-50'>{item.name}</span><span className='shrink-0 text-right text-sm font-bold tabular-nums text-slate-900 dark:text-slate-50'>{privateMoney(item.value, currency)}</span></div></div>; })}
+					<ul className='space-y-2' aria-label='Posiciones por saldo'>
+						{allocation.map((item) => {
+							const max = allocation[0]?.value || 1;
+							const width = hideValues ? 0 : Math.max(6, (item.value / max) * 100);
+							return (
+								<li key={item.id} className='relative min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800'>
+									<div aria-hidden='true' className='absolute inset-y-0 left-0 bg-violet-100 dark:bg-violet-500/20' style={{ width: `${width}%` }} />
+									<div className='relative flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-3'>
+										<div className='min-w-0 flex-1'>
+											<span className='block break-words text-sm font-bold leading-snug text-slate-900 dark:text-slate-50'>{item.primary}</span>
+											{item.secondary && <span className='mt-0.5 block break-words text-xs leading-snug text-slate-700 dark:text-slate-200'>{item.secondary}</span>}
+										</div>
+										<span className='max-w-full shrink-0 break-words text-right text-sm font-bold tabular-nums text-slate-900 dark:text-slate-50'>{privateMoney(item.value, currency)}</span>
+									</div>
+								</li>
+							);
+						})}
+					</ul>
 				</div>
 			</CollapsibleSection>
 			<CollapsibleSection variant='nested' id='portfolio-chart-performance'
@@ -92,7 +110,7 @@ const PortfolioCharts = ({ positions, snapshots, hideValues = false }) => {
 				contentClassName='space-y-5'>
 				<div className='min-w-0 space-y-5'><div className='flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-end'>
 					<select aria-label='Seleccionar activo para rendimiento' className='portfolio-input min-h-[44px] min-w-0 sm:max-w-xs' value={selectedPositionId} onChange={(event) => setSelectedPositionId(event.target.value)}>
-						{currencyPositions.map((item) => <option key={item.id} value={item.id}>{item.institution} · {item.name}</option>)}
+						{currencyPositions.map((item) => <option key={item.id} value={item.id}>{getPortfolioPositionIdentity(item).label}</option>)}
 					</select>
 				</div>
 				{selectedPosition && <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Saldo</p><p className='text-lg font-extrabold text-slate-900 dark:text-white'>{privateMoney(selectedPosition.balance, currency)}</p></div><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Tasa cargada</p><p className='text-lg font-extrabold text-green-700 dark:text-green-400'>{privatePercent(selectedPosition.annualRate)} {selectedPosition.rateType || ''}</p></div><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Ganado informado</p><p className='text-lg font-extrabold text-slate-900 dark:text-white'>{privateMoney(selectedPosition.realizedEarnings, currency)}</p></div><div><p className='text-sm font-semibold text-slate-600 dark:text-slate-300'>Último cambio</p><p className='text-lg font-extrabold text-slate-900 dark:text-white'>{privateMoney(selectedPosition.lastEarning, currency)}</p></div></div>}
