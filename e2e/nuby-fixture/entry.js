@@ -12,16 +12,18 @@ function Fixture(){
  const [owner,setOwner]=useState('synthetic-owner-a');
  const [mounted,setMounted]=useState(true);
  const [clicks,setClicks]=useState(0);
+ const [habitSnapshot,setHabitSnapshot]=useState({day:'2027-01-02',state:'partial'});
  // Synthetic control hooks never call real account or progress services.
  window.nubyFixture={
   switchOwner:()=>{changeOwner('synthetic-owner-b');setOwner('synthetic-owner-b');},
+  setHabitState:state=>setHabitSnapshot(state?{day:'2027-01-02',state}:null),
   setProgress:xp=>setProgress({...initialProgress,xp}),
   unmount:()=>setMounted(false)
  };
  return <main id="personal-planner" className="mx-auto min-h-screen max-w-xl space-y-4 p-4 text-slate-900 dark:text-slate-50">
   <h1 className="text-lg font-bold">Nuby browser fixture</h1>
   <section className="flex flex-wrap items-center gap-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-900">
-   {mounted&&<HabitCreature key={owner} uid={owner} progress={progress}/>}
+   {mounted&&<HabitCreature key={owner} uid={owner} progress={progress} habitSnapshot={habitSnapshot}/>}
    <div data-nuby-target="progress"><p data-testid="fixture-xp">{progress.xp} XP</p><p data-testid="fixture-completed">{progress.completed} desafíos</p></div>
   </section>
   <button type="button" data-nuby-target="habit" data-nuby-done="false" className="min-h-[44px] w-full rounded-lg bg-slate-100 p-2 dark:bg-slate-800" onClick={()=>setClicks(n=>n+1)}>Hábito sintético</button>

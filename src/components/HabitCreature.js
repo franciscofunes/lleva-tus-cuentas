@@ -129,7 +129,7 @@ function viewport(){
  return {left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight};
 }
 
-export default function HabitCreature({progress,uid}){
+export default function HabitCreature({progress,uid,habitSnapshot}){
  const form=habitCreatureForm(progress);
  const handleRef=useRef(null),startRef=useRef(null),nativeCleanup=useRef(null),dock=useRef(null),dockZone=useRef(null),hovered=useRef(null),reactionTimer=useRef(null),action=useRef(null),gesture=useRef(null),focusAfterMove=useRef(false),comicTrigger=useRef(null),lastTap=useRef(null);
  const [portal]=useState(()=>document.createElement('div'));
@@ -408,7 +408,7 @@ export default function HabitCreature({progress,uid}){
    {floating&&<button type="button" data-nuby-explore className={iconControl+' left-0 top-0'} aria-label={exploring?'Pausar exploración de Nuby':'Explorar con Nuby'} aria-pressed={exploring} title={exploring?'Pausar exploración':'Explorar hábitos cercanos'} onClick={beginExploring}><span className={'rounded-full p-1 shadow-sm '+(exploring?'bg-violet-100 dark:bg-violet-900':'bg-white dark:bg-slate-900')}>{exploring?<FiPause aria-hidden="true" size={14}/>:<FiCompass aria-hidden="true" size={14}/>}</span></button>}
   {floating&&reaction&&<div role="status" className={'pointer-events-none absolute z-10 w-44 max-w-[calc(100vw-24px)] rounded-xl border border-violet-300 bg-white p-2 text-xs font-medium text-slate-800 shadow-md dark:border-violet-600 dark:bg-slate-900 dark:text-slate-100 '+(position.y-viewport().top>110?'bottom-full mb-1':'top-full mt-1')} style={{left:Math.max(viewport().left+12-position.x,Math.min(0,viewport().left+viewport().width-position.x-188))}}>{reaction}</div>}
   </div>,portal)}
-  {comicOpen&&<NubyComic key={uid} uid={uid} progress={progress} form={form} renderCreature={(mood,responseCue)=> <CreatureVisual form={form} floating paused={false} mood={mood} responseCue={responseCue}/>} onClose={()=>setComicOpen(false)}/>}
+  {comicOpen&&<NubyComic key={uid} uid={uid} progress={progress} habitSnapshot={habitSnapshot} form={form} renderCreature={(mood,responseCue)=> <CreatureVisual form={form} floating paused={false} mood={mood} responseCue={responseCue}/>} onClose={()=>setComicOpen(false)}/>}
  </div>;
 }
 

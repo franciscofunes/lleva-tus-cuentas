@@ -1,8 +1,9 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import NubyMemory from './NubyMemory';
 import NubyMemoryShare from './NubyMemoryShare';
 import {NUBY_DEFAULT_STYLE,NUBY_PERSONALITIES,personalityPayload,nubyPersonalityKey,readNubyPersonality,writeNubyPersonality,nubyGuidedMood} from '../utils/nubyPersonality';
+import {NUBY_COMPANION_FOCUSES,NUBY_HABIT_STATES,nubyHabitSnapshotKey} from '../utils/nubyCompanion';
 import {evolutionProgress} from '../utils/habitEvolution';
 import {NUBY_TOPICS,nubyTurns,requestNubyReflection,watchNubyOwner,isCurrentNubyOwner} from '../services/nubyReflectionService';
 
@@ -22,7 +23,7 @@ function Bubble({children,own=false,delay=0}){
  </div>;
 }
 
-export default function NubyComic({uid,progress,form,renderCreature,onClose}){
+export default function NubyComic({uid,progress,form,renderCreature,onClose,habitSnapshot}){
  const dialog=useRef(null),close=useRef(null),composer=useRef(null),latest=useRef(null),active=useRef(null),closeFn=useRef(onClose);
  closeFn.current=onClose;
  const [memoryOpen,setMemoryOpen]=useState(false),memoryButton=useRef(null),wasMemory=useRef(false);
@@ -31,6 +32,8 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  const memoryEnabled=process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED==='true';
  const [memoryPicker,setMemoryPicker]=useState(false),[memorySelection,setMemorySelection]=useState(null);
  const [topic,setTopic]=useState(0),[step,setStep]=useState(0),[optIn,setOptIn]=useState(false),[consent,setConsent]=useState(false),[share,setShare]=useState(false);
+ const [companionOpen,setCompanionOpen]=useState(false),[companionFocus,setCompanionFocus]=useState(''),[companionPreview,setCompanionPreview]=useState(null),[companion,setCompanion]=useState(null),[companionNotice,setCompanionNotice]=useState('');
+ const habitKey=nubyHabitSnapshotKey(habitSnapshot);
  const [draft,setDraft]=useState(''),[exchanges,setExchanges]=useState([]),[pending,setPending]=useState(false),[error,setError]=useState(''),[mood,setMood]=useState('calm'),[context,setContext]=useState(null);
  const [styleState,setStyleState]=useState({owner:uid,style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null});
  const [personalityOpen,setPersonalityOpen]=useState(false),[styleNotice,setStyleNotice]=useState('');
@@ -60,8 +63,19 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
   if(request){clearTimeout(request.timer);request.controller.abort();}
  },[]);
  const reset=useCallback(()=>{
-  cancel();setPending(false);setDraft('');setExchanges([]);setError('');setMood('calm');setContext(null);setMemoryPicker(false);setMemorySelection(null);
+  cancel();setPending(false);setDraft('');setExchanges([]);setError('');setMood('calm');setContext(null);setMemoryPicker(false);setMemorySelection(null);setCompanionOpen(false);setCompanionFocus('');setCompanionPreview(null);setCompanion(null);setCompanionNotice('');
  },[cancel]);
+ // A shared snapshot is frozen. Never silently refresh its scope or reuse echoes after a change.
+ useLayoutEffect(()=>{
+  if(companion?.sourceKey&&companion.sourceKey!==habitKey){reset();setCompanionNotice('El estado de tus hábitos cambió o dejó de estar disponible. Elegí de nuevo el acompañamiento.');}
+  else if(companionPreview&&companionPreview!==habitKey)setCompanionPreview(null);
+ },[companion,companionPreview,habitKey,reset]);
+ const authorizeCompanion=()=>{
+  if(!consent||!isCurrentNubyOwner(uid)||!Object.prototype.hasOwnProperty.call(NUBY_COMPANION_FOCUSES,companionFocus))return;
+  const include=companionFocus==='habits'&&habitKey&&companionPreview===habitKey;
+  const payload={consent:true,focus:companionFocus,...(include?{habitState:habitSnapshot.state}:{})};
+  reset();setCompanion({payload,sourceKey:include?habitKey:null});
+ };
  const leaveAi=()=>{reset();setConsent(false);setOptIn(false);setShare(false);};
  const chooseStyle=next=>{
   if(!isCurrentNubyOwner(uid)||!Object.prototype.hasOwnProperty.call(NUBY_PERSONALITIES,next)||next===style)return;
@@ -111,22 +125,23 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  useEffect(()=>{
   if(consent&&exchanges.length)latest.current?.scrollIntoView?.({block:'nearest',behavior:'auto'});
  },[consent,exchanges]);
- useEffect(()=>{if(consent&&!memoryPicker&&!personalityOpen)composer.current?.focus();},[consent,memoryPicker,personalityOpen]);
+ useEffect(()=>{if(consent&&!memoryPicker&&!personalityOpen&&!companionOpen)composer.current?.focus();},[consent,memoryPicker,personalityOpen,companionOpen]);
  const selectTopic=i=>{if(i!==topic){reset();setTopic(i);setStep(0);}};
  const submit=async event=>{
   event.preventDefault();
-  if(!uid||!consent||active.current||memoryPicker||personalityOpen||!draft.trim())return;
+  if(!uid||!consent||active.current||memoryPicker||personalityOpen||companionOpen||!draft.trim())return;
+  if(companion?.sourceKey&&companion.sourceKey!==habitKey){reset();setCompanionNotice('El estado de tus hábitos cambió. Elegí de nuevo el acompañamiento.');return;}
   let messages;
-  try{messages=nubyTurns(exchanges,draft,NUBY_TOPICS[topic],share,memorySelection,selection);}catch{setError('Escribí un mensaje de hasta 1200 caracteres.');return;}
+  try{messages=nubyTurns(exchanges,draft,NUBY_TOPICS[topic],share,memorySelection,selection,companion?.payload);}catch{setError('Escribí un mensaje de hasta 1200 caracteres.');return;}
   const user=draft.trim(),controller=new AbortController();
   const request={controller,timer:null};active.current=request;
-  setPending(true);setError('');
+  setPending(true);setError('');setCompanionNotice('');
   request.timer=setTimeout(()=>{
    if(active.current!==request)return;
    cancel();setPending(false);setError('Nuby tardó demasiado. Podés reintentar con tu mensaje.');
   },32000);
   try{
-   const reply=await requestNubyReflection(uid,{consent:true,shareProgress:share,topic:NUBY_TOPICS[topic],messages,...(memorySelection?{memorySelection}:{}),...(selection?{personality:selection}:{})},controller.signal);
+   const reply=await requestNubyReflection(uid,{consent:true,shareProgress:share,topic:NUBY_TOPICS[topic],messages,...(memorySelection?{memorySelection}:{}),...(selection?{personality:selection}:{}),...(companion?{companion:companion.payload}:{})},controller.signal);
    if(active.current!==request||controller.signal.aborted)return;
    const id=++replySequence.current; // volatile render cue, never sent or persisted
    setExchanges(previous=>[...previous.slice(-3),{id,user,bubbles:reply.bubbles}]);setDraft('');setMood(reply.mood);setContext(reply.contextStatus);
@@ -204,6 +219,20 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       <button type="button" className={secondary} onClick={leaveAi}>Volver sin IA</button>
      </div>
      <label className="flex min-h-[44px] items-center gap-2 text-xs text-slate-100"><input type="checkbox" checked={share} onChange={e=>{reset();setShare(e.target.checked);}} className="h-5 w-5 shrink-0 accent-violet-400"/> Compartir progreso (cambiarlo reinicia esta charla)</label>
+     <div className="space-y-2 rounded-xl border border-violet-300/40 bg-slate-900 p-3">
+      {companionNotice&&<p role="status" className="text-xs text-amber-200">{companionNotice}</p>}
+      {companion?<><p role="status" className="text-sm text-teal-200">Acompañamiento autorizado: {NUBY_COMPANION_FOCUSES[companion.payload.focus].label}{companion.payload.habitState?' · '+NUBY_HABIT_STATES[companion.payload.habitState]:''}</p><button type="button" className={secondary} onClick={reset}>Dejar de compartir acompañamiento</button></>:<>
+       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-200">Sin acompañamiento compartido.</p><button type="button" className={secondary} aria-expanded={companionOpen} aria-controls="nuby-companion" disabled={pending||memoryPicker} onClick={()=>{setCompanionOpen(v=>!v);setCompanionFocus('');setCompanionPreview(null);}}>Acompañamiento</button></div>
+       {companionOpen&&<section id="nuby-companion" aria-label="Elegí un acompañamiento" className="space-y-3 border-t border-violet-300/30 pt-3">
+        <p className="text-sm text-slate-100">Elegí qué querés conversar. Cambiar el contexto reinicia la charla. No se consultan metas de ahorro, diario ni historial.</p>
+        <div role="group" aria-label="Enfoque de acompañamiento" className="flex flex-wrap gap-2">{Object.entries(NUBY_COMPANION_FOCUSES).map(([key,value])=><button key={key} type="button" className={companionFocus===key?primary:secondary} aria-pressed={companionFocus===key} onClick={()=>{setCompanionFocus(key);setCompanionPreview(null);}}>{value.label}</button>)}</div>
+        {companionFocus&&<p className="text-sm text-slate-200">{NUBY_COMPANION_FOCUSES[companionFocus].prompt}</p>}
+        {companionFocus==='habits'&&(habitKey?<><button type="button" className={secondary} aria-pressed={companionPreview===habitKey} onClick={()=>setCompanionPreview(v=>v===habitKey?null:habitKey)}>Incluir estado de hoy</button>{companionPreview===habitKey&&<p className="text-sm text-violet-100">Estado a compartir: {NUBY_HABIT_STATES[habitSnapshot.state]}. Solo esta categoría, sin nombres, fechas ni cantidades.</p>}</>:<p className="text-xs text-slate-300">Estado de hoy no disponible. Podés conversar sin ese dato.</p>)}
+        <p className="text-xs text-slate-300">El enfoque y, si lo elegís, ese estado se enviarán al proveedor de IA al pulsar Enviar. No se guardan ni otorgan XP.</p>
+        <div className="flex flex-wrap gap-2"><button type="button" className={secondary} onClick={()=>{setCompanionOpen(false);setCompanionFocus('');setCompanionPreview(null);}}>Cancelar acompañamiento</button><button type="button" className={primary} disabled={!companionFocus} onClick={authorizeCompanion}>Autorizar acompañamiento</button></div>
+       </section>}
+      </>}
+     </div>
      {memoryEnabled&&<div className="space-y-2 rounded-xl border border-violet-300/40 bg-slate-900 p-3">
       {memorySelection?<><p role="status" className="text-xs text-teal-200">{memorySelection.records.length} recuerdo(s) autorizado(s) para esta charla. Se verifican al enviar.</p><button type="button" className={secondary} onClick={reset}>Dejar de compartir recuerdos</button></>:!memoryPicker&&<><p className="text-xs text-slate-200">Sin recuerdos compartidos. Si elegís recuerdos, se reinicia la charla.</p><button type="button" className={secondary} onClick={()=>{reset();setMemoryPicker(true);}}>Elegir recuerdos para la IA</button></>}
       {memoryPicker&&<NubyMemoryShare key={uid} uid={uid} primary={primary} secondary={secondary} onCancel={()=>setMemoryPicker(false)} onApply={records=>{setMemorySelection({consent:true,records});setMemoryPicker(false);}}/>}
@@ -222,10 +251,10 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
      {error&&<p role="alert" className="text-sm text-amber-200">{error}{draft.trim()?' Tu mensaje sigue acá.':''}</p>}
      <form onSubmit={submit} className="mt-auto flex shrink-0 flex-col gap-2">
       <label htmlFor="nuby-message" className="text-sm font-semibold text-violet-100">Tu mensaje</label>
-      <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending||memoryPicker} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full min-w-0 resize-none rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button key="cancel" type="button" className={secondary} onClick={e=>{e.preventDefault();cancel();setPending(false);}}>Cancelar respuesta</button>:<button key="send" type="submit" disabled={!draft.trim()||memoryPicker} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
+      <textarea ref={composer} id="nuby-message" rows={3} maxLength={1200} value={draft} disabled={pending||memoryPicker||companionOpen} onChange={e=>setDraft(e.target.value)} placeholder="¿Qué estás descubriendo de vos?" className="w-full min-w-0 resize-none rounded-2xl border border-violet-300/60 bg-slate-900 p-3 text-base text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-300"/>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-slate-300">{draft.length}/1200 · Sin XP</span>{pending?<button key="cancel" type="button" className={secondary} onClick={e=>{e.preventDefault();cancel();setPending(false);}}>Cancelar respuesta</button>:<button key="send" type="submit" disabled={!draft.trim()||memoryPicker||companionOpen} className={primary}>{error?'Reintentar':'Enviar'}</button>}</div>
      </form>
-     <p className="text-xs text-slate-300">Nuby usa los turnos recientes y solo los recuerdos que autorizaste. Al salir se descarta la charla. No reemplaza asesoramiento profesional.</p>
+     <p className="text-xs text-slate-300">Nuby usa los turnos recientes y solo los contextos que autorizaste. Al salir se descarta la charla. No reemplaza asesoramiento profesional.</p>
     </div>}
     </>}
    </div>
