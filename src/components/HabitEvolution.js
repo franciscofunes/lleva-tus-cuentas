@@ -6,7 +6,7 @@ import HabitLearningAnalytics from './HabitLearningAnalytics';
 import HabitCreature from './HabitCreature';
 const action='flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-300';
 const dateLabel=day=>new Date(day+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short',year:'numeric'});
-export default function HabitEvolution({uid,habits=[],revision=0,initialHistoryOpen=false,onPreferences}){
+export default function HabitEvolution({uid,habits=[],revision=0,initialHistoryOpen=false,onPreferences,habitSnapshot}){
  const [data,setData]=useState(null),[error,setError]=useState(false),[detailsOpen,setDetailsOpen]=useState(initialHistoryOpen),[panel,setPanel]=useState(initialHistoryOpen?'history':'');
  const [retry,setRetry]=useState(0),[history,setHistory]=useState(null),[historyError,setHistoryError]=useState(false),[historyRetry,setHistoryRetry]=useState(0);
  useEffect(()=>{
@@ -41,7 +41,7 @@ export default function HabitEvolution({uid,habits=[],revision=0,initialHistoryO
   {!data&&!error&&<p role="status" className="text-xs text-slate-500 dark:text-slate-400">Cargando progreso…</p>}
   {data&&<>
    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-    <HabitCreature key={uid} uid={uid} progress={data}/>
+    <HabitCreature key={uid} uid={uid} progress={data} habitSnapshot={habitSnapshot}/>
     <div data-nuby-target="progress" className="min-w-[110px] flex-1 space-y-1">
      <p className="text-xs text-slate-600 dark:text-slate-300">Puntos acumulados</p>
      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{p.xp} XP</p>

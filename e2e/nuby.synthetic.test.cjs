@@ -37,13 +37,13 @@ async function fixture(t,{width=390,height=844,theme='dark',touch=true,reducedMo
  await visible(page.getByRole('button',{name:'Reflexionar'}));
  return {page,context,state,dialog:page.getByRole('dialog',{name:'Universo de Nuby'})};
 }
-async function assertPrivacy(page,state){
+async function assertPrivacy(page,state,companionAllowed=false){
  assert.equal(await page.getByTestId('fixture-xp').textContent(),'343 XP');
  assert.equal(await page.getByTestId('fixture-completed').textContent(),'34 desafíos');
  assert.deepEqual(await page.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,databases:(await indexedDB.databases()).length})),{local:0,session:0,databases:0});
  for(const call of state.calls){
   assert.equal(call.auth,'Bearer synthetic-nuby-token');
-  assert.deepEqual(Object.keys(call.body).sort(),['consent','messages','shareProgress','topic']);
+  assert.deepEqual(Object.keys(call.body).sort(),[...(companionAllowed&&call.body.companion?['companion']:[]),'consent','messages','shareProgress','topic']);
   assert.equal(call.body.consent,true);
   assert.ok(call.body.messages.length<=7);
   assert.ok(call.body.messages.reduce((sum,m)=>sum+m.content.length,0)<=6000);
@@ -534,4 +534,31 @@ test('N5.6 rotates original guided questions offline, then acknowledges a valida
  assert.equal(await canvas.evaluate(el=>el===window.qaN56Canvas),true);
  assert.equal(await page.evaluate(()=>window.qaN56Reactions.includes('true')),false,'Reduced motion must not replay the response gesture');
  assert.equal(state.calls.length,2);await assertPrivacy(page,state);
+});
+
+test('N6a opt-in companion at mobile width previews exact local scope, revokes changed snapshot and preserves XP', {timeout:45000},async t=>{
+ const {page,dialog,state}=await fixture(t,{width:390,webgl:false});
+ await openAi(page,dialog);
+ await dialog.getByRole('button',{name:'Acompañamiento',exact:true}).click();
+ await dialog.getByRole('button',{name:'Hábitos de hoy',exact:true}).click();
+ assert.equal(await dialog.getByText(/Estado a compartir/).count(),0);
+ await dialog.getByRole('button',{name:'Incluir estado de hoy'}).click();
+ await visible(dialog.getByText(/Estado a compartir: Hay hábitos realizados y otros pendientes/));
+ assert.equal(state.calls.length,0);
+ await dialog.getByRole('button',{name:'Autorizar acompañamiento'}).click();
+ assert.equal(state.calls.length,0);
+ await send(dialog,'Paso sintético');
+ await visible(dialog.getByText(response().bubbles[0]));
+ assert.deepEqual(state.calls[0].body.companion,{consent:true,focus:'habits',habitState:'partial'});
+ assert.ok(!JSON.stringify(state.calls[0].body).includes('2027-01-02'));
+ await page.evaluate(()=>window.nubyFixture.setHabitState('complete'));
+ await visible(dialog.getByText(/El estado de tus hábitos cambió/));
+ assert.equal(await dialog.getByText(response().bubbles[0]).count(),0);
+ await send(dialog,'Sin estado');
+ await visible(dialog.getByText(response().bubbles[0]));
+ assert.equal(state.calls[1].body.companion,undefined);
+ assert.deepEqual(state.calls[1].body.messages,[{role:'user',content:'Sin estado'}]);
+ assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ assert.equal(await page.getByTestId('fixture-clicks').textContent(),'0');
+ assert.equal(state.calls.length,2);await assertPrivacy(page,state,true);
 });

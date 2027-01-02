@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {TextEncoder} from 'util';
 import NubyComic from './NubyComic';
+import {nubyHabitSnapshot,nubyHabitSnapshotKey,isNubyCompanion} from '../utils/nubyCompanion';
 import {loadNubyMemories} from '../services/nubyMemoryService';
 jest.mock('../services/nubyMemoryService',()=>({loadNubyMemories:jest.fn()}));
 import {auth} from '../shared/config/firebase/firebase.config';
@@ -454,4 +455,73 @@ test('validated reply gesture is bounded, happens once, and never replays after 
   expect(motion(90,true,mood,null,4).reaction).toBeGreaterThan(0);
   expect(motion(130,true,'listening',null,4).reaction).toBe(0);
  }
+});
+
+test('N6a computes only a bounded aggregate of scheduled habits and does not miscount other days or records',()=>{
+ const day='2027-01-02';
+ expect(nubyHabitSnapshot(day,['a','b','b'],['other','a'],true)).toEqual({day,state:'partial'});
+ expect(nubyHabitSnapshot(day,['a'],['a','other'],true)).toEqual({day,state:'complete'});
+ expect(nubyHabitSnapshot(day,['a'],['other'],true)).toEqual({day,state:'pending'});
+ expect(nubyHabitSnapshot(day,[],['other'],true)).toEqual({day,state:'none'});
+ expect(nubyHabitSnapshot(day,['a'],[],false)).toBeNull();
+ expect(nubyHabitSnapshot(day,['a'],null,true)).toBeNull();
+ expect(nubyHabitSnapshotKey({day,state:'partial'})).toBe(day+':partial');
+ expect(nubyHabitSnapshotKey({day,state:'private detail'})).toBeNull();
+ for(const value of [null,{focus:'habits'},{consent:false,focus:'habits'},{consent:true,focus:'goals',habitState:'complete'},{consent:true,focus:'habits',habitState:'partial',day},{consent:true,focus:'portfolio'}]){
+  expect(isNubyCompanion(value)).toBe(false);
+ }
+});
+test('N6a only sends separately authorized focus and optional aggregate, then revokes stale context and dialogue',async()=>{
+ const snapshot={day:'2027-01-02',state:'partial'};
+ global.fetch.mockResolvedValue(response());
+ const {rerender}=render(<NubyComic {...props} habitSnapshot={snapshot}/>);
+ enter();click('Acompañamiento');click('Hábitos de hoy');
+ expect(screen.queryByText(/Estado a compartir/)).not.toBeInTheDocument();
+ click('Incluir estado de hoy');
+ expect(screen.getByText(/Estado a compartir/)).toHaveTextContent('Hay hábitos realizados y otros pendientes');
+ expect(global.fetch).not.toHaveBeenCalled();
+ click('Autorizar acompañamiento');
+ expect(global.fetch).not.toHaveBeenCalled();
+ send('Un paso de prueba');
+ await screen.findByText(reply.bubbles[0]);
+ expect(payload(0)).toEqual({consent:true,shareProgress:false,topic:'achievements',messages:[{role:'user',content:'Un paso de prueba'}],companion:{consent:true,focus:'habits',habitState:'partial'}});
+ expect(JSON.stringify(payload(0))).not.toContain(snapshot.day);
+ rerender(<NubyComic {...props} habitSnapshot={{day:snapshot.day,state:'complete'}}/>);
+ expect(screen.queryByText(reply.bubbles[0])).not.toBeInTheDocument();
+ expect(screen.getByText(/El estado de tus hábitos cambió/)).toBeInTheDocument();
+ send('Sin contexto');
+ await screen.findByText(reply.bubbles[0]);
+ expect(payload(1).companion).toBeUndefined();
+ expect(payload(1).messages).toEqual([{role:'user',content:'Sin contexto'}]);
+ expect(progress).toEqual({xp:343,completed:34});
+});
+test('N6a focus-only without habit data, revocation aborts in-flight and prohibits stale responses',async()=>{
+ let finish;
+ global.fetch.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+ render(<NubyComic {...props}/>);
+ enter();click('Acompañamiento');click('Hábitos de hoy');
+ expect(screen.getByText(/Estado de hoy no disponible/)).toBeInTheDocument();
+ click('Metas personales');click('Autorizar acompañamiento');
+ send('Solo una intención');
+ await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+ expect(payload(0).companion).toEqual({consent:true,focus:'goals'});
+ const signal=global.fetch.mock.calls[0][1].signal;
+ click('Dejar de compartir acompañamiento');
+ expect(signal.aborted).toBe(true);
+ await act(async()=>finish(response()));
+ expect(screen.queryByText(reply.bubbles[0])).not.toBeInTheDocument();
+ expect(screen.queryByText('Solo una intención')).not.toBeInTheDocument();
+ click('Acompañamiento');click('Aprendizajes');click('Autorizar acompañamiento');
+ global.fetch.mockResolvedValueOnce(response());
+ send('Conectar ideas');
+ await screen.findByText(reply.bubbles[0]);
+ expect(payload(1).companion).toEqual({consent:true,focus:'learning'});
+ expect(payload(1).messages).toEqual([{role:'user',content:'Conectar ideas'}]);
+ click('Volver sin IA');enter();
+ expect(screen.queryByText(/Acompañamiento autorizado/)).not.toBeInTheDocument();
+});
+test('N6a service rejects malformed optional scopes before auth or fetch',async()=>{
+ await expect(requestNubyReflection('owner-a',{consent:true,shareProgress:false,topic:'goals',messages:[],companion:{consent:true,focus:'habits',habitState:'complete',uid:'other'}},new AbortController().signal)).rejects.toThrow('Acompañamiento inválido');
+ expect(auth.currentUser.getIdToken).not.toHaveBeenCalled();
+ expect(global.fetch).not.toHaveBeenCalled();
 });
