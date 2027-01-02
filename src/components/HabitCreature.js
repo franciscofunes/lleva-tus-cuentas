@@ -24,7 +24,7 @@ function FallbackCreature({stage}){
  </div>;
 }
 
-export function CreatureVisual({form,paused,floating,mood}){
+export function CreatureVisual({form,paused,floating,mood,responseCue}){
  const host=useRef(null),[ready,setReady]=useState(false);
  const attention=useRef(null),attentionEnabled=useRef(false);
  const clearAttention=()=>{attention.current=null;};
@@ -33,8 +33,8 @@ export function CreatureVisual({form,paused,floating,mood}){
  };
  const {stage,scale,color}=form;
  const [loadingScene,setLoadingScene]=useState(false);
- const pause=useRef(paused),expression=useRef(mood),currentForm=useRef({stage,scale,color}),resync=useRef(null);
- useLayoutEffect(()=>{pause.current=paused;expression.current=mood;currentForm.current={stage,scale,color};resync.current?.();},[paused,mood,stage,scale,color]);
+ const pause=useRef(paused),expression=useRef(mood),cue=useRef(responseCue),currentForm=useRef({stage,scale,color}),resync=useRef(null);
+ useLayoutEffect(()=>{pause.current=paused;expression.current=mood;cue.current=responseCue;currentForm.current={stage,scale,color};resync.current?.();},[paused,mood,responseCue,stage,scale,color]);
  useEffect(()=>{
   const element=host.current;
   if(!element||typeof window==='undefined'||!window.WebGL2RenderingContext)return undefined;
@@ -46,7 +46,7 @@ export function CreatureVisual({form,paused,floating,mood}){
   const remove=()=>{stop();instance?.dispose();instance=null;};
   const draw=(time,animated)=>{
    instance.setQuality?.(budget.quality());
-   instance.render(time,animated,expression.current,animated?attention.current:null);
+   instance.render(time,animated,expression.current,animated?attention.current:null,cue.current);
   };
   const tick=time=>{
    frame=0;
@@ -408,7 +408,7 @@ export default function HabitCreature({progress,uid}){
    {floating&&<button type="button" data-nuby-explore className={iconControl+' left-0 top-0'} aria-label={exploring?'Pausar exploración de Nuby':'Explorar con Nuby'} aria-pressed={exploring} title={exploring?'Pausar exploración':'Explorar hábitos cercanos'} onClick={beginExploring}><span className={'rounded-full p-1 shadow-sm '+(exploring?'bg-violet-100 dark:bg-violet-900':'bg-white dark:bg-slate-900')}>{exploring?<FiPause aria-hidden="true" size={14}/>:<FiCompass aria-hidden="true" size={14}/>}</span></button>}
   {floating&&reaction&&<div role="status" className={'pointer-events-none absolute z-10 w-44 max-w-[calc(100vw-24px)] rounded-xl border border-violet-300 bg-white p-2 text-xs font-medium text-slate-800 shadow-md dark:border-violet-600 dark:bg-slate-900 dark:text-slate-100 '+(position.y-viewport().top>110?'bottom-full mb-1':'top-full mt-1')} style={{left:Math.max(viewport().left+12-position.x,Math.min(0,viewport().left+viewport().width-position.x-188))}}>{reaction}</div>}
   </div>,portal)}
-  {comicOpen&&<NubyComic key={uid} uid={uid} progress={progress} form={form} renderCreature={mood=> <CreatureVisual form={form} floating paused={false} mood={mood}/>} onClose={()=>setComicOpen(false)}/>}
+  {comicOpen&&<NubyComic key={uid} uid={uid} progress={progress} form={form} renderCreature={(mood,responseCue)=> <CreatureVisual form={form} floating paused={false} mood={mood} responseCue={responseCue}/>} onClose={()=>setComicOpen(false)}/>}
  </div>;
 }
 

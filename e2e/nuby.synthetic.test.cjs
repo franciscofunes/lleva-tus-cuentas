@@ -495,3 +495,43 @@ test('contextual memory consent, selected refs only, revoke and clean next conve
  assert.equal(await page.getByTestId('fixture-completed').textContent(),'34 desafíos');
  assert.deepEqual(await page.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,databases:(await indexedDB.databases()).length})),{local:0,session:0,databases:0});
 });
+
+test('N5.6 rotates original guided questions offline, then acknowledges a validated reply on the same canvas', {timeout:60000},async t=>{
+ const {page,dialog,state}=await fixture(t,{width:1440,height:1050,touch:false,webgl:true,reducedMotion:'no-preference'});
+ await page.getByRole('button',{name:'Reflexionar'}).click();await visible(dialog);
+ const text=()=>dialog.locator('[aria-live="polite"]').first().textContent();
+ const first=await text(),seen=new Set([first]);
+ for(let i=0;i<3;i++){await dialog.getByRole('button',{name:'Otra pregunta'}).click();seen.add(await text());}
+ assert.equal(seen.size,4);
+ await dialog.getByRole('button',{name:'Otra pregunta'}).click();assert.equal(await text(),first);
+ assert.equal(state.calls.length,0);
+ const canvas=dialog.locator('canvas');await visible(canvas);
+ await canvas.evaluate(el=>{
+  window.qaN56Canvas=el;window.qaN56Reactions=[];
+  new MutationObserver(records=>{for(const r of records)window.qaN56Reactions.push(r.oldValue);window.qaN56Reactions.push(el.dataset.nubyReacting);}).observe(el,{attributes:true,attributeFilter:['data-nuby-reacting'],attributeOldValue:true});
+ });
+ await dialog.getByRole('button',{name:'Conversar con IA'}).click();
+ await dialog.getByRole('button',{name:'Acepto conversar con IA'}).click();
+ let deliver;
+ state.reply=()=>new Promise(resolve=>{deliver=resolve;});
+ await send(dialog,'Un logro de prueba.');
+ await waitFor(()=>state.calls.length===1&&!!deliver);
+ // The live canvas drifts continuously; Playwright's stable-element action would time out.
+ await canvas.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}));
+ await waitFor(()=>canvas.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('.ltc-nuby-scroll').getBoundingClientRect();return r.bottom>Math.max(0,p.top)&&r.top<Math.min(innerHeight,p.bottom);}));
+ deliver({status:200,body:{...response(),mood:'warm',bubbles:['Un paso pequeño también merece atención.']}});
+ await visible(dialog.locator('[aria-label="Viñetas de la conversación"]').getByText('Un paso pequeño también merece atención.'));
+ await waitFor(()=>page.evaluate(()=>window.qaN56Reactions.includes('true')),15000);
+ await waitFor(async()=>await canvas.getAttribute('data-nuby-reacting')==='false',15000);
+ assert.equal(await canvas.evaluate(el=>el===window.qaN56Canvas),true);
+ assert.equal(await dialog.locator('[data-nuby-expression]').getAttribute('data-nuby-expression'),'warm');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.evaluate(()=>{window.qaN56Reactions.length=0;});
+ state.reply=async()=>({status:200,body:{...response(),mood:'thoughtful',bubbles:['Otra reflexión de prueba.']}});
+ await send(dialog,'Otra idea.');
+ await visible(dialog.getByText('Otra reflexión de prueba.'));
+ await waitFor(async()=>await canvas.getAttribute('data-nuby-reacting')==='false');
+ assert.equal(await canvas.evaluate(el=>el===window.qaN56Canvas),true);
+ assert.equal(await page.evaluate(()=>window.qaN56Reactions.includes('true')),false,'Reduced motion must not replay the response gesture');
+ assert.equal(state.calls.length,2);await assertPrivacy(page,state);
+});

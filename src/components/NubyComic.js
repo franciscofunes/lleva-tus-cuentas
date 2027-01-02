@@ -2,14 +2,14 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import NubyMemory from './NubyMemory';
 import NubyMemoryShare from './NubyMemoryShare';
-import {NUBY_DEFAULT_STYLE,NUBY_PERSONALITIES,personalityPayload,nubyPersonalityKey,readNubyPersonality,writeNubyPersonality} from '../utils/nubyPersonality';
+import {NUBY_DEFAULT_STYLE,NUBY_PERSONALITIES,personalityPayload,nubyPersonalityKey,readNubyPersonality,writeNubyPersonality,nubyGuidedMood} from '../utils/nubyPersonality';
 import {evolutionProgress} from '../utils/habitEvolution';
 import {NUBY_TOPICS,nubyTurns,requestNubyReflection,watchNubyOwner,isCurrentNubyOwner} from '../services/nubyReflectionService';
 
 const topics=[
- {name:'Mis logros',lines:['Lo que repetís con intención puede convertirse en parte de quien sos. ¿Qué pequeño logro merece que lo reconozcas hoy?','A veces el progreso parece invisible. ¿Qué cambió en tu manera de actuar, aunque nadie más lo haya notado?']},
- {name:'Mis metas',lines:['Una meta no tiene por qué ser una carrera. ¿Qué dirección te gustaría elegir, aun si avanzaras despacio?','¿Cuál sería un paso pequeño y concreto que podrías dar sin exigirte perfección?']},
- {name:'Mis aprendizajes',lines:['Aprender también es cambiar de perspectiva. ¿Qué idea de estos días te gustaría llevar a tu vida cotidiana?','¿Qué pregunta sigue abierta para vos? No siempre necesitamos una respuesta inmediata.']},
+ {name:'Mis logros',lines:['Lo que repetís con intención puede convertirse en parte de quien sos. ¿Qué pequeño logro merece que lo reconozcas hoy?','A veces el progreso parece invisible. ¿Qué cambió en tu manera de actuar, aunque nadie más lo haya notado?','Un logro puede ser pedir ayuda, cambiar de idea o empezar otra vez. ¿Qué gesto merece atención hoy?','¿Qué parte de un avance conservarías aunque nadie pudiera medirlo?']},
+ {name:'Mis metas',lines:['Una meta no tiene por qué ser una carrera. ¿Qué dirección te gustaría elegir, aun si avanzaras despacio?','¿Cuál sería un paso pequeño y concreto que podrías dar sin exigirte perfección?','¿Qué valor querés cuidar mientras avanzás hacia esa meta?','Si el camino cambia, ¿qué parte de tu intención seguiría siendo importante?']},
+ {name:'Mis aprendizajes',lines:['Aprender también es cambiar de perspectiva. ¿Qué idea de estos días te gustaría llevar a tu vida cotidiana?','¿Qué pregunta sigue abierta para vos? No siempre necesitamos una respuesta inmediata.','¿Qué idea nueva te gustaría contrastar con algo que ya conocías?','¿Qué te sorprendió cuando miraste un problema de otra manera?']},
 ];
 const action='min-h-[44px] rounded-full border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:opacity-50';
 const secondary=action+' border-violet-400/60 bg-slate-900 text-violet-100';
@@ -34,7 +34,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  const [draft,setDraft]=useState(''),[exchanges,setExchanges]=useState([]),[pending,setPending]=useState(false),[error,setError]=useState(''),[mood,setMood]=useState('calm'),[context,setContext]=useState(null);
  const [styleState,setStyleState]=useState({owner:uid,style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null});
  const [personalityOpen,setPersonalityOpen]=useState(false),[styleNotice,setStyleNotice]=useState('');
- const personalityButton=useRef(null),wasPersonality=useRef(false),styleTouched=useRef(false);
+ const personalityButton=useRef(null),wasPersonality=useRef(false),styleTouched=useRef(false),replySequence=useRef(0);
  const ownerStyle=styleState.owner===uid?styleState:{style:NUBY_DEFAULT_STYLE,saved:NUBY_DEFAULT_STYLE,key:null};
  const style=ownerStyle.style,profile=NUBY_PERSONALITIES[style],selection=personalityPayload(style);
  useEffect(()=>{
@@ -51,7 +51,9 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
  const p=evolutionProgress(progress);
  // Local visual state only: do not inspect message meaning or add fields to requests.
  const composing=consent&&Boolean(draft.trim());
- const portraitMood=exchanges.length?mood:profile.mood;
+ const guidedLines=profile.lines?.[topic]||topics[topic].lines;
+ const replyCue=exchanges[exchanges.length-1]?.id||0;
+ const portraitMood=exchanges.length?mood:consent?profile.mood:nubyGuidedMood(style,step);
  const visualMood=pending?'processing':composing?'listening':portraitMood;
  const cancel=useCallback(()=>{
   const request=active.current;active.current=null;
@@ -126,7 +128,8 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
   try{
    const reply=await requestNubyReflection(uid,{consent:true,shareProgress:share,topic:NUBY_TOPICS[topic],messages,...(memorySelection?{memorySelection}:{}),...(selection?{personality:selection}:{})},controller.signal);
    if(active.current!==request||controller.signal.aborted)return;
-   setExchanges(previous=>[...previous.slice(-3),{user,bubbles:reply.bubbles}]);setDraft('');setMood(reply.mood);setContext(reply.contextStatus);
+   const id=++replySequence.current; // volatile render cue, never sent or persisted
+   setExchanges(previous=>[...previous.slice(-3),{id,user,bubbles:reply.bubbles}]);setDraft('');setMood(reply.mood);setContext(reply.contextStatus);
   }catch(e){
    if(active.current===request&&!controller.signal.aborted){
     if(e?.code==='NUBY_MEMORY_UNAVAILABLE'){reset();setError('Los recuerdos ya no están disponibles o cambiaron. Volvé a elegirlos para iniciar una nueva charla.');}
@@ -167,7 +170,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
      <div className="relative flex min-h-[156px] shrink-0 flex-col items-center justify-center px-2 text-white" data-nuby-mood={pending?'thinking':portraitMood} data-nuby-expression={visualMood}>
       <span aria-hidden="true" className="absolute left-0 top-4 h-3 w-3 bg-teal-200 motion-safe:animate-pulse"/>
       <span aria-hidden="true" className="absolute right-0 top-8 h-2 w-2 bg-amber-200 motion-safe:animate-pulse"/>
-      <div className="ltc-nuby-portrait"><div className="motion-safe:animate-nuby-drift">{renderCreature(visualMood)}</div></div>
+      <div className="ltc-nuby-portrait"><div className="motion-safe:animate-nuby-drift">{renderCreature(visualMood,replyCue)}</div></div>
       <p className="relative text-center font-mono text-xs font-semibold text-violet-100">{form.name}</p>
       {consent&&<p className="text-xs text-teal-200">{pending?'Pensando…':composing?'Escuchando…':moods[portraitMood]}</p>}
      </div>
@@ -183,9 +186,9 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
       className={topic===i?primary:secondary} onClick={()=>selectTopic(i)}>{t.name}</button>)}
     </div>
     {!consent?<div className="mx-auto flex w-full min-w-0 max-w-xl shrink-0 flex-col gap-3">
-     <div aria-live="polite"><Bubble><p className="mb-1 font-mono text-xs font-bold text-violet-200">NUBY · {topics[topic].name}</p>{(profile.lines?.[topic]||topics[topic].lines)[step]}</Bubble></div>
+     <div aria-live="polite"><Bubble><p className="mb-1 font-mono text-xs font-bold text-violet-200">NUBY · {topics[topic].name}</p>{guidedLines[step%guidedLines.length]}</Bubble></div>
      <div className="flex flex-wrap items-center justify-between gap-2">
-      <button type="button" className={secondary} onClick={()=>setStep(s=>(s+1)%topics[topic].lines.length)}>Otra pregunta</button>
+      <button type="button" className={secondary} onClick={()=>setStep(s=>(s+1)%guidedLines.length)}>Otra pregunta</button>
       {uid&&!optIn&&<button type="button" className={primary} onClick={()=>{styleTouched.current=true;setOptIn(true);}}>Conversar con IA</button>}
      </div>
      <p className="text-xs text-slate-200">Reflexiones guiadas, sin IA. No se guardan respuestas ni se otorgan XP.</p>
@@ -209,7 +212,7 @@ export default function NubyComic({uid,progress,form,renderCreature,onClose}){
      {context==='verified'&&<p className="text-xs text-teal-200">Progreso verificado compartido.</p>}
      <div className="flex flex-col gap-3" aria-live="polite" aria-label="Viñetas de la conversación">
       {!exchanges.length&&!pending&&<p className="text-sm text-slate-200">Contale a Nuby algo sobre {topics[topic].name.toLowerCase().replace('mis ','tus ')}.</p>}
-      {exchanges.map((exchange,i)=><React.Fragment key={i}>
+      {exchanges.map((exchange,i)=><React.Fragment key={exchange.id}>
        <Bubble own><p className="mb-1 text-xs font-semibold text-teal-200">Vos</p>{exchange.user}</Bubble>
        {exchange.bubbles.map((text,j)=><Bubble key={j} delay={i===exchanges.length-1?j*150:0}><p className="mb-1 text-xs font-mono font-bold text-violet-200">NUBY</p>{text}</Bubble>)}
       </React.Fragment>)}

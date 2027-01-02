@@ -14,7 +14,7 @@ let oldFetch,oldEncoder,showModal,closeModal,ownerChanged,oldMemoryFlag;
 const progress=Object.freeze({xp:343,completed:34});
 const reply={source:'ai',mood:'curious',bubbles:['Una pausa también es avanzar.','¿Qué descubriste hoy?'],context:{status:'not_shared'}};
 const response=(data=reply,status=200)=>({ok:status===200,status,json:async()=>data});
-const props={uid:'owner-a',progress,form:{name:'Explorador'},renderCreature:mood=><div data-testid="creature" data-mood={mood}/>,onClose:jest.fn()};
+const props={uid:'owner-a',progress,form:{name:'Explorador'},renderCreature:(mood,cue)=><div data-testid="creature" data-mood={mood} data-cue={cue}/>,onClose:jest.fn()};
 beforeEach(()=>{
  oldMemoryFlag=process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED;delete process.env.REACT_APP_NUBY_CONTEXTUAL_MEMORY_ENABLED;loadNubyMemories.mockReset();
  oldFetch=global.fetch;oldEncoder=global.TextEncoder;global.TextEncoder=TextEncoder;global.fetch=jest.fn();
@@ -391,4 +391,67 @@ test('local personality access is authorized only for the currently authenticate
  expect(isCurrentNubyOwner(undefined)).toBe(false);
  auth.currentUser=null;
  expect(isCurrentNubyOwner('owner-a')).toBe(false);
+});
+
+test('four distinct local reflections cycle per topic and chosen style, with no requests or XP',()=>{
+ render(<NubyComic {...props}/>);
+ const panel=screen.getByRole('dialog',{name:'Universo de Nuby'});
+ const glimpse=()=>panel.querySelector('[aria-live="polite"]').textContent;
+ for(const style of ['Equilibrada','Serena','Exploradora','Concreta']){
+  click('Estilo de Nuby');
+  fireEvent.click(screen.getByRole('button',{name:new RegExp('^'+style)}));
+  click('Volver a Nuby');
+  for(const topic of ['Mis logros','Mis metas','Mis aprendizajes']){
+   click(topic);
+   const first=glimpse(),seen=new Set([first]),moods=new Set([screen.getByTestId('creature').getAttribute('data-mood')]);
+   for(let i=0;i<3;i++){click('Otra pregunta');seen.add(glimpse());moods.add(screen.getByTestId('creature').getAttribute('data-mood'));}
+   expect(seen.size).toBe(4);expect(moods.size).toBeGreaterThan(1);
+   click('Otra pregunta');expect(glimpse()).toBe(first);
+  }
+ }
+ expect(global.fetch).not.toHaveBeenCalled();
+ expect(progress).toEqual({xp:343,completed:34});
+});
+test('accepted replies alone advance the volatile presentation cue; consent reset removes it',async()=>{
+ let finish;global.fetch.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+ render(<NubyComic {...props}/>);enter();
+ const cue=()=>screen.getByTestId('creature').getAttribute('data-cue');
+ expect(cue()).toBe('0');send('Quiero reflexionar.');
+ await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+ click('Cancelar respuesta');await act(async()=>finish(response()));
+ expect(cue()).toBe('0');
+ global.fetch.mockResolvedValue(response({...reply,mood:'thoughtful'}));
+ click('Enviar');await screen.findByText(reply.bubbles[0]);
+ expect(cue()).toBe('1');expect(screen.getByTestId('creature')).toHaveAttribute('data-mood','thoughtful');
+ expect(payload(1)).not.toHaveProperty('responseCue');
+ click('Volver sin IA');expect(cue()).toBe('0');
+ enter();send('Otra reflexión.');await screen.findByText(reply.bubbles[0]);
+ expect(cue()).toBe('2');
+ expect(Object.keys(payload(2)).sort()).toEqual(['consent','messages','shareProgress','topic']);
+ expect(progress).toEqual({xp:343,completed:34});
+});
+test('validated reply gesture is bounded, happens once, and never replays after a pause or static frame',()=>{
+ for(const mood of ['calm','curious','warm','thoughtful']){
+  const motion=createHabitCreatureMotion(),control=createHabitCreatureMotion();
+  motion(0,false,'processing',null,0);control(0,false,'processing',null,0);
+  motion(10,true,'processing',null,0);control(10,true,'processing',null,0);
+  let peak=0,different=false,last;
+  for(let time=50;time<=1650;time+=40){
+   const pose=motion(time,true,mood,null,1),baseline=control(time,true,mood,null,0);
+   peak=Math.max(peak,pose.reaction);if(Math.abs(pose.nod-baseline.nod)>.005)different=true;
+   expect(pose.reaction).toBeGreaterThanOrEqual(0);expect(pose.reaction).toBeLessThanOrEqual(1);
+   expect(pose.auraWave).toBeLessThanOrEqual(1);expect(Object.values(pose).every(Number.isFinite)).toBe(true);
+   last=pose;
+  }
+  expect(peak).toBeGreaterThan(.8);expect(different).toBe(true);expect(last.reaction).toBe(0);
+  expect(motion(1690,true,mood,null,1).reaction).toBe(0);
+  motion.resetAttention();
+  expect(motion(99999,true,mood,null,2).reaction).toBe(0);
+  expect(motion(100039,true,mood,null,2).reaction).toBe(0);
+  expect(motion(0,false,mood,null,3).reaction).toBe(0);
+  expect(motion(10,true,mood,null,3).reaction).toBe(0);
+  motion(50,true,mood,null,4);
+  expect(motion(90,true,mood,null,4).reaction).toBeGreaterThan(0);
+  expect(motion(130,true,'listening',null,4).reaction).toBe(0);
+ }
 });
